@@ -195,6 +195,8 @@ La colonne **API** signale les définitions qui proposent une lecture par clé A
 
 ## Installation et premier démarrage
 
+Les images Docker sont publiées sur GHCR après un push sur `main`. Les PR issues de forks sont construites pour validation, sans publication ; après leur fusion, le push sur `main` assure la publication. Le déclenchement à la fermeture d’une PR fusionnée est réservé aux branches du dépôt pour conserver le repli utilisé par les fusions automatisées.
+
 1. Créez une stack dans Dockge-Enhanced ou votre gestionnaire Docker Compose à partir du fichier [docker-compose.yml](docker-compose.yml) fourni. Il contient l’application principale, le runtime navigateur, FlareSolverr et TRAWL.
 2. Choisissez le port publié sur l’hôte (`3000` par défaut) et un dossier persistant pour le montage `./config:/app/config`. Conservez et sauvegardez ce dossier : il contient votre configuration et l’historique.
 3. Démarrez la stack, ouvrez `http://adresse-du-serveur:3000` (ou le port choisi), puis créez le compte administrateur de la WebUI.

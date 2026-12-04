@@ -195,6 +195,8 @@ The **API** column marks definitions that can read statistics with a personal AP
 
 ## Installation and first start
 
+Docker images are published to GHCR after a push to `main`. Pull requests from forks are built for validation without publishing; after merging, the push to `main` handles publication. The merged-PR closure trigger is restricted to branches in this repository to preserve the fallback used by automated merges.
+
 1. Create a stack in Dockge-Enhanced or your Docker Compose manager using the included [docker-compose.yml](docker-compose.yml). It contains the main application, browser runtime, FlareSolverr and TRAWL.
 2. Choose the host port (`3000` by default) and a persistent directory for the `./config:/app/config` mount. Keep and back up this directory: it holds your configuration and history.
 3. Start the stack, open `http://server-address:3000` (or your chosen port), then create the WebUI administrator account.
