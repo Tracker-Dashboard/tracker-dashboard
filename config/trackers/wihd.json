@@ -1,0 +1,67 @@
+{
+  "id": "wihd",
+  "name": "World-in-HD",
+  "baseUrl": "https://world-in-hd.org",
+  "enabled": false,
+  "login": {
+    "url": "/login",
+    "method": "POST",
+    "contentType": "form",
+    "body": {
+      "_token": "{{_csrf}}",
+      "username": "{{username}}",
+      "password": "{{password}}",
+      "remember": "on"
+    },
+    "failurePatterns": [
+      "action=\"https://world-in-hd.org/login\""
+    ],
+    "preStep": {
+      "url": "/login",
+      "includeHiddenInputs": true,
+      "extract": {
+        "_csrf": {
+          "regex": "<input\\b(?=[^>]*\\bname=[\"']_token[\"'])[^>]*\\bvalue=[\"'](?<value>[^\"']+)[\"']"
+        }
+      }
+    }
+  },
+  "fetch": {
+    "url": "/profile/{{username}}",
+    "mode": "http",
+    "responseType": "html",
+    "fields": {
+      "uploadedBytes": {
+        "regex": "title=\"(?<value>[^\"]+)\"[^<]*</div>\\s*<div class=\"text-sm text-gray-400 mt-1 truncate\">Uploaded</div>",
+        "transform": "bytesBinary"
+      },
+      "downloadedBytes": {
+        "regex": "title=\"(?<value>[^\"]+)\"[^<]*</div>\\s*<div class=\"text-sm text-gray-400 mt-1 truncate\">Downloaded</div>",
+        "transform": "bytesBinary"
+      },
+      "ratio": {
+        "regex": "title=\"(?<value>[^\"]+)\"[^<]*</div>\\s*<div class=\"text-sm text-gray-400 mt-1 truncate\">Ratio</div>",
+        "transform": "number"
+      },
+      "seedBonus": {
+        "regex": "title=\"(?<value>[^\"]+)\"[^<]*</div>\\s*<div class=\"text-sm text-gray-400 mt-1 truncate\">Theias</div>",
+        "transform": "string"
+      },
+      "seeding": {
+        "regex": "En seed</span>\\s*<span class=\"text-green-400 font-medium\">(?<value>\\d+)</span>",
+        "transform": "integer"
+      },
+      "memberClass": {
+        "regex": "Classe</div>\\s*<div>\\s*<span class=\"[^\"]*\"[^>]*>\\s*(?<value>[^<\\n]+?)\\s*</span>",
+        "transform": "string"
+      },
+      "unreadMessages": {
+        "regex": "<span>Messages</span>\\s*<span[^>]*>\\s*(?<value>\\d+)\\s*</span>",
+        "transform": "integer"
+      }
+    }
+  },
+  "dashboard": {
+    "byteUnit": "binary"
+  }
+}
