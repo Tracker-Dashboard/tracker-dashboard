@@ -1,0 +1,56 @@
+{
+  "id": "btn",
+  "name": "BroadcasTheNet",
+  "baseUrl": "https://broadcasthe.net",
+  "enabled": false,
+  "login": {
+    "url": "login.php",
+    "method": "POST",
+    "contentType": "form",
+    "body": {},
+    "failurePatterns": [
+      "type=\"password\"",
+      "name=\"password\"",
+      "<button class=\"skip\">Login</button>"
+    ],
+    "cookieOnly": true,
+    "cookieInstructions": "Connecte-toi à BroadcasTheNet avec la même IP de sortie que ce tracker dans le dashboard, exporte les cookies du domaine broadcasthe.net, puis ferme le navigateur sans cliquer sur Logout : la déconnexion invalide la session côté serveur."
+  },
+  "fetch": {
+    "url": "index.php",
+    "mode": "browser",
+    "responseType": "html",
+    "fields": {
+      "username": {
+        "regex": "href=\"user\\.php\\?id=\\d+\" class=\"username\">(?<value>[^<]+)</a>",
+        "transform": "string"
+      },
+      "uploadedBytes": {
+        "regex": "<li>Up:\\s*<span class=\"stat\">(?<value>[\\d.,]+\\s*[KMGTPE]?i?B)</span>",
+        "transform": "bytesBinary"
+      },
+      "seedBonus": {
+        "regex": "id=\"pointsStats\">(?<value>[\\d.,]+)</span>",
+        "transform": "string"
+      }
+    },
+    "extraFetch": {
+      "url": "user.php?id={{id}}",
+      "idExtract": {
+        "regex": "href=\"user\\.php\\?id=(?<value>\\d+)\" class=\"username\""
+      },
+      "field": "downloadedBytes",
+      "regex": "Downloaded:\\s*(?<value>[\\d.,]+\\s*[KMGTPE]?i?B)",
+      "transform": "bytesBinary",
+      "extraFields": {
+        "seeding": {
+          "regex": "<li>Seeding:\\s*(?<value>[\\d,]+)\\s*\\[",
+          "transform": "integer"
+        }
+      }
+    }
+  },
+  "dashboard": {
+    "byteUnit": "binary"
+  }
+}

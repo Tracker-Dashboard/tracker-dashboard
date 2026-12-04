@@ -106,7 +106,7 @@ Older features are described below. The [commit history](https://github.com/Trac
 Tracker Dashboard supports the trackers below out of the box. For another site, see [Built-in sites and adding a site](#built-in-sites-and-adding-a-site).
 
 <details>
-<summary>Show the 75 built-in trackers</summary>
+<summary>Show the 78 built-in trackers</summary>
 
 The **API** column marks definitions that can read statistics with a personal API key; the UNIT3D preset also supports it for compatible sites.
 
@@ -119,6 +119,7 @@ The **API** column marks definitions that can read statistics with a personal AP
 | [AvistaZ](https://avistaz.to) | AvistaZ Network |  |
 | [BitPorn](https://bitporn.eu) | UNIT3D |  |
 | [Blutopia](https://blutopia.cc) | UNIT3D |  |
+| [BroadcasTheNet](https://broadcasthe.net) | Custom definition |  |
 | [BrokenStones](https://brokenstones.is) | Gazelle |  |
 | [BwTorrents](https://bwtorrents.tv) | Custom definition |  |
 | [C411](https://c411.org) | Custom definition |  |
@@ -136,6 +137,7 @@ The **API** column marks definitions that can read statistics with a personal AP
 | [HD-Forever](https://hdf.world) | Gazelle | ✓ |
 | [HD-Only](https://hd-only.org) | Gazelle |  |
 | [HD-Space](https://hd-space.org) | Custom definition |  |
+| [HDBits](https://hdbits.org) | Custom definition |  |
 | [HDVideo](https://hdvideo.top) | Custom definition |  |
 | [HomieHelpDesk (HHD)](https://homiehelpdesk.net) | UNIT3D |  |
 | [IPTorrents](https://www.iptorrents.com) | Custom definition |  |
@@ -184,6 +186,7 @@ The **API** column marks definitions that can read statistics with a personal AP
 | [UBits](https://ubits.club) | Custom definition |  |
 | [UniOtaku](https://tracker.uniotaku.com) | Custom definition |  |
 | [V3X](https://v3x.club) | Custom definition |  |
+| [World-in-HD](https://world-in-hd.org) | Custom definition |  |
 | [YGGReborn](https://www.yggreborn.org) | Custom definition |  |
 | [YUSCENE](https://yu-scene.net) | UNIT3D |  |
 | [ZXX CLUB](https://zxxclub.com) | Custom definition |  |

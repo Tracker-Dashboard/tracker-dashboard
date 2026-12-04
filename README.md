@@ -106,7 +106,7 @@ Les fonctionnalités plus anciennes sont présentées dans les sections ci-desso
 Tracker Dashboard reconnaît d’emblée les trackers ci-dessous. Pour un autre site, consultez [Sites intégrés et ajout d’un site](#sites-intégrés--ajout-dun-site).
 
 <details>
-<summary>Afficher les 75 trackers intégrés</summary>
+<summary>Afficher les 78 trackers intégrés</summary>
 
 La colonne **API** signale les définitions qui proposent une lecture par clé API personnelle ; le preset UNIT3D la permet aussi pour les sites compatibles.
 
@@ -119,6 +119,7 @@ La colonne **API** signale les définitions qui proposent une lecture par clé A
 | [AvistaZ](https://avistaz.to) | AvistaZ Network |  |
 | [BitPorn](https://bitporn.eu) | UNIT3D |  |
 | [Blutopia](https://blutopia.cc) | UNIT3D |  |
+| [BroadcasTheNet](https://broadcasthe.net) | Définition dédiée |  |
 | [BrokenStones](https://brokenstones.is) | Gazelle |  |
 | [BwTorrents](https://bwtorrents.tv) | Définition dédiée |  |
 | [C411](https://c411.org) | Définition dédiée |  |
@@ -136,6 +137,7 @@ La colonne **API** signale les définitions qui proposent une lecture par clé A
 | [HD-Forever](https://hdf.world) | Gazelle | ✓ |
 | [HD-Only](https://hd-only.org) | Gazelle |  |
 | [HD-Space](https://hd-space.org) | Définition dédiée |  |
+| [HDBits](https://hdbits.org) | Définition dédiée |  |
 | [HDVideo](https://hdvideo.top) | Définition dédiée |  |
 | [HomieHelpDesk (HHD)](https://homiehelpdesk.net) | UNIT3D |  |
 | [IPTorrents](https://www.iptorrents.com) | Définition dédiée |  |
@@ -184,6 +186,7 @@ La colonne **API** signale les définitions qui proposent une lecture par clé A
 | [UBits](https://ubits.club) | Définition dédiée |  |
 | [UniOtaku](https://tracker.uniotaku.com) | Définition dédiée |  |
 | [V3X](https://v3x.club) | Définition dédiée | ✓ |
+| [World-in-HD](https://world-in-hd.org) | Définition dédiée |  |
 | [YGGReborn](https://www.yggreborn.org) | Définition dédiée |  |
 | [YUSCENE](https://yu-scene.net) | UNIT3D |  |
 | [ZXX CLUB](https://zxxclub.com) | Définition dédiée |  |

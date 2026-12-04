@@ -1,0 +1,47 @@
+{
+  "id": "hdbits",
+  "name": "HDBits",
+  "baseUrl": "https://hdbits.org",
+  "enabled": false,
+  "login": {
+    "url": "/login",
+    "method": "POST",
+    "contentType": "form",
+    "body": {},
+    "failurePatterns": [
+      "type=\"password\""
+    ],
+    "cookieOnly": true,
+    "cookieInstructions": "Connecte-toi à HDBits avec la même IP de sortie que ce tracker dans le dashboard, exporte les cookies du domaine hdbits.org (uid, pass, hash, hush, cf_clearance), puis ferme le navigateur sans te déconnecter."
+  },
+  "fetch": {
+    "url": "/",
+    "mode": "browser",
+    "responseType": "html",
+    "fields": {
+      "username": {
+        "regex": "class=\"curuser-stats\">\\s*<b><a href=\"/userdetails\\.php\\?id=\\d+\">(?<value>[^<]+)</a>",
+        "transform": "string"
+      },
+      "uploadedBytes": {
+        "regex": "UL:</font>\\s*(?<value>[\\d.,]+\\s*[kKMGTPE]?i?B)",
+        "transform": "bytes"
+      },
+      "downloadedBytes": {
+        "regex": "DL:</font>\\s*(?<value>[\\d.,]+\\s*[kKMGTPE]?i?B)",
+        "transform": "bytes"
+      },
+      "seedBonus": {
+        "regex": "Bonus:</font>\\s*<a href=\"/bonus\">(?<value>[^<]+)</a>",
+        "transform": "string"
+      },
+      "unreadMessages": {
+        "regex": "alert-box--pm\"><div class=\"inboxnew\"[^>]*></div>\\s*(?<value>\\d+) new message",
+        "transform": "integer"
+      }
+    }
+  },
+  "dashboard": {
+    "byteUnit": "binary"
+  }
+}
