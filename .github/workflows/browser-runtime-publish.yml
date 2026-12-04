@@ -11,6 +11,7 @@ on:
     tags:
       - 'v*'
     paths:
+      - '.github/workflows/browser-runtime-publish.yml'
       - 'Dockerfile.browser'
       - 'package.json'
       - 'package-lock.json'
@@ -37,6 +38,7 @@ on:
       - synchronize
       - closed
     paths:
+      - '.github/workflows/browser-runtime-publish.yml'
       - 'Dockerfile.browser'
       - 'package.json'
       - 'package-lock.json'
@@ -61,7 +63,9 @@ env:
 
 jobs:
   build-and-push:
-    if: github.event_name != 'pull_request' || github.event.action != 'closed' || github.event.pull_request.merged == true
+    # Une PR de fork conserve un jeton sans droit de publication après fusion.
+    # Le push sur main publie ses images ; le repli closed reste réservé aux PR internes.
+    if: github.event_name != 'pull_request' || github.event.action != 'closed' || (github.event.pull_request.merged == true && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     permissions:
       contents: read
