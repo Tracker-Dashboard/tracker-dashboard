@@ -54,6 +54,18 @@ try {
   const mirror = { id: 'yggrasil', baseUrl: 'https://mirror.example' };
   assert.equal(migrations.migrateLegacyBaseUrl(mirror, definition), false, 'a custom domain is never rewritten');
   assert.equal(migrations.migrateLegacyBaseUrl({ id: 'other', baseUrl: 'https://yggrasil.xyz' }, definition), false);
+  // L'ancien nom standard migre même si le domaine est déjà à jour.
+  const named = { id: 'yggrasil', name: 'Yggrasil' };
+  assert.equal(migrations.migrateLegacyTrackerName(named, { name: 'Draupnirr' }), true);
+  assert.equal(named.name, 'Draupnirr');
+  assert.equal(named.id, 'yggrasil');
+  assert.equal(migrations.migrateLegacyTrackerName(named, { name: 'Draupnirr' }), false);
+  const custom = { id: 'yggrasil', name: 'Mon tracker' };
+  assert.equal(migrations.migrateLegacyTrackerName(custom, { name: 'Draupnirr' }), false);
+  const copy = { id: 'yggrasil-2', baseId: 'yggrasil', name: 'Yggrasil' };
+  assert.equal(migrations.migrateLegacyTrackerName(copy, { name: 'Draupnirr' }), true);
+  assert.equal(migrations.migrateLegacyTrackerName({ id: 'other', name: 'Yggrasil' }, { name: 'Other' }), false);
+  assert.equal(migrations.migrateLegacyTrackerName({ id: 'yggrasil', name: 'Yggrasil' }, null), false);
   console.log('Legacy domain OK: cookies follow redirects, yggrasil.xyz instances move to draupnirr.xyz.');
 } finally {
   server?.close();

@@ -98,3 +98,14 @@ export function migrateLegacyBaseUrl(
   console.log(`[Migration] ${tracker.name ?? tracker.id} : ancien domaine ${host} remplace par ${target}`);
   return true;
 }
+
+/** Actualise uniquement l'ancien nom intégré ; les noms personnalisés sont conservés. */
+export function migrateLegacyTrackerName(
+  tracker: { id: string; baseId?: string; name: string },
+  definition: { name: string } | null,
+): boolean {
+  if ((tracker.baseId ?? tracker.id) !== 'yggrasil' || !definition?.name) return false;
+  if (tracker.name.trim().toLowerCase() !== 'yggrasil') return false;
+  tracker.name = definition.name;
+  return true;
+}

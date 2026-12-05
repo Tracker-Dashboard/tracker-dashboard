@@ -60,6 +60,10 @@ Le projet est porté par l’organisation [Tracker-Dashboard](https://github.com
 
 Évolutions intégrées à la branche principale, des plus récentes aux plus anciennes. La disponibilité sur votre instance dépend de l’image installée.
 
+### Décembre 2026
+
+- **5 décembre — Draupnirr, YGGReborn et ZXX CLUB :** l’ancien nom intégré « Yggrasil » devient automatiquement « Draupnirr » sur les instances existantes, en conservant les noms personnalisés et l’identifiant technique. Les connexions HTTP YGGReborn et ZXX transmettent les champs cachés du formulaire, dont le jeton CSRF.
+
 ### Novembre 2026
 
 - **13 novembre — Proxy facultatif :** les trackers ne sont plus bloqués sans proxy actif et la case « Autoriser explicitement la connexion directe sans proxy » disparaît. Sans proxy, la connexion est directe ; un proxy global ou par tracker reste disponible. Voir [Proxies](#proxies). ([#250](https://github.com/Tracker-Dashboard/tracker-dashboard/pull/250))

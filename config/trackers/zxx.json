@@ -16,7 +16,12 @@
       "action=\"/connexion/\"",
       "name=\"password\"",
       "id=\"turnstile-widget\""
-    ]
+    ],
+    "preStep": {
+      "url": "connexion/",
+      "includeHiddenInputs": true,
+      "extract": {}
+    }
   },
   "fetch": {
     "url": "partage/?etat=seed",
