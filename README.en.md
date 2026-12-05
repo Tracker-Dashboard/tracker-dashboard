@@ -60,6 +60,10 @@ The project is maintained by the [Tracker-Dashboard](https://github.com/Tracker-
 
 Changes merged into the main branch, from newest to oldest. Availability on your instance depends on the installed image.
 
+### December 2026
+
+- **December 5 — Draupnirr, YGGReborn and ZXX CLUB:** existing instances automatically replace the old built-in “Yggrasil” name with “Draupnirr”, preserving custom names and the technical identifier. HTTP logins for YGGReborn and ZXX now submit hidden form fields, including the CSRF token.
+
 ### November 2026
 
 - **November 13 — Optional proxy:** trackers are no longer blocked without an active proxy, and the “Explicitly allow direct connections without a proxy” checkbox is gone. Without a proxy, connections are direct; global and per-tracker proxies remain available. See [Proxies](#proxies). ([#250](https://github.com/Tracker-Dashboard/tracker-dashboard/pull/250))
