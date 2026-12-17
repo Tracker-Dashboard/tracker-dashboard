@@ -66,6 +66,8 @@ Dans **Observabilité → Collecteurs**, ajouter et tester une source, puis acti
 
 Les contrôles de PR s’exécutent en lecture seule, y compris au passage d’un brouillon à une PR prête pour revue. Après leur réussite, `PR Branch Preparation` s’exécute depuis `main` via `workflow_run`. Il vérifie l’identité du workflow, la PR interne, les identifiants GitHub autorisés (Aerya et Dependabot), la base et la révision testée. Les trois tâches Node, Docker avec scan et runtime navigateur doivent réussir lors de la même tentative. Le scan signale les vulnérabilités sans bloquer la tâche.
 
+Si GitHub indique un état instable ou indéterminé, le workflow réévalue la PR en lecture seule toutes les 30 secondes, jusqu’à 60 fois. La fusion exige toujours un état `clean` et la même révision. Après expiration, vérifier les builds puis relancer tous les contrôles.
+
 Les forks, brouillons et changements de fichiers dans `.github/workflows/`, renommages inclus, sont exclus de la fusion automatique. En cas de tentative partielle, relancer tous les contrôles. Une branche en retard doit d’abord être mise à jour. La fusion squash reste soumise aux protections de `main`. Après confirmation de la fusion, le workflow déclenche la publication de l’application et, si nécessaire, du runtime navigateur. Aucun jeton personnel requis.
 
 ## Dernières nouveautés

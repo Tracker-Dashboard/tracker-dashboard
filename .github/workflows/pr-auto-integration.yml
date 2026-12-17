@@ -20,7 +20,7 @@ jobs:
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_repository.id == github.event.repository.id
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 35
     permissions:
       actions: read
       pull-requests: read
@@ -59,12 +59,14 @@ jobs:
 
             const args = { ...context.repo, pull_number: ref.number };
             const { data: pr } = await github.rest.pulls.get(args);
-            if (pr.id !== ref.id || pr.state !== 'open' || pr.draft !== false || pr.merged ||
-                pr.base.ref !== 'main' || pr.base.sha !== context.sha || pr.base.repo?.id !== repoId ||
-                pr.head.repo?.id !== repoId || pr.head.sha !== run.head_sha ||
-                pr.head.ref !== run.head_branch || !allowed.has(pr.user.id) ||
-                !Number.isInteger(pr.changed_files) || pr.changed_files < 1 ||
-                pr.changed_files > 3000) return skip('ineligible pull request');
+            const eligible = current => current.id === ref.id && current.state === 'open' &&
+              current.draft === false && !current.merged && current.base.ref === 'main' &&
+              current.base.sha === context.sha && current.base.repo?.id === repoId &&
+              current.head.repo?.id === repoId && current.head.sha === run.head_sha &&
+              current.head.ref === run.head_branch && allowed.has(current.user.id) &&
+              Number.isInteger(current.changed_files) && current.changed_files > 0 &&
+              current.changed_files <= 3000;
+            if (!eligible(pr)) return skip('ineligible pull request');
 
             const files = await github.paginate(github.rest.pulls.listFiles, { ...args, per_page: 100 });
             const paths = files.flatMap(file => [file.filename, file.previous_filename].filter(Boolean));
@@ -79,6 +81,20 @@ jobs:
             if (jobs.length !== required.length || !required.every(name => jobs.some(job =>
                 job.name === name && job.head_sha === run.head_sha && job.status === 'completed' &&
                 job.conclusion === 'success'))) return skip('missing, skipped or failed check');
+
+            // Attendre en lecture seule. Aucun droit de fusion pendant les builds.
+            let current = pr;
+            for (let retry = 0; ; retry++) {
+              if (!eligible(current)) return skip('pull request changed');
+              if (current.mergeable === true && current.mergeable_state === 'clean') break;
+              if (current.mergeable === false ||
+                  !['unstable', 'unknown'].includes(current.mergeable_state))
+                return skip('merge blocked');
+              if (retry >= 60) return skip('build wait expired');
+              core.info('Waiting for merge readiness (' + current.mergeable_state + '), retry ' + (retry + 1));
+              await new Promise(resolve => setTimeout(resolve, 30000));
+              current = (await github.rest.pulls.get(args)).data;
+            }
 
             // Même périmètre que le filtre push du runtime (hors workflows).
             const runtime = paths.some(path => [
