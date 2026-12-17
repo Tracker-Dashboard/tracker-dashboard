@@ -1,156 +1,158 @@
 name: PR Branch Preparation
 
 on:
-  pull_request_target:
-    branches:
-      - main
-    types:
-      - opened
-      - reopened
-      - ready_for_review
-      - synchronize
+  workflow_run:
+    workflows: ["Pull Request Checks"]
+    types: [completed]
 
-permissions:
-  actions: write
-  checks: read
-  contents: write
-  pull-requests: write
+permissions: {}
+
+# Le workflow de confiance vient de main. Ne jamais charger le code, les
+# artefacts ou les caches de la PR, même pour déterminer son numéro.
+concurrency:
+  group: prepare-pr-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
 
 jobs:
-  enable-auto-merge:
-    name: Activer la fusion automatique
+  verify:
     if: >-
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.draft == false
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      pull-requests: read
+    outputs:
+      number: ${{ steps.guard.outputs.number }}
+      runtime: ${{ steps.guard.outputs.runtime }}
     steps:
-      - name: Attendre les contrôles requis puis fusionner
-        uses: actions/github-script@v8
+      - name: Vérifier la provenance et les trois contrôles
+        id: guard
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         with:
           script: |
-            const pull = context.payload.pull_request;
-            const query = `
-              query($owner: String!, $repo: String!, $number: Int!) {
-                repository(owner: $owner, name: $repo) {
-                  pullRequest(number: $number) {
-                    id
-                    autoMergeRequest { enabledAt }
-                  }
-                }
-              }
-            `;
-            const result = await github.graphql(query, {
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              number: pull.number,
+            const run = context.payload.workflow_run;
+            const repoId = context.payload.repository.id;
+            const skip = reason => core.info('Manual review required - ' + reason);
+            // Identifiants GitHub stables des auteurs autorisés : Aerya et Dependabot.
+            const allowed = new Set([26864765, 49699333]);
+            if (run.event !== 'pull_request' || run.conclusion !== 'success' ||
+                run.status !== 'completed' || run.head_repository?.id !== repoId ||
+                run.pull_requests?.length !== 1 || !allowed.has(run.actor?.id) ||
+                !allowed.has(run.triggering_actor?.id)) return skip('untrusted run');
+
+            const [ref] = run.pull_requests;
+            if (!Number.isSafeInteger(ref.number) || ref.number <= 0 ||
+                ref.base.repo?.id !== repoId || ref.base.ref !== 'main' ||
+                ref.base.sha !== context.sha || ref.head.repo?.id !== repoId ||
+                ref.head.sha !== run.head_sha || ref.head.ref !== run.head_branch ||
+                !/^[0-9a-f]{40}$/.test(run.head_sha)) return skip('stale or foreign revision');
+
+            const actions = github.rest.actions;
+            const { data: workflow } = await actions.getWorkflow({
+              ...context.repo, workflow_id: 'pr-checks.yml',
             });
-            const pullRequest = result.repository.pullRequest;
+            if (workflow.id !== run.workflow_id || workflow.path !== '.github/workflows/pr-checks.yml' ||
+                run.path !== workflow.path) return skip('unexpected workflow');
 
-            if (pullRequest.autoMergeRequest) {
-              core.info('La fusion automatique est déjà activée.');
-              return;
-            }
+            const args = { ...context.repo, pull_number: ref.number };
+            const { data: pr } = await github.rest.pulls.get(args);
+            if (pr.id !== ref.id || pr.state !== 'open' || pr.draft !== false || pr.merged ||
+                pr.base.ref !== 'main' || pr.base.sha !== context.sha || pr.base.repo?.id !== repoId ||
+                pr.head.repo?.id !== repoId || pr.head.sha !== run.head_sha ||
+                pr.head.ref !== run.head_branch || !allowed.has(pr.user.id) ||
+                !Number.isInteger(pr.changed_files) || pr.changed_files < 1 ||
+                pr.changed_files > 3000) return skip('ineligible pull request');
 
-            const pause = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
-            for (let attempt = 1; attempt <= 60; attempt += 1) {
-              const { data: current } = await github.rest.pulls.get({
-                ...context.repo, pull_number: pull.number,
-              });
-              if (current.merged) return;
-              if (current.state !== 'open' || current.draft || current.head.sha !== pull.head.sha) {
-                core.setFailed('PR fermée, repassée en brouillon ou modifiée : fusion interrompue.');
-                return;
-              }
-              try {
-                await github.graphql(`
-                  mutation($pullRequestId: ID!) {
-                    enablePullRequestAutoMerge(input: {
-                      pullRequestId: $pullRequestId,
-                      mergeMethod: SQUASH
-                    }) {
-                      pullRequest { number }
-                    }
-                  }
-                `, { pullRequestId: pullRequest.id });
-                core.info('Fusion automatique activée : GitHub attend les contrôles requis.');
-                return;
-              } catch (error) {
-                // GitHub peut refuser auto-merge en UNSTABLE, y compris après un
-                // échec de ce job. Une fusion normale reste soumise aux protections.
-                if (!String(error.message).includes('unstable status')) throw error;
-                const checks = await github.paginate(github.rest.checks.listForRef, {
-                  ...context.repo, ref: current.head.sha, filter: 'latest', per_page: 100,
-                });
-                const required = ['Node build', 'Docker build and CVE scan', 'Docker build runtime navigateur'];
-                const passed = required.every(name => {
-                  const matches = checks.filter(check => check.name === name);
-                  return matches.length > 0 && matches.every(check =>
-                    check.status === 'completed' && check.conclusion === 'success');
-                });
-                if (passed) {
-                  try {
-                    const result = await github.rest.pulls.merge({
-                      ...context.repo, pull_number: pull.number,
-                      sha: current.head.sha, merge_method: 'squash',
-                    });
-                    if (result.data.merged) {
-                      core.info('PR fusionnée après réussite des contrôles, sans contournement des protections.');
-                      return;
-                    }
-                  } catch (mergeError) {
-                    if (![405, 409].includes(mergeError.status)) throw mergeError;
-                  }
-                }
-                core.info(`État GitHub instable (${attempt}/60), nouvelle vérification dans 15 s.`);
-                await pause(15_000);
-              }
-            }
-            core.setFailed('GitHub refuse toujours la fusion après attente des contrôles.');
+            const files = await github.paginate(github.rest.pulls.listFiles, { ...args, per_page: 100 });
+            const paths = files.flatMap(file => [file.filename, file.previous_filename].filter(Boolean));
+            if (files.length !== pr.changed_files ||
+                paths.some(path => path.startsWith('.github/workflows/'))) return skip('workflow or incomplete diff');
 
-  publish-after-auto-merge:
-    name: Publier les images après fusion
-    needs: enable-auto-merge
-    if: >-
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.draft == false
+            const jobs = await github.paginate(
+              'GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}/jobs',
+              { ...context.repo, run_id: run.id, attempt_number: run.run_attempt, per_page: 100 },
+            );
+            const required = ['Node build', 'Docker build and CVE scan', 'Docker build runtime navigateur'];
+            if (jobs.length !== required.length || !required.every(name => jobs.some(job =>
+                job.name === name && job.head_sha === run.head_sha && job.status === 'completed' &&
+                job.conclusion === 'success'))) return skip('missing, skipped or failed check');
+
+            // Même périmètre que le filtre push du runtime (hors workflows).
+            const runtime = paths.some(path => [
+              'Dockerfile.browser', 'package.json', 'package-lock.json', 'browser-runtime/package.json',
+              'browser-runtime/package-lock.json', 'tsconfig.json', 'src/browserRuntime.ts',
+              'src/browserRuntimeApi.ts', 'src/browserFetcher.ts', 'src/cookies.ts', 'src/db.ts',
+              'src/proxy.ts', 'src/sshTunnel.ts', 'src/totp.ts', 'src/trackerTemplates.ts',
+              'src/types.ts', 'src/userAgent.ts',
+            ].includes(path));
+            core.setOutput('runtime', String(runtime));
+            core.setOutput('number', String(ref.number));
+
+  merge:
+    needs: verify
+    if: needs.verify.outputs.number != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: read
+    outputs:
+      sha: ${{ steps.squash.outputs.sha }}
     steps:
-      - name: Attendre la fusion puis déclencher la publication
-        uses: actions/github-script@v8
+      - name: Fusionner uniquement la révision validée
+        id: squash
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         with:
           script: |
-            const number = context.payload.pull_request.number;
-            const pause = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+            const run = context.payload.workflow_run;
+            const [ref] = run.pull_requests;
+            const { data: latest } = await github.rest.actions.getWorkflowRun({
+              ...context.repo, run_id: run.id,
+            });
+            if (latest.run_attempt !== run.run_attempt || latest.conclusion !== 'success' ||
+                latest.head_sha !== run.head_sha) return core.info('Superseded run');
 
-            for (let attempt = 1; attempt <= 80; attempt += 1) {
-              const { data: pull } = await github.rest.pulls.get({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                pull_number: number,
-              });
+            const args = { ...context.repo, pull_number: ref.number };
+            const { data: pr } = await github.rest.pulls.get(args);
+            const repoId = context.payload.repository.id;
+            if (pr.id !== ref.id || pr.state !== 'open' || pr.draft !== false || pr.merged ||
+                pr.base.repo?.id !== repoId || pr.base.ref !== 'main' || pr.base.sha !== context.sha ||
+                pr.head.repo?.id !== repoId || pr.head.sha !== run.head_sha ||
+                pr.head.ref !== run.head_branch || pr.mergeable !== true ||
+                pr.mergeable_state !== 'clean') return core.info('Pull request no longer eligible');
 
-              if (pull.merged_at) {
-                await github.rest.actions.createWorkflowDispatch({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  workflow_id: 'docker-publish.yml',
-                  ref: 'main',
-                });
-                core.info(`PR #${number} fusionnée : publication Docker déclenchée sur main.`);
-                return;
-              }
+            // GitHub applique les protections de branche et vérifie le SHA atomiquement.
+            const { data } = await github.rest.pulls.merge({
+              ...args, sha: run.head_sha, merge_method: 'squash',
+            });
+            if (!data.merged || !/^[0-9a-f]{40}$/.test(data.sha)) throw new Error('Merge not confirmed');
+            core.setOutput('sha', data.sha);
 
-              if (pull.state === 'closed') {
-                core.info(`PR #${number} fermée sans fusion : aucune publication.`);
-                return;
-              }
-
-              core.info(`PR #${number} encore ouverte (${attempt}/80), nouvelle vérification dans 15 s.`);
-              await pause(15_000);
-            }
-
-            core.setFailed(`La PR #${number} n'a pas été fusionnée dans le délai de 20 minutes.`);
+  publish:
+    needs: [verify, merge]
+    if: needs.merge.outputs.sha != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Déclencher la publication après confirmation sur main
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        env:
+          MERGED_SHA: ${{ needs.merge.outputs.sha }}
+          RUNTIME_CHANGED: ${{ needs.verify.outputs.runtime }}
+        with:
+          script: |
+            const { data } = await github.rest.git.getRef({ ...context.repo, ref: 'heads/main' });
+            if (data.object.sha !== process.env.MERGED_SHA) return core.info('Main has moved');
+            // Une fusion par GITHUB_TOKEN ne produit pas le workflow push habituel.
+            const publish = workflow_id => github.rest.actions.createWorkflowDispatch({
+              ...context.repo, workflow_id, ref: 'main',
+            });
+            await publish('docker-publish.yml');
+            if (process.env.RUNTIME_CHANGED === 'true') await publish('browser-runtime-publish.yml');
