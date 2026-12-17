@@ -1,0 +1,305 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import express from 'express';
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'td-observe-'));
+const cwd = process.cwd();
+process.chdir(tmp);
+const { install } = await import('../dist/observe/api.js');
+const { history, torrentSample, collect, day, hour } = await import('../dist/observe/sources.js');
+const { group, match, parseFeed } = await import('../dist/observe/compare.js');
+const { endpoint, lan, seal, connect } = await import('../dist/observe/transport.js');
+const { migrate, sql, save, purge, report, alerts } = await import('../dist/observe/store.js');
+const { getDb, setJsonSetting } = await import('../dist/db.js');
+const { announceAccountKey } = await import('../dist/observe/announce.js');
+const now = Date.now(),
+  cut = now - day * 365;
+const pack = (events, catalog = []) => ({ events, catalog, state: {} });
+const q = { type: 'qbit', id: 'q', minutes: 10, name: 'Queue' },
+  p = { type: 'prowlarr', id: 'p', minutes: 5, name: 'Search' };
+const hash = 'a'.repeat(40),
+  secret = 'synthetic-key-12345';
+const feed =
+  '<rss xmlns:torznab="urn:test"><channel><item><title>Open Film 1080p</title><guid>https://example.invalid/abc</guid><torznab:attr name="infohash" value="' +
+  hash +
+  '"/><size>4000000</size></item></channel></rss>';
+const original = http.request;
+let server;
+try {
+  migrate();
+  migrate();
+  assert.equal(lan('169.254.169.254'), false);
+  assert.equal(lan('127.0.0.1'), false);
+  assert.equal(lan('10.2.3.4'), true);
+  for (const u of [
+    'file:///tmp',
+    'http://name:password@local',
+    'http://example.org?token=1',
+    'http://host:2375',
+  ])
+    assert.throws(() => endpoint(u));
+  await assert.rejects(connect({ ...q, url: 'http://127.0.0.1' }));
+  const a = parseFeed(feed, 'a')[0],
+    b = parseFeed(feed, 'b')[0];
+  assert.equal(match(a, b, 0.8, 0.01), 1);
+  assert.equal(match(a, { ...b, hash: 'different' }, 0.8, 0.01), 0);
+  assert.throws(() => parseFeed('<error code="100"/>', 'a'));
+  const film = (title) => ({ title: 'Nature and landscapes of our world S01E01 2026 ' + title, size: 10000 });
+  for (const [x, y] of [
+    ['1080p', '720p'],
+    ['FR', 'ENG'],
+    ['Extended', 'Theatrical'],
+    ['WEB', 'BluRay'],
+    ['VFF', 'VFQ'],
+    ['DVD 1', 'DVD 2'],
+  ])
+    assert.equal(match(film(x), film(y), 0.6, 0.02), 0);
+  assert.equal(match(film('FR'), { ...film('FR'), size: 15000 }, 0.7, 0.02), 0);
+  assert.ok(match(film('FR'), film('FR'), 0.85, 0.01) < 1);
+  assert.equal(group([a, b, { ...b, source: 'c' }]).length, 1);
+  assert.equal(group([a, b, b]).length, 2);
+  for (const token of ['abcd1234', 'abcd12345', 'abcd12345678901']) {
+    const { key, label } = announceAccountKey('https://tracker.example.org/announce?passkey=' + token);
+    assert.equal(label, 'tracker.example.org · #' + key.slice(0, 6));
+  }
+  const ann = 'https://tracker.example.org/announce?passkey=' + secret;
+  const sample = (n, trackers, old = {}, time = now) =>
+    torrentSample(
+      {
+        full_update: true,
+        torrents: {
+          [hash]: {
+            added_on: Math.floor((now - day) / 1000),
+            name: 'Example',
+            state: 'uploading',
+            progress: 1,
+            completion_on: Math.floor((now - 10000) / 1000),
+            downloaded: n,
+            uploaded: n * 2,
+          },
+        },
+        trackers,
+      },
+      old,
+      cut,
+      time,
+    );
+  const trackers = { [ann]: [hash], 'https://alt.example.org/announce': [hash] };
+  const first = sample(100, trackers);
+  assert.ok(!JSON.stringify(first).includes(secret));
+  assert.equal(first.events.filter((e) => e.kind === 'transfer').length, 0);
+  const second = sample(115, trackers, first.state, now + 1);
+  assert.equal(second.events.find((e) => e.kind === 'transfer').down, 15);
+  assert.equal(sample(2, trackers, second.state).events.filter((e) => e.kind === 'transfer').length, 0);
+  assert.equal(
+    Object.keys(torrentSample({ full_update: true, torrents: {} }, second.state, cut).state.meters).length,
+    0,
+  );
+  setJsonSetting('beta_settings', {
+    accountAnnounceMappings: [{ key: announceAccountKey(ann).key, trackerId: 'demo' }],
+  });
+  assert.equal(sample(3, { [ann]: [hash] }).live[0].idx, 'account:demo');
+  setJsonSetting('observe.sources', [p, q]);
+  save(q, first);
+  save(q, second);
+  save(q, second);
+  assert.equal(sql('SELECT sum(down) n FROM obs_hours').get().n, 15);
+  const record = {
+    id: 1,
+    date: new Date(now - 30000).toISOString(),
+    eventType: 'releaseGrabbed',
+    successful: true,
+    indexerId: 3,
+    downloadId: hash,
+    data: { grabTitle: 'Example', url: ann, source: 'Radarr' },
+  };
+  const grab = history(record);
+  assert.ok(!JSON.stringify(grab).includes(secret));
+  save(p, pack([grab, history({ ...record, id: 2, data: { source: 'TDCompare' } })]));
+  migrate();
+  save(p, pack([grab]));
+  const result = () => report(now - 2 * day, now + hour, 0, '');
+  assert.equal(result().events.find((e) => e.kind === 'done').exact, 'p:3');
+  assert.equal(result().origins[0].confidence, 'id');
+  assert.equal(result().clients.find((c) => c.id === 'q').live[0].link, '?');
+  assert.equal(sql('SELECT sum(grabs) n FROM obs_hours').get().n, 1);
+  save({ id: 's', type: 'sab', minutes: 5 }, pack([{ kind: 'start', at: now, key: 'x', title: 'Example' }]));
+  assert.equal(
+    result().events.find((e) => e.key === 'x' || (e.title === 'Example' && e.source === 's')).probable,
+    'p:3',
+  );
+  const missing = history({
+    ...record,
+    eventType: 'indexerQuery',
+    data: { elapsedTime: '', queryResults: '' },
+  });
+  assert.equal(missing.results, undefined);
+  assert.equal(missing.ms, undefined);
+  assert.equal(history({ ...record, eventType: 'futureEvent' }), null);
+  const sab = await collect(
+    { type: 'sab' },
+    {
+      sab: async (mode) =>
+        ({
+          version: { version: '5.2' },
+          queue: { queue: { kbpersec: 2, slots: [{ nzo_id: 'SABnzbd_1' }] } },
+          history: {
+            history: {
+              noofslots: 2,
+              slots: ['Completed', 'Failed'].map((status, i) => ({
+                nzo_id: 'SABnzbd_' + i,
+                completed: now / 1000,
+                status,
+                downloaded: 100,
+              })),
+            },
+          },
+          server_stats: { servers: { provider: { total: 50 } } },
+        })[mode],
+    },
+    {},
+    cut,
+  );
+  assert.deepEqual(
+    sab.events.map((e) => e.kind),
+    ['start', 'done', 'failed'],
+  );
+  assert.equal(sab.speed, 2048);
+  assert.equal(sab.providers[0].total, 50);
+  await assert.rejects(collect(q, { read: async () => '<html>login</html>' }, {}, cut));
+  await assert.rejects(
+    collect(
+      p,
+      {
+        read: async () => {
+          throw Error('offline');
+        },
+      },
+      {},
+      cut,
+    ),
+  );
+  const requests = [];
+  const c = {
+    read: async (route) => {
+      requests.push(route);
+      return route.endsWith('status')
+        ? route.includes('system')
+          ? { version: '3' }
+          : []
+        : route.endsWith('indexer')
+          ? [{ id: 3, name: 'Test', enable: true }]
+          : route.endsWith('history')
+            ? { records: [record], totalRecords: 1 }
+            : { indexers: [], userAgents: [], hosts: [] };
+    },
+  };
+  await collect(p, c, {}, cut);
+  assert.ok(!requests.some((r) => r.includes('search')));
+  const bulk = Array.from({ length: 25000 }, (_, i) => ({
+    ...missing,
+    key: 'row' + i,
+    at: now - day * 3 + i,
+  }));
+  save(p, pack(bulk));
+  save(p, pack(bulk));
+  assert.equal(sql('SELECT sum(calls) n FROM obs_hours').get().n, 25001);
+  setJsonSetting('observe.options', { raw: 2, summary: 8, alerts: true });
+  purge(now);
+  save(p, pack(bulk));
+  assert.equal(sql('SELECT sum(calls) n FROM obs_hours').get().n, 25001);
+  assert.equal(sql('SELECT count(*) n FROM obs_events WHERE details IS NULL').get().n, 25000);
+  assert.ok(Array.isArray(alerts()));
+  purge(now + 10 * day);
+  assert.equal(sql('SELECT count(*) n FROM obs_hours').get().n, 0);
+  // Simulate each remote API on loopback. Keep the production LAN checks enabled.
+  const app = express();
+  app.use(express.json());
+  install(app, async () => {});
+  let searches = 0;
+  app.use((req, res) => {
+    if (req.path === '/api/v2/auth/login') return res.cookie('SID', 'synthetic').send('Ok.');
+    if (req.path === '/api/v2/app/version')
+      return req.headers.cookie === 'SID=synthetic' ? res.send('v5.3') : res.sendStatus(401);
+    if (req.path === '/api/v2/sync/maindata') return res.json({ full_update: true, torrents: {} });
+    if (req.path === '/redirect') return res.redirect('/forbidden');
+    if (req.path.endsWith('/api') && req.headers['x-api-key'] === secret) {
+      searches++;
+      return res.type('xml').send(feed);
+    }
+    return res.sendStatus(403);
+  });
+  server = await new Promise((r) => {
+    const s = app.listen(0, '127.0.0.1', () => r(s));
+  });
+  const base = 'http://127.0.0.1:' + server.address().port;
+  http.request = (url, opts, cb) => original(new URL(url.pathname + url.search, base), opts, cb);
+  const api = async (action, b = {}) =>
+    (
+      await fetch(base + '/api/observe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-TD-Observe': '1' },
+        body: JSON.stringify({ action, ...b }),
+      })
+    ).json();
+  const url = 'http://10.100.100.100';
+  const qs = { ...q, url, user: 'demo', secret: seal(secret) };
+  const qc = await connect(qs);
+  await collect(q, qc, {}, cut);
+  await assert.rejects(qc.read('/redirect'), /HTTP 302/);
+  const added = await api('source', {
+    type: 'prowlarr',
+    name: 'test',
+    secret,
+    url,
+    minutes: 5,
+    enabled: true,
+  });
+  assert.ok(added.id);
+  const other = await api('source', {
+    type: 'prowlarr',
+    name: 'second',
+    secret,
+    url: url + '/secondary',
+    minutes: 5,
+    enabled: true,
+  });
+  assert.notEqual(other.id, added.id);
+  const reportBody = { from: now - day, to: now + hour };
+  assert.ok(!JSON.stringify(await api('report', reportBody)).includes(secret));
+  assert.equal((await api('poll', { id: other.id })).error, 'HTTP 403');
+  assert.equal(
+    (await api('source', { type: 'prowlarr', id: added.id, url: url + '/changed', minutes: 10 })).ok,
+    false,
+  );
+  save(
+    { ...p, id: added.id },
+    pack(
+      [],
+      ['1', '2'].map((id) => ({ id, name: 'test' + id, protocol: 'torrent' })),
+    ),
+  );
+  const body = { query: 'Film', keys: ['1', '2'].map((id) => added.id + ':' + id) };
+  const run = await api('compare', body);
+  assert.ok(run.id);
+  for (
+    let i = 0;
+    i < 50 && sql('SELECT status FROM obs_runs WHERE id=?').get(run.id).status === 'running';
+    i++
+  )
+    await new Promise((r) => setTimeout(r, 20));
+  assert.equal((await api('compare', body)).cached, true);
+  assert.equal(searches, 2);
+  assert.equal((await api('compare', { ...body, query: 'Another' })).error, 'cooldown');
+  console.log(
+    'Observability OK · 25k events, retention, migrations, multi-client APIs, correlation, auth, cache, limits, metadata',
+  );
+} finally {
+  http.request = original;
+  server?.close();
+  getDb().exec('PRAGMA wal_checkpoint(TRUNCATE)');
+  process.chdir(cwd);
+  fs.rmSync(tmp, { recursive: true, force: true });
+}

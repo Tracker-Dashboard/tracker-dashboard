@@ -2104,6 +2104,7 @@
     <span id="cardsize-value">100%</span>
   </div>
 
+  <a class="nav-item" data-nav="observe" href="#/observe"><span class="nav-icon">◉</span> Observabilité</a>
   <a class="nav-item" data-nav="graphs" href="#/graphs">
     <span class="nav-icon">▤</span> Graphiques
   </a>
@@ -2654,6 +2655,7 @@
         <section class="beta-panel">
           <h3>Comparaison tracker / client BitTorrent</h3>
           <div id="beta-comparison"></div>
+          <div class="obs" id="obs-account"></div>
         </section>
         <section class="beta-panel">
           <h3>Statut de fonctionnement</h3>
@@ -2676,6 +2678,9 @@
     </section>
   </section>
 
+  <section class="tab-view" data-view="observe"><div id="obs" class="obs"></div></section>
+  <link rel="stylesheet" href="/observe.css">
+  <script src="/observe.js"></script>
   <section class="tab-view" data-view="graphs">
         <div class="beta-stack" style="width:100%">
         <section class="beta-panel" style="padding:10px 14px">
@@ -4769,6 +4774,7 @@
       container.innerHTML = '<p class="beta-note">Sélectionner un tracker dans la liste.</p>';
       return;
     }
+    window.tdObserve.account(stat.id);
     const configured = trackerConfig.find(t => t.id === stat.id);
     const trackerUrl = stat.trackerUrl || configured?.baseUrl || '';
     const host = trackerHostFromUrl(trackerUrl);
@@ -6307,6 +6313,7 @@
     // Création hors de « trackers/ » : un tracker perso peut s'appeler new ou guided.
     'tracker-new': 'add-tracker/expert',      // #/trackers/<tracker>/edit en édition
     'tracker-guided': 'add-tracker/guided',
+    'observe': 'observe',
     'qbit': 'qbit',
     'proxies': 'proxies',
     'visual-settings': 'settings/visual',
@@ -6422,6 +6429,7 @@
     applyBetaFeatureVisibility();
 
     if (isBetaView()) loadBetaData();
+    if (currentView === "observe") window.tdObserve.open();
     renderGrid();
     renderBetaTrackerList();
     renderTrackerConfigNav();

@@ -42,6 +42,7 @@ Le projet est porté par l’organisation [Tracker-Dashboard](https://github.com
 
 | Domaine | Ce que propose Tracker Dashboard |
 | --- | --- |
+| **[Observabilité](docs/observabilite.md)** | Prowlarr, Jackett, qBittorrent et SABnzbd, historique SQLite, matrice des applications, transferts et comparateur manuel |
 | **Statistiques** | Cartes ou lignes, ratio, buffer, volumes UP/DL, bonus, classe de membre et MP non lus selon le tracker ; lecture des pages et API compatibles |
 | **Historique** | Stockage SQLite, courbes d’évolution, comparaisons multi-trackers et calendrier des lectures réussies ou en échec |
 | **Visites automatiques** | Planification globale ou individuelle, rafraîchissement manuel, cache et nouvelles tentatives après certains échecs |
@@ -52,6 +53,14 @@ Le projet est porté par l’organisation [Tracker-Dashboard](https://github.com
 | **Notifications** | Discord, Apprise, e-mail et ntfy ; réglages globaux ou par tracker, erreurs, rétablissements, statistiques et seuils |
 | **Supervision** | Export Prometheus protégé par jeton et tableau de bord Grafana fourni |
 | **Personnalisation** | Thèmes clair/sombre/système, taille des cartes, notes, incidents connus et assistant d’ajout de trackers |
+
+### Observabilité BitTorrent et Usenet
+
+Dans **Observabilité → Collecteurs**, ajouter et tester une source, puis activer sa collecte. Le comparateur lance des recherches uniquement sur demande. Un grab ne confirme pas un téléchargement. [Configuration, métriques, limites et rétention](docs/observabilite.md).
+
+![Observabilité BitTorrent et Usenet](screens/observability/overview-fr.png)
+
+[Applications](screens/observability/apps-fr.png) · [Transferts](screens/observability/transfers-fr.png) · [Comparateur](screens/observability/compare-fr.png)
 
 ### Fusion automatique des contributions
 
@@ -67,6 +76,8 @@ Les forks, brouillons et changements de fichiers dans `.github/workflows/`, reno
 Évolutions intégrées à la branche principale, des plus récentes aux plus anciennes. La disponibilité sur votre instance dépend de l’image installée.
 
 ### Décembre 2026
+
+- **17 décembre — Observabilité** · Collecteurs multi-instances, historique des recherches et des grabs, comparaison manuelle et suivi des transferts.
 
 - **5 décembre — Draupnirr, YGGReborn et ZXX CLUB :** l’ancien nom intégré « Yggrasil » devient automatiquement « Draupnirr » sur les instances existantes, en conservant les noms personnalisés et l’identifiant technique. Les connexions HTTP YGGReborn et ZXX transmettent les champs cachés du formulaire, dont le jeton CSRF.
 

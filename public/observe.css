@@ -1,0 +1,324 @@
+.obs {
+  width: min(100%, 1500px);
+  min-width: 0;
+  font: 14px/1.5 var(--sans);
+  color: var(--text);
+  --sky: #50b4eb;
+  --violet: #a88af5;
+  --dim: color-mix(in srgb, var(--text) 73%, var(--surface));
+  --wash: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+.obs * {
+  box-sizing: border-box;
+}
+.obs h2,
+.obs h3,
+.obs p {
+  margin: 0;
+}
+.obs h2 {
+  font-size: clamp(22px, 2.4vw, 32px);
+  letter-spacing: -0.04em;
+}
+.obs h3 {
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  margin-bottom: 12px;
+}
+.obs small,
+.obs p,
+.obs label,
+.obs summary {
+  color: var(--dim);
+  font-size: 13px;
+}
+.obs p {
+  margin: 6px 0 12px;
+}
+.obs :is(button, input, select) {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border2);
+  padding: 8px 11px;
+  border-radius: 8px;
+  font: inherit;
+  max-width: 100%;
+  min-width: 0;
+}
+.obs button,
+.obs select,
+.obs summary {
+  cursor: pointer;
+}
+.obs :is(button, select):hover,
+.obs input:focus {
+  border-color: var(--accent);
+}
+.obs button.on,
+.obs .tag {
+  background: var(--wash);
+  color: var(--accent);
+  border-color: transparent;
+}
+.obs .tag {
+  display: inline-block;
+  font: 600 11px var(--mono);
+  letter-spacing: 0.04em;
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+.obs button.cta {
+  background: var(--accent);
+  font-weight: 650;
+  color: var(--bg);
+  border-color: transparent;
+}
+.obs .row,
+.obs .between,
+.obs .tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.obs .between {
+  justify-content: space-between;
+}
+.obs .tabs {
+  border-bottom: 1px solid var(--border);
+  margin: 18px 0;
+  gap: 4px;
+  padding-bottom: 10px;
+}
+.obs .tabs button,
+.obs button.link,
+.obs th button {
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+.obs .tabs button.on {
+  background: var(--wash);
+}
+.obs button.link,
+.obs a {
+  color: var(--accent);
+  padding: 0;
+  text-decoration: none;
+}
+.obs .panel,
+.obs .kpi {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  padding: 18px;
+  min-width: 0;
+}
+.obs .stack,
+.obs .metrics,
+.obs .split,
+.obs .cards {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.obs .metrics {
+  grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+  gap: 10px;
+}
+.obs .cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr));
+}
+.obs .split {
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+}
+.obs .kpi {
+  padding: 14px 16px;
+}
+.obs .kpi strong {
+  display: block;
+  font: 600 clamp(19px, 1.65vw, 27px)/1.6 var(--mono);
+  letter-spacing: -0.04em;
+  overflow-wrap: anywhere;
+}
+.obs .kpi small {
+  display: block;
+  font-size: 12px;
+}
+.obs .good {
+  color: var(--accent);
+}
+.obs .warn {
+  color: var(--orange);
+}
+.obs .scroll {
+  overflow: auto;
+  max-height: 520px;
+  max-width: 100%;
+}
+.obs table {
+  width: 100%;
+  border-spacing: 0;
+  border-collapse: separate;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.obs :is(td, th) {
+  padding: 11px 12px;
+  text-align: right;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: none;
+  color: var(--text);
+}
+.obs :is(td, th):first-child {
+  text-align: left;
+}
+.obs th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  color: var(--dim);
+  font-weight: 500;
+  z-index: 1;
+}
+.obs th button {
+  padding: 0;
+}
+.obs tr:hover td {
+  background-color: var(--wash);
+}
+.obs .chart {
+  display: flex;
+  gap: clamp(1px, 0.35vw, 6px);
+  height: 204px;
+  align-items: end;
+  background: repeating-linear-gradient(0deg, var(--border) 0 1px, transparent 1px 25%);
+  margin: 14px 0 6px;
+}
+.obs .chart button {
+  height: 100%;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: end;
+  align-items: stretch;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.obs .chart i {
+  border-radius: 3px 3px 0 0;
+  background: var(--accent);
+  min-width: 1px;
+}
+.obs .chart button:hover,
+.obs .chart button:focus {
+  background: var(--wash);
+  outline: 1px dashed var(--dim);
+}
+.obs .track {
+  height: 7px;
+  background: var(--border);
+  border-radius: 5px;
+  overflow: hidden;
+  display: flex;
+  margin: 6px 0 14px;
+}
+.obs .track i {
+  background: var(--accent);
+}
+.obs .venn {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin: 15px auto;
+  max-width: 350px;
+}
+.obs .venn div {
+  display: grid;
+  place-items: center;
+  width: 57%;
+  aspect-ratio: 1;
+  border: 2px solid var(--accent);
+  background: var(--wash);
+  border-radius: 50%;
+  font: 600 22px var(--mono);
+}
+.obs .venn div:last-child {
+  margin-left: -17%;
+  background: color-mix(in srgb, var(--sky) 14%, transparent);
+  border-color: var(--sky);
+}
+.obs .venn b {
+  position: absolute;
+  font-size: 19px;
+}
+.obs form label {
+  display: grid;
+  gap: 4px;
+}
+.obs label:has(input[type='checkbox']) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.obs input[type='checkbox'] {
+  accent-color: var(--accent);
+}
+.obs details[open] summary {
+  margin-bottom: 10px;
+}
+.obs .empty {
+  padding: 26px 8px;
+  text-align: center;
+  color: var(--dim);
+}
+.obs .notice {
+  border-left: 3px solid var(--orange);
+  padding-left: 12px;
+  margin: 10px 0;
+}
+.obs #feedback:empty {
+  display: none;
+}
+@media (max-width: 1050px) {
+  .obs .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .obs .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .obs .panel,
+  .obs .kpi {
+    padding: 12px;
+  }
+  .obs .tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .obs .tabs button {
+    padding: 7px;
+  }
+  .obs .chart {
+    height: 150px;
+  }
+  .obs .stack {
+    gap: 10px;
+  }
+  .obs .row {
+    gap: 5px;
+  }
+  .obs .row button {
+    padding: 7px;
+  }
+  .obs .kpi strong {
+    font-size: 17px;
+  }
+}

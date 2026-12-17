@@ -1,0 +1,1028 @@
+(() => {
+  const root = document.querySelector('#obs'),
+    $ = (s) => root.querySelector(s),
+    day = 86400000,
+    hour = 3600000;
+  const tr = (a, b) => (tdLocale().startsWith('en') ? b : a);
+  const esc = (x) =>
+    String(x ?? '').replace(
+      /[&<>"']/g,
+      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+    );
+  const num = (n, s = '') =>
+    n == null || !Number.isFinite(+n)
+      ? '—'
+      : (+n).toLocaleString(tdLocale(), { maximumFractionDigits: 1 }) + s;
+  const date = (v, time = true) =>
+    v
+      ? new Date(v).toLocaleString(tdLocale(), {
+          timeZone: 'UTC',
+          day: '2-digit',
+          month: 'short',
+          ...(time ? { hour: '2-digit', minute: '2-digit' } : {}),
+        })
+      : '—';
+  const bytes = (n) => {
+    if (n == null) return '—';
+    const k = Math.max(0, Math.min(4, Math.floor(Math.log2(n || 1) / 10)));
+    return num(n / 1024 ** k, ' ' + ['B', 'KiB', 'MiB', 'GiB', 'TiB'][k]);
+  };
+  const sum = (rows, k) => rows.reduce((v, r) => (r[k] == null ? v : (v ?? 0) + Number(r[k])), null);
+  const ratio = (a, b) => (a == null || !b ? null : (100 * a) / b);
+  const group = (rows, fn) => {
+    const m = new Map();
+    for (const r of rows) {
+      const key = fn(r);
+      if (!m.has(key)) m.set(key, []);
+      m.get(key).push(r);
+    }
+    return [...m];
+  };
+  const metric = (rows, k) =>
+    k === 'latency'
+      ? sum(rows, 'timed')
+        ? sum(rows, 'ms') / sum(rows, 'timed')
+        : null
+      : k === 'rate'
+        ? ratio(sum(rows, 'errors'), sum(rows, 'calls'))
+        : k === 'yield'
+          ? ratio(sum(rows, 'grabs'), sum(rows, 'searches'))
+          : sum(rows, k);
+  const fmt = (k, n) =>
+    ['up', 'down', 'storage'].includes(k)
+      ? bytes(n)
+      : num(n, k === 'latency' ? ' ms' : ['yield', 'rate'].includes(k) ? ' %' : '');
+  const labels = () => ({
+    calls: tr('Appels', 'Calls'),
+    searches: tr('Recherches', 'Searches'),
+    rss: 'RSS',
+    grabs: 'Grabs',
+    errors: tr('Erreurs', 'Errors'),
+    rate: tr('Taux d’erreur', 'Error rate'),
+    latency: tr('Latence', 'Latency'),
+    yield: tr('Rendement', 'Yield'),
+    results: tr('Résultats', 'Results'),
+    starts: tr('Débuts', 'Starts'),
+    done: tr('Terminés', 'Completed'),
+    failed: tr('Échecs', 'Failed'),
+    seed: tr('En seed', 'Seeding'),
+    down: tr('Reçu', 'Downloaded'),
+    up: tr('Envoyé', 'Uploaded'),
+    storage: tr('Stockage', 'Storage'),
+    active: tr('Actifs', 'Active'),
+    loading: tr('En cours', 'In progress'),
+    error: tr('En erreur', 'In error'),
+    count: tr('Éléments', 'Items'),
+  });
+  const tabs = () => [
+    tr('Vue d’ensemble', 'Overview'),
+    tr('Indexeurs', 'Indexers'),
+    'Applications',
+    tr('Transferts', 'Transfers'),
+    tr('Comparateur', 'Compare'),
+    tr('Événements', 'Events'),
+    tr('Collecteurs', 'Collectors'),
+  ];
+  const unknown = () => tr('Inconnu', 'Unknown'),
+    empty = () =>
+      `<div class="empty">${tr('Aucune donnée disponible pour cette sélection.', 'No data available for this selection.')}</div>`;
+  const btn = (a, v, text, cls = '') =>
+    `<button type="button" class="${cls}" data-action="${a}" data-value="${esc(v)}">${esc(text)}</button>`;
+  const opt = (v, text, selected) =>
+    `<option value="${esc(v)}" ${selected ? 'selected' : ''}>${esc(text)}</option>`;
+  const panel = (title, body) => `<section class="panel"><h3>${esc(title)}</h3>${body}</section>`;
+  const table = (heads, rows) =>
+    rows.length
+      ? `<div class="scroll"><table><thead><tr>${heads.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((v) => `<td>${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+      : empty();
+  const bar = (n, m, color = 'var(--accent)') =>
+    `<div class="track"><i style="width:${m ? (100 * n) / m : 0}%;background:${color}"></i></div>`;
+  let data,
+    tab = 0,
+    days = 7,
+    range,
+    offset = 0,
+    filter = '',
+    detail = '',
+    sort = 'calls',
+    dir = -1,
+    term = '',
+    protocol = '',
+    axis = 'calls',
+    run = '',
+    edit = '',
+    request = 0,
+    timer,
+    selectedApp = '',
+    source = '';
+  const hidden = new Set(JSON.parse(localStorage.getItem('obs.columns') || '["results","rss"]'));
+  const client = (id) => data.clients.find((c) => c.id === id);
+  const name = (key) =>
+    data.accounts.find((a) => a.id === key)?.name ||
+    data.catalog.find((c) => c.key === key)?.name ||
+    data.catalog.find((c) => c.link === key)?.name ||
+    (key === '?'
+      ? tr('Multi-tracker · non attribué', 'Multiple trackers · unassigned')
+      : key?.startsWith('host:')
+        ? key.slice(5)
+        : key?.includes(':')
+          ? '#' + key.split(':').at(-1)
+          : unknown());
+  const link = (k) => (k ? btn('detail', k, name(k), 'link') : unknown());
+  const current = () => data.rows.filter((r) => r.at >= data.from && (!source || source === r.source));
+  const live = () => data.clients.filter((c) => !source || c.id === source).flatMap((c) => c.live);
+  const app = (r) => r.app || unknown();
+  const net = (r) =>
+    data.catalog.find((c) => c.key === r.source + ':' + r.idx)?.protocol ||
+    { sab: 'usenet', qbit: 'torrent' }[client(r.source)?.type] ||
+    '—';
+  async function api(action, body = {}) {
+    const res = await fetch('/api/observe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-TD-Observe': '1' },
+      body: JSON.stringify({ action, ...body }),
+    });
+    const v = await res.json();
+    if (!res.ok || v.ok === false)
+      throw Error(
+        {
+          quota: tr('Budget quotidien atteint', 'Daily budget reached'),
+          cooldown: tr('Délai entre comparaisons en cours', 'Comparison cooldown active'),
+          invalid: tr(
+            'Paramètres invalides ou opération déjà en cours',
+            'Invalid parameters or operation in progress',
+          ),
+        }[v.error] ||
+          v.error ||
+          'API',
+      );
+    return v;
+  }
+  function period() {
+    if (range) return range;
+    const to =
+      days === 1 ? Math.floor(Date.now() / hour) * hour + hour : Math.floor(Date.now() / day) * day + day;
+    return { from: to - days * day, to };
+  }
+  function feedback(s) {
+    if ($('#feedback')) $('#feedback').textContent = s;
+  }
+  async function load(message = '') {
+    clearTimeout(timer);
+    const id = ++request;
+    if (!data) root.textContent = tr('Chargement…', 'Loading…');
+    try {
+      const result = await api('report', { ...period(), offset, filter });
+      if (id !== request) return;
+      data = result;
+      draw();
+      feedback(message);
+      if (data.runs.some((x) => x.status === 'running') && tab === 4) timer = setTimeout(() => load(), 2000);
+    } catch (e) {
+      if (!data) root.textContent = e.message;
+      else feedback(e.message);
+    }
+  }
+  function draw() {
+    const n = data.clients.filter((c) => c.enabled).length;
+    root.innerHTML = `<div class="between"><div><h2>${tr('Observabilité', 'Observability')}</h2><small>${date(data.from, days === 1)} — ${date(Math.min(Date.now(), data.to), days === 1)} · UTC · ${num(n)} ${tr('collecteurs actifs', 'active collectors')}</small></div>
+ <div class="row">${[1, 7, 30, 90, 365].map((d) => btn('period', d, d === 1 ? '24 h' : d + tr(' j', ' d'), days === d && !range ? 'on' : '')).join('')}${btn('custom', '', '◷ ' + tr('Dates', 'Dates'), range ? 'on' : '')}${btn('refresh', '', '↻')}</div></div>
+ <form id="dates" hidden><p>UTC</p><div class="row"><input type="date" name="from" required><input type="date" name="to" required><button>${tr('Appliquer', 'Apply')}</button></div></form>
+ <div class="tabs">${tabs()
+   .map((t, i) => btn('tab', i, t, i === tab ? 'on' : ''))
+   .join('')}</div>
+ <p role="status" id="feedback" class="notice"></p>
+ <div class="stack">${data.alerts.length ? `<div class="notice">${data.alerts.map((x) => esc(x.replace(/ · (\w+)$/, (_, k) => ' · ' + { rare: tr('Usage rare', 'Rare use'), stale: tr('Collecte en retard', 'Collector overdue'), offline: tr('Suspension', 'Blocked'), errors: labels().errors, latency: labels().latency, burst: tr('Pic de requêtes', 'Request spike'), redundant: tr('Redondance', 'Redundancy'), quota: tr('Budget de comparaison', 'Comparison budget') }[k]))).join(' · ')}</div>` : ''}
+ ${!data.clients.length && tab !== 6 ? panel(tr('Connecter une source', 'Connect a source'), btn('tab', 6, tabs()[6], 'cta')) : ''}
+ ${data.clients.some((c) => c.enabled && (c.error || c.page)) && tab !== 6 ? `<small>${tr('Couverture partielle · historique en cours de reprise ou source indisponible', 'Partial coverage · backfill or unavailable source')} · ${btn('tab', 6, tabs()[6], 'link')}</small>` : ''}
+ ${[overview, indexers, applications, transfers, compare, journal, settings][tab]()}</div>`;
+  }
+  function kpis(rows, keys, previous = [], snapshot = false) {
+    return `<div class="metrics">${keys
+      .map((k) => {
+        const v = metric(rows, k),
+          p = metric(previous, k),
+          d = p && v != null ? (100 * (v - p)) / p : null;
+        return `<div class="kpi"><small>${labels()[k]}</small><strong>${fmt(k, v)}</strong>${snapshot ? '' : `<small class="${d == null ? '' : d > 0 ? 'good' : ''}">${d == null ? '—' : (d > 0 ? '+' : '') + num(d, ' %')} ${tr('vs préc.', 'vs prior')}</small>`}</div>`;
+      })
+      .join('')}</div>`;
+  }
+  function chart(rows, keys) {
+    const k = keys.includes(axis) ? axis : keys[0],
+      step = data.to - data.from <= 2 * day ? hour : day;
+    const points = new Map(group(rows, (r) => r.at)),
+      series = [];
+    for (let a = data.from; a < data.to; a += step) series.push([a, metric(points.get(a) || [], k)]);
+    const max = Math.max(...series.map((p) => p[1] || 0));
+    const label = (a) =>
+      new Date(a)
+        .toISOString()
+        .slice(5, step === hour ? 16 : 10)
+        .replace('T', ' ');
+    return `<section class="panel"><div class="between"><h3>${tr('Évolution', 'Trend')} · UTC</h3><select id="axis">${keys.map((v) => opt(v, labels()[v], k === v)).join('')}</select></div>
+ <small id="plot-label">${tr('Maximum', 'Peak')} · ${fmt(k, series.some((p) => p[1] != null) ? max : null)}</small>
+ <div class="chart">${series.map(([a, v]) => `<button title="${label(a)} · ${fmt(k, v)}" aria-label="${label(a)} · ${fmt(k, v)}" data-action="zoom" data-value="${a}"><i style="height:${v == null ? 0 : Math.max(0.7, max ? (100 * v) / max : 0)}%;background:${['up', 'grabs', 'latency'].includes(k) ? 'var(--sky)' : 'var(--accent)'}"></i></button>`).join('')}</div>
+ <div class="between"><small>${label(data.from)}</small><small>${label(series.at(-1)[0])}</small></div></section>`;
+  }
+  function rank(rows, k, fn = (r) => r.link) {
+    const list = group(rows, fn)
+      .map(([id, a]) => [id, metric(a, k)])
+      .filter((x) => x[1] != null)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6);
+    return panel(
+      labels()[k] + ' · Top 6',
+      list
+        .map(
+          ([id, n]) =>
+            `<div class="between">${fn === app ? btn('app', id, id, 'link') : link(id)}<b>${fmt(k, n)}</b></div>${bar(n, list[0][1], k === 'calls' ? 'var(--accent)' : 'var(--sky)')}`,
+        )
+        .join('') || empty(),
+    );
+  }
+  function overview() {
+    const r = current(),
+      p = data.rows.filter((a) => a.at < data.from);
+    const indexes = data.catalog.filter(
+      (c) =>
+        client(c.source)?.type === 'prowlarr' &&
+        !c.disabled &&
+        client(c.source)?.enabled &&
+        !client(c.source)?.error,
+    );
+    return (
+      kpis(r, ['calls', 'searches', 'grabs', 'done', 'rate', 'latency', 'down', 'up'], p) +
+      `<div class="split">${chart(r, ['calls', 'searches', 'grabs', 'errors', 'latency', 'down', 'up'])}${rank(
+        r.filter((v) => v.calls != null),
+        'calls',
+      )}</div>
+ <div class="cards">${panel(tr('État au dernier relevé', 'Last snapshot'), `<div class="between">${tr('Indexeurs sans blocage', 'Unblocked indexers')}<b>${indexes.length ? indexes.filter((c) => !(c.until > Date.now())).length + ' / ' + indexes.length : '—'}</b></div>${bar(indexes.filter((c) => !(c.until > Date.now())).length, indexes.length)}${kpis(live(), ['seed', 'storage'], [], true)}`)}
+ ${panel(
+   tr('Appels par protocole', 'Calls by protocol'),
+   group(
+     r.filter((v) => v.calls != null),
+     net,
+   )
+     .map(
+       ([id, a]) =>
+         `<div class="between">${esc(id)}<b>${num(sum(a, 'calls'))}</b></div>${bar(sum(a, 'calls'), sum(r, 'calls'), id === 'usenet' ? 'var(--violet)' : 'var(--accent)')}`,
+     )
+     .join('') || empty(),
+ )}
+ ${rank(
+   r.filter((v) => v.calls != null),
+   'grabs',
+ )}</div>
+ <small>${tr('Calculs locaux sur les intervalles observés. Un grab ne confirme pas la fin du transfert. Le tiret indique une valeur inconnue.', 'Local calculations for observed intervals. Grabs do not confirm completion. A dash means unknown.')}</small>`
+    );
+  }
+
+  const keys = ['calls', 'searches', 'rss', 'grabs', 'results', 'errors', 'rate', 'latency', 'yield'];
+  function matrix(rows, cols, value, display = (x) => num(x)) {
+    const max = Math.max(1, ...rows.flatMap((a) => cols.map((b) => value(a, b) ?? 0)));
+    return table(
+      ['', ...cols.map(link)],
+      rows.map((a) => [
+        esc(a),
+        ...cols.map((b) => {
+          const v = value(a, b);
+          return `<span style="display:block;border-radius:6px;padding:7px;background:color-mix(in srgb,var(--accent) ${v == null ? 0 : 6 + (42 * v) / max}%,transparent)" title="${esc(a + ' × ' + name(b))}">${display(v)}</span>`;
+        }),
+      ]),
+    );
+  }
+  function idxTable() {
+    const rows = current().filter((r) => r.calls != null),
+      cols = keys.filter((k) => !hidden.has(k));
+    const m = new Map(group(rows, (r) => r.link));
+    for (const c of data.catalog) if (!m.has(c.link || c.key)) m.set(c.link || c.key, []);
+    const list = [...m]
+      .map(([id, a]) => {
+        const cats = data.catalog.filter((c) => (c.link || c.key) === id);
+        const states = cats.filter(
+          (c) =>
+            client(c.source)?.type === 'prowlarr' && client(c.source)?.enabled && !client(c.source)?.error,
+        );
+        return {
+          id,
+          a,
+          network: cats[0]?.protocol || (a.length ? net(a[0]) : '—'),
+          state: !states.length
+            ? '—'
+            : states.some((c) => c.disabled)
+              ? tr('Désactivé', 'Disabled')
+              : states.some((c) => c.until > Date.now())
+                ? tr('Suspendu', 'Blocked')
+                : tr('Sans blocage', 'Unblocked'),
+        };
+      })
+      .filter(
+        (x) => (!protocol || protocol === x.network) && name(x.id).toLowerCase().includes(term.toLowerCase()),
+      );
+    list.sort((a, b) => {
+      if (sort === 'name') return dir * name(a.id).localeCompare(name(b.id));
+      const x = metric(a.a, sort),
+        y = metric(b.a, sort);
+      return x == null ? +(y != null) : y == null ? -1 : dir * (x - y);
+    });
+    const heading = (k) =>
+      btn(
+        'sort',
+        k,
+        (labels()[k] || tr('Indexeur', 'Indexer')) + (sort === k ? (dir === 1 ? ' ↑' : ' ↓') : ''),
+      );
+    return table(
+      [
+        heading('name'),
+        tr('Protocole', 'Protocol'),
+        ...cols.map(heading),
+        tr('État actuel', 'Current state'),
+      ],
+      list.map((x) => [link(x.id), esc(x.network), ...cols.map((k) => fmt(k, metric(x.a, k))), esc(x.state)]),
+    );
+  }
+  function indexers() {
+    const rows = current();
+    if (detail) {
+      const a = rows.filter((r) => r.link === detail),
+        p = data.rows.filter((r) => r.at < data.from && r.link === detail);
+      const acct = data.accounts.find((x) => x.id === detail),
+        local = live().filter((x) => x.link === detail);
+      return `<div class="between"><h2>${esc(name(detail))}</h2><div class="row">${acct ? `<a href="#/fiche/${encodeURIComponent(acct.id)}">${tr('Compte déclaré', 'Account stats')} ↗</a>` : ''}${btn('tab', 1, '← ' + tabs()[1])}</div></div>
+ ${kpis(a, ['calls', 'searches', 'grabs', 'latency', 'results', 'errors', 'done', 'down', 'up'], p)}
+ ${kpis(local, ['seed', 'storage', 'active', 'error'], [], true)}
+ <div class="split">${chart(a, ['calls', 'latency', 'grabs', 'errors', 'down', 'up'])}${rank(
+   a.filter((r) => r.calls != null),
+   'calls',
+   app,
+ )}</div>
+ ${panel(
+   tr('Sources et état courant', 'Sources and current status'),
+   table(
+     [
+       'Source',
+       tr('Indexeur', 'Indexer'),
+       tr('Dernière collecte', 'Last poll'),
+       tr('Quota déclaré', 'Reported limit'),
+       tr('Suspension', 'Blocked until'),
+     ],
+     data.catalog
+       .filter((c) => (c.link || c.key) === detail)
+       .map((c) => [
+         esc(client(c.source)?.name),
+         esc(c.name),
+         date(client(c.source)?.last),
+         num(c.limit),
+         date(c.until),
+       ]),
+   ),
+ )}
+ ${panel(
+   tr('Suspensions observées', 'Observed suspensions'),
+   table(
+     [tr('Source', 'Source'), tr('Détection', 'Detected'), tr('Fin prévue', 'Expected end')],
+     data.blocks
+       .filter((b) => b.link === detail)
+       .map((b) => [esc(client(b.source)?.name), date(b.seen), date(b.until)]),
+   ),
+ )}`;
+    }
+    return `<section class="panel"><div class="between"><h3>${tr('Performance des indexeurs', 'Indexer performance')}</h3><div class="row"><input type="search" id="term" placeholder="${tr('Rechercher…', 'Search…')}" value="${esc(term)}"><select id="protocol">${['', 'torrent', 'usenet'].map((v) => opt(v, v || tr('Tous les protocoles', 'All protocols'), v === protocol)).join('')}</select></div></div>
+ <details><summary>${tr('Colonnes', 'Columns')}</summary><div class="row">${keys.map((k) => `<label><input type="checkbox" data-col="${k}" ${hidden.has(k) ? '' : 'checked'}>${labels()[k]}</label>`).join('')}</div></details><div id="idx-table">${idxTable()}</div>
+ <p>${tr('Rendement = grabs réussis pour 100 recherches. Les RSS peuvent aussi conduire à un grab. La suspension reflète le dernier état Prowlarr.', 'Yield = successful grabs per 100 searches. RSS can also trigger a grab. Blocks reflect the last Prowlarr status.')}</p></section>
+ <div class="cards">${['calls', 'grabs', 'latency', 'rate']
+   .map((k) =>
+     rank(
+       rows.filter((v) => v.calls != null),
+       k,
+     ),
+   )
+   .join('')}</div>`;
+  }
+  function applications() {
+    const rows = current().filter((x) => x.calls != null),
+      apps = group(rows, app).sort((a, b) => sum(b[1], 'calls') - sum(a[1], 'calls')),
+      cols = group(rows, (x) => x.link)
+        .sort((a, b) => sum(b[1], 'calls') - sum(a[1], 'calls'))
+        .map((x) => x[0]);
+    const counts = new Map(
+      apps.map(([a, r]) => [a, new Map(group(r, (x) => x.link).map(([k, b]) => [k, sum(b, 'calls')]))]),
+    );
+    return (
+      panel(
+        tr('Appels par application et indexeur', 'Calls by application and indexer'),
+        matrix(
+          apps.map((x) => x[0]),
+          cols,
+          (a, b) => counts.get(a)?.get(b),
+        ),
+      ) +
+      `<div class="split">${panel(
+        'Applications',
+        table(
+          ['Application', labels().calls, labels().grabs, labels().errors, tabs()[1]],
+          apps.map(([a, r]) => [
+            btn('app', a, a, a === selectedApp ? 'on' : 'link'),
+            ...['calls', 'grabs', 'errors'].map((k) => num(sum(r, k))),
+            num(new Set(r.map((x) => x.link)).size),
+          ]),
+        ),
+      )}${rank(rows, 'calls', app)}</div>
+ <h3>${esc(selectedApp || tr('Toutes les applications', 'All applications'))} ${selectedApp ? btn('app', '', '×') : ''}</h3>${chart(
+   rows.filter((r) => !selectedApp || app(r) === selectedApp),
+   ['calls', 'errors', 'grabs', 'rss'],
+ )}
+ ${data.clients
+   .filter((c) => c.native)
+   .map((c) =>
+     panel(
+       c.name + ' · Prowlarr · ' + date(c.statsAt) + ' − 1 h',
+       `<details><summary>${tabs()[1]} / User-Agents / ${tr('Hôtes pseudonymisés', 'Pseudonymous hosts')}</summary><div class="cards">${[
+         'agents',
+         'hosts',
+       ]
+         .map((k) =>
+           table(
+             [k, labels().calls],
+             c.native[k].map((a) => [esc(a.name), num(a.queries)]),
+           ),
+         )
+         .join('')}</div>${table(
+         [tabs()[1], labels().searches, labels().grabs, labels().latency],
+         c.native.indexers.map((x) => [
+           link(c.id + ':' + x.id),
+           num(x.queries),
+           num(x.grabs),
+           num(x.ms, ' ms'),
+         ]),
+       )}</details>`,
+     ),
+   )
+   .join('')}`
+    );
+  }
+  function transfers() {
+    const rows = current().filter((r) => r.calls == null),
+      snap = live();
+    const cols = ['count', 'active', 'loading', 'seed', 'error', 'storage', 'down', 'up'];
+    const clients = data.clients.filter((c) => ['qbit', 'sab'].includes(c.type));
+    const grouped = group(snap, (x) => x.link),
+      flow = group(rows, (x) => x.link);
+    return `<div class="between"><h3>${tr('Transferts observés sur la période', 'Observed transfers in period')}</h3><select id="source">${opt('', tr('Tous les clients', 'All clients'), !source)}${clients.map((c) => opt(c.id, c.name, c.id === source)).join('')}</select></div>
+ ${kpis(
+   rows,
+   ['starts', 'done', 'failed', 'down', 'up'],
+   data.rows.filter((r) => r.at < data.from && (!source || source === r.source)),
+ )}
+ <div class="split">${chart(rows, ['down', 'up', 'done', 'failed', 'starts'])}${rank(rows, 'down')}</div>
+ ${panel(
+   tr('Par client et protocole', 'By client and protocol'),
+   table(
+     [
+       'Client',
+       tr('Protocole', 'Protocol'),
+       labels().starts,
+       labels().done,
+       labels().failed,
+       labels().down,
+       labels().up,
+     ],
+     group(rows, (r) => r.source).map(([id, r]) => [
+       esc(client(id)?.name),
+       esc(net(r[0])),
+       ...['starts', 'done', 'failed', 'down', 'up'].map((k) => fmt(k, sum(r, k))),
+     ]),
+   ),
+ )}
+ ${panel(
+   tr('Origine des téléchargements · historique brut', 'Download origin · raw history'),
+   table(
+     [
+       'Client',
+       tr('Étape', 'Stage'),
+       tr('Indexeur', 'Indexer'),
+       tr('Confiance', 'Confidence'),
+       labels().count,
+     ],
+     data.origins
+       .filter((o) => !source || source === o.source)
+       .map((o) => [
+         esc(client(o.source)?.name),
+         esc(kinds()[o.kind]),
+         link(o.origin),
+         o.confidence === 'id' ? 'ID' : o.confidence === 'probable' ? 'Probable' : unknown(),
+         num(o.n),
+       ]),
+   ),
+ )}
+ ${panel(
+   tr('Volumes sur la période', 'Period totals'),
+   table(
+     ['Tracker', labels().done, labels().down, labels().up],
+     flow.map(([id, r]) => [link(id), num(sum(r, 'done')), bytes(sum(r, 'down')), bytes(sum(r, 'up'))]),
+   ),
+ )}
+ <h3>${tr('Dernier relevé · compteurs des clients', 'Latest snapshot · client counters')}</h3>${kpis(snap, cols, [], true)}
+ ${panel(
+   'BitTorrent · ' + tr('Activité de seed', 'Seed activity'),
+   table(
+     ['Tracker', labels().count, labels().seed, '∑ h', labels().storage, 'Ratio', '↓ / s', '↑ / s'],
+     grouped
+       .filter(([, a]) => sum(a, 'seed') != null)
+       .map(([id, a]) => [
+         link(id),
+         num(sum(a, 'count')),
+         num(sum(a, 'seed')),
+         sum(a, 'seconds') == null ? '—' : num(sum(a, 'seconds') / 3600),
+         bytes(sum(a, 'storage')),
+         sum(a, 'down') && sum(a, 'up') != null ? num(sum(a, 'up') / sum(a, 'down')) : '—',
+         bytes(sum(a, 'ds')),
+         bytes(sum(a, 'us')),
+       ]),
+   ),
+ )}
+ ${panel(
+   tr('Catégories et tags', 'Categories and tags'),
+   table(
+     ['Client', tr('Catégorie', 'Category'), 'Tags', labels().count, labels().storage],
+     snap.map((x) => [
+       esc(client(x.source)?.name),
+       esc(x.category || '—'),
+       esc(x.tags || '—'),
+       num(x.count),
+       bytes(x.storage),
+     ]),
+   ),
+ )}
+ ${clients
+   .filter((c) => c.type === 'sab' && (!source || source === c.id))
+   .map((c) =>
+     panel(
+       c.name + ' · ' + bytes(c.speed) + '/s',
+       table(
+         [tr('Fournisseur Usenet', 'Usenet provider'), tr('Jour', 'Day'), 'Total'],
+         (c.providers || []).map((x) => [esc(x.name), bytes(x.day), bytes(x.total)]),
+       ),
+     ),
+   )
+   .join('')}`;
+  }
+  const kinds = () => ({
+    search: labels().searches,
+    rss: 'RSS',
+    grab: 'Grab',
+    auth: 'Auth',
+    info: 'Info',
+    start: labels().starts,
+    done: labels().done,
+    failed: labels().failed,
+    error: labels().error,
+    seed: 'Seed',
+  });
+  function journal() {
+    return `<section class="panel"><div class="between"><h3>${tabs()[5]}</h3><select id="filter">${opt('', tr('Tous', 'All'), !filter)}${Object.entries(
+      kinds(),
+    )
+      .map(([k, v]) => opt(k, v, k === filter))
+      .join('')}</select></div>
+ ${table(
+   [
+     'Date',
+     tr('Étape', 'Stage'),
+     'Source',
+     'Tracker',
+     tr('Origine du grab', 'Grab origin'),
+     tr('Titre / application', 'Title / application'),
+     tr('Hôte', 'Host'),
+     'Cache',
+     tr('Catégorie', 'Category'),
+     labels().results,
+     'ms',
+     'HTTP / API',
+   ],
+   data.events
+     .slice(0, 100)
+     .map((e) => [
+       date(e.at),
+       esc(kinds()[e.kind]) + (e.details.ok === false ? ' ⚠' : ''),
+       esc(client(e.source)?.name),
+       link(e.link),
+       e.exact
+         ? link(e.exact) + ' · ID'
+         : e.probable
+           ? link(e.probable) + ' · ' + tr('Probable', 'Probable')
+           : unknown(),
+       esc(e.title || e.details.app || '—'),
+       esc(e.details.host || '—'),
+       e.details.cached == null ? '—' : e.details.cached ? tr('Oui', 'Yes') : tr('Non', 'No'),
+       esc(e.details.category || '—'),
+       num(e.details.results),
+       num(e.details.ms),
+       esc(e.details.code || '—'),
+     ]),
+ )}
+ <div class="between">${offset ? btn('page', offset - 100, '←') : ''}<small>${num(offset + 1)} — ${num(offset + Math.min(100, data.events.length))}</small>${data.events.length > 100 ? btn('page', offset + 100, '→') : ''}</div></section>`;
+  }
+
+  function compare() {
+    const cats = data.catalog.filter(
+      (c) => client(c.source)?.enabled && !c.disabled && !(c.until > Date.now()),
+    );
+    const running = data.runs.some((r) => r.status === 'running');
+    const r = data.runs.find((x) => x.id === run) || data.runs[0];
+    const state = {
+      running: tr('En cours', 'Running'),
+      error: tr('Échec', 'Failed'),
+      cancelled: tr('Annulé', 'Cancelled'),
+      interrupted: tr('Interrompu', 'Interrupted'),
+      ok: 'OK',
+    };
+    return (
+      panel(
+        tr('Complémentarité', 'Complementarity'),
+        `<p>${tr('Recherche active sur 2 à 6 indexeurs. Chaque requête peut consommer du quota. Cache de 6 h.', 'Active search across 2–6 indexers. Each request can consume quota. Results cached for 6 h.')}</p>
+ <form id="compare" class="stack"><div class="row"><input name="query" placeholder="${tr('Titre à rechercher', 'Search title')}" minlength="3" maxlength="100" required><input name="cat" inputmode="numeric" pattern="[0-9]{0,6}" placeholder="${tr('Catégorie Torznab', 'Torznab category')}">
+ ${running ? btn('cancel', '', tr('Annuler', 'Cancel')) : `<button class="cta">${tr('Lancer la comparaison', 'Run comparison')}</button>`}</div>
+ <div class="row">${cats.map((c) => `<label class="tag" title="${esc(client(c.source).name)}"><input name="keys" type="checkbox" value="${esc(c.key)}">${esc(c.name)} · ${num(data.budgets.find((b) => b.id === c.key)?.n ?? 0)}/${num(data.options.limits[c.key] || 5)}</label>`).join('')}</div></form>`,
+      ) +
+      (data.runs.length
+        ? `<div class="row">${data.runs.map((x) => btn('run', x.id, date(x.at) + ' · ' + x.data.query + ' · ' + state[x.status], r === x ? 'on' : '')).join('')}</div>`
+        : '') +
+      (r?.status === 'ok' ? comparison(r) : '')
+    );
+  }
+  function comparison(r) {
+    const { keys, groups, times } = r.data;
+    const has = (g, k) => g.entries.some((e) => e.source === k);
+    const totals = keys
+      .map((k) => {
+        const all = groups.filter((g) => has(g, k)),
+          unique = all.filter((g) => g.entries.length === 1).length;
+        return { k, n: all.length, unique, common: all.length - unique };
+      })
+      .sort((a, b) => b.unique - a.unique);
+    const maximum = Math.max(1, ...totals.map((t) => t.n));
+    const exact = groups.filter((g) => g.confidence === 1).length,
+      probable = groups.filter((g) => g.confidence && g.confidence < 1).length;
+    const sim = (a, b) =>
+      ratio(
+        groups.filter((g) => has(g, a) && has(g, b)).length,
+        groups.filter((g) => has(g, a) || has(g, b)).length,
+      );
+    const venn =
+      keys.length === 2
+        ? `<div class="between"><b class="good">${esc(name(keys[0]))}</b><b>${esc(name(keys[1]))}</b></div><div class="venn"><div>${totals.find((t) => t.k === keys[0]).unique}</div><b>${exact + probable}</b><div>${totals.find((t) => t.k === keys[1]).unique}</div></div><p>Jaccard · ${num(sim(...keys), ' %')}</p>`
+        : table(
+            ['%', ...keys.map(link)],
+            keys.map((a) => [
+              link(a),
+              ...keys.map(
+                (b) =>
+                  `<span style="padding:6px;background:color-mix(in srgb,var(--accent) ${(sim(a, b) || 0) * 0.5}%,transparent)">${num(sim(a, b), ' %')}</span>`,
+              ),
+            ]),
+          );
+    return `<div class="split">${panel(tr('Apport marginal', 'Marginal contribution'), `<p><span class="good">● ${tr('Exclusifs', 'Exclusive')}</span> · <span style="color:var(--sky)">● ${tr('Communs', 'Shared')}</span></p>${totals.map((t) => `<div class="between">${link(t.k)}<b>${t.unique} + ${t.common} / ${t.n}</b></div><div class="track" style="height:16px"><i style="width:${(100 * t.unique) / maximum}%"></i><i style="background:var(--sky);width:${(100 * t.common) / maximum}%"></i></div>`).join('')}<small>${num(exact)} ID · ${num(probable)} ${tr('probables', 'probable')}</small>`)}
+ ${panel(tr('Similarité', 'Similarity'), venn)}</div>
+ ${panel(
+   tr('Résultats par indexeur', 'Results by indexer'),
+   table(
+     [
+       tabs()[1],
+       labels().results,
+       tr('Exclusifs', 'Exclusive'),
+       tr('Communs', 'Shared'),
+       tr('Redondance', 'Redundancy'),
+       labels().latency,
+     ],
+     totals.map((t) => [
+       link(t.k),
+       num(t.n),
+       num(t.unique),
+       num(t.common),
+       num(ratio(t.common, t.n), ' %'),
+       num(times[t.k], ' ms'),
+     ]),
+   ),
+ )}
+ ${panel(
+   tr('Durée des comparaisons · ms', 'Comparison duration · ms'),
+   table(
+     [
+       tabs()[1],
+       ...data.runs
+         .slice(0, 8)
+         .reverse()
+         .map((v) => date(v.at)),
+     ],
+     keys.map((k) => [
+       link(k),
+       ...data.runs
+         .slice(0, 8)
+         .reverse()
+         .map(
+           (v) =>
+             num(v.data.times[k]) +
+             bar(
+               v.data.times[k] || 0,
+               Math.max(1, ...data.runs.slice(0, 8).flatMap((r) => Object.values(r.data.times))),
+               'var(--sky)',
+             ),
+         ),
+     ]),
+   ),
+ )}
+ <div class="row">${btn('json', r.id, 'JSON') + btn('csv', r.id, 'CSV')}</div>
+ ${panel(
+   tr('Détail des correspondances', 'Match details'),
+   table(
+     [
+       '#',
+       tr('Correspondance', 'Match'),
+       tr('Indexeur', 'Indexer'),
+       tr('Titre', 'Title'),
+       tr('Taille', 'Size'),
+       tr('Catégorie', 'Category'),
+     ],
+     groups.flatMap((g, i) =>
+       g.entries.map((e) => [
+         i + 1,
+         g.confidence === 1
+           ? 'ID'
+           : g.confidence
+             ? tr('Probable', 'Probable') + ' · ' + num(Math.floor(g.confidence * 100), ' %')
+             : tr('Exclusif', 'Exclusive'),
+         link(e.source),
+         esc(e.title),
+         bytes(e.size),
+         esc(e.category || '—'),
+       ]),
+     ),
+   ),
+ )}`;
+  }
+  function download(id, type) {
+    const r = data.runs.find((x) => x.id === id);
+    const values = r.data.groups.flatMap((g, i) =>
+      g.entries.map((e) => [i + 1, g.confidence, name(e.source), e.title, e.size, e.category]),
+    );
+    const csv = [['group', 'confidence', 'indexer', 'title', 'bytes', 'category'], ...values]
+      .map((line) =>
+        line
+          .map(
+            (v) =>
+              '"' +
+              String(v ?? '')
+                .replace(/^\s*[=+\-@]/, "'$&")
+                .replaceAll('"', '""') +
+              '"',
+          )
+          .join(','),
+      )
+      .join('\r\n');
+    const url = URL.createObjectURL(
+      new Blob([type === 'csv' ? csv : JSON.stringify(r.data, null, 2)], {
+        type: type === 'csv' ? 'text/csv' : 'application/json',
+      }),
+    );
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'comparison.' + type;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+  const field = (key, title, val = '', type = 'text', extra = '') =>
+    `<label>${esc(title)}<input name="${key}" type="${type}" value="${esc(val)}" ${extra}></label>`;
+  const check = (k, text, v) =>
+    `<label><input type="checkbox" name="${k}" ${v ? 'checked' : ''}>${esc(text)}</label>`;
+  const submit = () => `<button class="cta">${tr('Enregistrer', 'Save')}</button>`;
+  function settings() {
+    const s = client(edit) || {},
+      o = data.options;
+    const types = { prowlarr: 'Prowlarr', jackett: 'Jackett', qbit: 'qBittorrent', sab: 'SABnzbd' };
+    const choices = [
+      ...data.accounts,
+      ...data.catalog.map((x) => ({ id: x.key, name: x.name + ' · ' + client(x.source).name })),
+    ];
+    const hosts = [
+      ...new Set(
+        live()
+          .flatMap((v) => v.idx.split('|'))
+          .filter((h) => h && !h.startsWith('account:')),
+      ),
+    ];
+    const associations = [...data.catalog, ...hosts.map((h) => ({ key: 'host:' + h, name: h }))];
+    return `<div class="cards">${data.clients.map((c) => panel(c.name, `<div class="between"><span class="tag">${types[c.type]} ${esc(c.version)}</span><b class="${c.error ? 'warn' : 'good'}">${!c.enabled ? tr('Inactif', 'Disabled') : esc(c.error || (c.last ? 'OK' : '…'))}</b></div><p>${date(c.last)} · ${num(c.minutes)} min ${c.page ? ' · ' + tr('page', 'page') + ' ' + c.page : ''}</p><div class="row">${btn('edit', c.id, tr('Modifier', 'Edit'))}${btn('test', c.id, tr('Tester', 'Test'))}${c.enabled ? btn('poll', c.id, tr('Collecter', 'Collect')) : ''}</div>`)).join('')}</div>
+ ${data.candidates.length ? panel(tr('Importer depuis Clients BitTorrent · désactivé par défaut', 'Import from BitTorrent clients · disabled by default'), data.candidates.map((c) => btn('import', c.id, '+ ' + c.name)).join(' ')) : ''}
+ ${panel(
+   s.id ? tr('Modifier le collecteur', 'Edit collector') : tr('Nouveau collecteur', 'New collector'),
+   `<form id="source-form" class="stack"><div class="cards"><label>Service<select name="type" ${s.id ? 'disabled' : ''}>${Object.entries(
+     types,
+   )
+     .map(([k, v]) => opt(k, v, k === s.type))
+     .join('')}</select></label>
+ ${field('name', tr('Nom', 'Name'), s.name, 'text', 'required maxlength="60"') + field('url', 'URL · LAN', s.url, 'url', s.id ? 'readonly' : 'required')}
+ ${field('user', tr('Utilisateur qBittorrent', 'qBittorrent username'), '', 'text', 'autocomplete="off"') + field('secret', tr('Clé API ou mot de passe', 'API key or password') + (s.secured ? ' · ••••••••' : ''), '', 'password', 'autocomplete="new-password"') + field('minutes', tr('Intervalle (min)', 'Interval (min)'), s.minutes || 5, 'number', 'min="2" max="1440" required')}</div>
+ <div class="row">${check('enabled', tr('Activer la collecte', 'Enable collection'), s.enabled)}${submit()}${s.id ? btn('edit', '', tr('Annuler', 'Cancel')) : ''}</div></form>
+ <small>${tr('Adresse privée uniquement. Laisser les identifiants vides pour les conserver. Pour changer de serveur, créer une nouvelle source.', 'Private addresses only. Leave credentials blank to keep them. Create a new source to change servers.')}</small>`,
+ )}
+ ${panel(
+   tr('Associations et budgets', 'Mappings and budgets'),
+   `<p>${tr('Associer un domaine ou un indexeur à un compte ou à un indexeur de référence. Budget de comparaison par 24 h.', 'Link a domain or indexer to an account or reference indexer. Comparison budget per 24 h.')}</p><div class="stack scroll">${
+     associations
+       .map(
+         (x) =>
+           `<form class="row mapping" data-key="${esc(x.key)}"><b>${esc(x.name)} ${x.source ? ' · ' + esc(client(x.source).name) : ''}</b><select name="link">${opt('', tr('Automatique', 'Automatic'), !o.links[x.key])}${choices
+             .filter((c) => c.id !== x.key)
+             .map((c) => opt(c.id, c.name, c.id === o.links[x.key]))
+             .join(
+               '',
+             )}</select>${x.source ? field('limit', '/ 24 h', o.limits[x.key] || 5, 'number', 'min="1" max="10000"') : ''}${submit()}</form>`,
+       )
+       .join('') || empty()
+   }</div>`,
+ )}
+ ${panel(
+   tr('Rétention, comparaison et alertes', 'Retention, comparison and alerts'),
+   `<form id="options" class="stack"><div class="cards">${Object.entries({
+     raw: tr('Événements (jours)', 'Events (days)'),
+     summary: tr('Agrégats (jours)', 'Aggregates (days)'),
+     gap: tr('Entre comparaisons (min)', 'Comparison interval (min)'),
+     threshold: 'Jaccard (%)',
+     tolerance: tr('Écart de taille (%)', 'Size tolerance (%)'),
+     latency: tr('Latence (ms)', 'Latency (ms)'),
+     errors: tr('Erreurs (%)', 'Errors (%)'),
+     burst: tr('Appels par application / h', 'Calls per app / h'),
+   })
+     .map(([k, v]) => field(k, v, o[k], 'number', 'required'))
+     .join('')}</div>
+ <div class="row">${check('alerts', tr('Alertes locales', 'Local alerts'), o.alerts)}${check('notify', tr('Notifier les canaux actifs', 'Notify enabled channels'), o.notify)}${submit()}</div></form>`,
+ )}`;
+  }
+  root.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = e.target,
+      f = new FormData(form),
+      b = Object.fromEntries(f);
+    try {
+      if (form.id === 'dates') {
+        const from = Date.parse(b.from),
+          to = Date.parse(b.to) + day;
+        if (!(to > from && to - from <= 366 * day && to <= Date.now() + day))
+          throw Error(tr('Dates invalides', 'Invalid dates'));
+        range = { from, to };
+        offset = 0;
+      } else if (form.id === 'compare') {
+        const v = await api('compare', { ...b, keys: f.getAll('keys') });
+        run = v.id;
+        return load(v.cached ? 'Cache · 6 h' : '');
+      } else if (form.id === 'source-form') {
+        await api('source', {
+          ...b,
+          id: edit,
+          type: client(edit)?.type || b.type,
+          enabled: f.has('enabled'),
+        });
+        edit = '';
+      } else if (form.id === 'options')
+        await api('options', { ...b, alerts: f.has('alerts'), notify: f.has('notify') });
+      else await api('options', { ...b, key: form.dataset.key });
+      await load(tr('Enregistré', 'Saved'));
+    } catch (err) {
+      feedback(err.message);
+    }
+  });
+  root.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-action]');
+    if (!b) return;
+    const a = b.dataset.action,
+      v = b.dataset.value;
+    try {
+      if (a === 'custom') {
+        $('#dates').hidden = !$('#dates').hidden;
+        return;
+      }
+      if (a === 'refresh') return load();
+      if (a === 'period') {
+        days = +v;
+        offset = 0;
+        range = null;
+        return load();
+      }
+      if (a === 'zoom') {
+        range = { from: +v, to: +v + (data.to - data.from <= 2 * day ? hour : day) };
+        offset = 0;
+        return load();
+      }
+      if (a === 'tab') {
+        clearTimeout(timer);
+        tab = +v;
+        detail = '';
+        source = '';
+        selectedApp = '';
+        if (tab === 4 || tab === 5) return load();
+      }
+      if (a === 'detail') {
+        detail = data.catalog.find((x) => x.key === v)?.link || v;
+        tab = 1;
+        source = '';
+      }
+      if (a === 'app') {
+        selectedApp = v;
+        tab = 2;
+      }
+      if (a === 'sort') {
+        dir = sort === v ? -dir : -1;
+        sort = v;
+        $('#idx-table').innerHTML = idxTable();
+        return;
+      }
+      if (a === 'import') {
+        await api('import', { id: v });
+        return load();
+      }
+      if (a === 'edit') edit = v;
+      if (a === 'page') {
+        offset = +v;
+        return load();
+      }
+      if (a === 'run') run = v;
+      if (['json', 'csv'].includes(a)) return download(v, a);
+      if (['test', 'poll', 'cancel'].includes(a)) {
+        b.disabled = true;
+        feedback(tr('En cours…', 'Working…'));
+        const r = await api(a, { id: v });
+        return load('OK · ' + (r.version || '') + ' ' + num(r.count));
+      }
+      draw();
+      if (a === 'edit') $('#source-form').scrollIntoView({ block: 'center' });
+    } catch (err) {
+      b.disabled = false;
+      feedback(err.message);
+    }
+  });
+  root.addEventListener('input', (e) => {
+    if (e.target.id === 'term') {
+      term = e.target.value;
+      $('#idx-table').innerHTML = idxTable();
+    }
+  });
+  root.addEventListener('change', (e) => {
+    const el = e.target;
+    if (el.id === 'protocol') {
+      protocol = el.value;
+      $('#idx-table').innerHTML = idxTable();
+    }
+    if (el.dataset.col) {
+      el.checked ? hidden.delete(el.dataset.col) : hidden.add(el.dataset.col);
+      localStorage.setItem('obs.columns', JSON.stringify([...hidden]));
+      $('#idx-table').innerHTML = idxTable();
+    }
+    if (el.id === 'axis') {
+      axis = el.value;
+      draw();
+    }
+    if (el.id === 'source') {
+      source = el.value;
+      draw();
+    }
+    if (el.id === 'filter') {
+      filter = el.value;
+      offset = 0;
+      load();
+    }
+    if (el.name === 'type')
+      $('#source-form').elements.minutes.value = { jackett: 60, prowlarr: 5, qbit: 10, sab: 5 }[el.value];
+  });
+  for (const event of ['mouseover', 'focusin'])
+    root.addEventListener(event, (e) => {
+      const b = e.target.closest('.chart button');
+      if (b) $('#plot-label').textContent = b.title;
+    });
+  let accountId;
+  window.tdObserve = {
+    open: load,
+    async account(id) {
+      const box = document.querySelector('#obs-account');
+      if (!box || !id) return;
+      accountId = id;
+      box.textContent = '';
+      try {
+        const to = Math.floor(Date.now() / day) * day + day;
+        const d = await api('report', { from: to - 30 * day, to });
+        if (accountId !== id) return;
+        const rows = d.rows.filter((x) => x.link === id && x.at >= d.from);
+        const local = d.clients.flatMap((c) => c.live).filter((x) => x.link === id);
+        if (rows.length || local.length)
+          box.innerHTML = `<h3>${tr('Mesures locales · 30 jours', 'Local observations · 30 days')}</h3>${kpis(rows, ['calls', 'grabs', 'done', 'down', 'up', 'latency'], [], true)}${kpis(local, ['seed', 'storage'], [], true)}<p>${[...new Set(rows.map((r) => r.app).filter(Boolean))].map(esc).join(' · ')}</p><a href="#/observe" id="obs-account-link">${tabs()[1]} ↗</a>`;
+        const anchor = box.querySelector('a');
+        if (anchor)
+          anchor.onclick = () => {
+            detail = id;
+            tab = 1;
+            source = '';
+          };
+      } catch {}
+    },
+  };
+})();

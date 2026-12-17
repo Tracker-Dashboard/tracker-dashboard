@@ -3,6 +3,7 @@
 // reprise dans la traduction par {1}, {2}… dans l'ordre d'apparition.
 (window.TD_I18N = window.TD_I18N || {}).en = {
   exact: {
+    "Observabilité": "Observability",
     "Afficher ou masquer le menu": "Show or hide the menu",
     "Basculer entre vue cartes et vue lignes": "Switch between card view and list view",
     "Vue lignes": "List view",
