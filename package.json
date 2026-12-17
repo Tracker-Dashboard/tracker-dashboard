@@ -10,21 +10,21 @@
     "start:browser": "node --experimental-sqlite dist/browserRuntime.js"
   },
   "dependencies": {
-    "axios": "^1.21.1",
+    "axios": "^1.22.0",
     "cheerio": "^1.0.0",
     "express": "^5.3.0",
     "https-proxy-agent": "^9.1.0",
-    "playwright": "^1.65.1",
+    "playwright": "^1.66.0",
     "socks-proxy-agent": "^10.1.0",
     "ssh2": "^1.17.0",
-    "top-user-agents": "^2.1.148",
-    "tough-cookie": "^6.1.0"
+    "top-user-agents": "^2.1.151",
+    "tough-cookie": "^6.1.1"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
-    "@types/node": "^25.9.12",
+    "@types/node": "^25.9.13",
     "@types/ssh2": "^1.15.6",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^6.0.3"
   },
   "overrides": {
