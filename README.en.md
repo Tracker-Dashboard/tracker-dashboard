@@ -66,6 +66,8 @@ Open **Observability → Collectors** to add and test a source before enabling i
 
 Read-only PR checks also run when a draft becomes ready for review. After success, `PR Branch Preparation` runs from `main` via `workflow_run`. It verifies the workflow identity, same-repository PR, allowed GitHub IDs (Aerya and Dependabot), base and tested revision. The Node, Docker with scan and browser runtime jobs must all succeed in the same attempt. Scan findings are informational.
 
+While GitHub reports an unstable or unknown state, the workflow rechecks the PR with read-only permissions every 30 seconds, up to 60 times. Merging still requires a `clean` state and the same revision. After timeout, check the builds and rerun all checks.
+
 Forks, drafts and changes under `.github/workflows/`, including renames, are excluded from automatic merging. Rerun all checks after a partial attempt. Update stale branches first. Branch protections still apply to the squash merge. After confirming the merge, the workflow dispatches application publication and, when needed, browser runtime publication. No personal token is required.
 
 ## Recent updates

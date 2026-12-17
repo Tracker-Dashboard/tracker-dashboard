@@ -23,7 +23,7 @@ const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
 const [verify, merge, publish] = [verifyJob, mergeJob, publishJob].map(job => {
   const script = job.split('          script: |\n')[1].replace(/^            /gm, '');
   assert.ok(!script.includes('${{'));
-  return new AsyncFunction('github', 'context', 'core', 'process', script);
+  return new AsyncFunction('github', 'context', 'core', 'process', 'setTimeout', script);
 });
 const base = 'a'.repeat(40), head = 'b'.repeat(40), merged = 'c'.repeat(40);
 const path = '.github/workflows/pr-checks.yml';
@@ -84,7 +84,15 @@ async function scenario(change = () => {}) {
       return data.jobs;
     },
   };
-  await verify(github, context, core);
+  let waits = 0;
+  await verify(github, context, core, undefined, (resume, delay) => {
+    assert.equal(delay, 30000);
+    assert.ok(++waits <= 60);
+    assert.equal(attempts, 0);
+    data.onWait?.(waits);
+    resume();
+  });
+  assert.equal(waits, data.expectedWaits || 0);
   data.after(pr);
   if (outputs.number) await merge(github, context, core);
   if (outputs.sha) await publish(github, context, core, {
@@ -105,6 +113,28 @@ for (const [, file] of browserPaths.matchAll(/- '([^']+)'/g)) {
   assert.deepEqual(await scenario(d => { d.files[0].previous_filename = file; }), {
     attempts: 1, dispatched: ['docker-publish.yml', 'browser-runtime-publish.yml'],
   }, file);
+}
+function waiting(d) {
+  d.pr.mergeable_state = 'unstable';
+  d.expectedWaits = 2;
+  d.onWait = n => { d.pr.mergeable_state = n === 1 ? 'unknown' : 'clean'; };
+}
+assert.deepEqual(await scenario(waiting), normal);
+assert.deepEqual(await scenario(d => {
+  waiting(d);
+  d.onWait = () => {};
+  d.expectedWaits = 60;
+}), blocked);
+for (const mutate of [
+  d => d.pr.draft = true, d => d.pr.state = 'closed', d => d.pr.head.sha = merged,
+  d => d.pr.base.sha = merged, d => d.pr.user.id = 99, d => d.pr.mergeable = false,
+  d => d.pr.mergeable_state = 'blocked', d => d.latest.run_attempt++,
+]) {
+  assert.deepEqual(await scenario(d => {
+    waiting(d);
+    d.expectedWaits = 1;
+    d.onWait = () => { d.pr.mergeable_state = 'clean'; mutate(d); };
+  }), blocked, String(mutate));
 }
 const refusals = [
   d => d.run.event = 'push',
