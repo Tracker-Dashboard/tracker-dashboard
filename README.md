@@ -62,7 +62,14 @@ Pour Hydranos, créer une fiche qBittorrent par moteur avec le suffixe `/api/eng
 
 ![Observabilité BitTorrent et Usenet](screens/observability/overview-fr.png)
 
-[Applications](screens/observability/apps-fr.png) · [Transferts](screens/observability/transfers-fr.png) · [Comparateur](screens/observability/compare-fr.png)
+[Performances par indexeur](screens/observability/indexers-fr.png) · [Applications](screens/observability/apps-fr.png) · [Transferts](screens/observability/transfers-fr.png) · [Comparateur](screens/observability/compare-fr.png)
+
+<details>
+<summary>Voir les résultats communs et exclusifs de deux trackers</summary>
+
+![Recherche fictive avec 23 résultats communs, 10 propres au premier tracker et 5 au second](screens/observability/compare-fr.png)
+
+</details>
 
 ### Fusion automatique des contributions
 
@@ -323,7 +330,7 @@ Captures de l’interface actuelle avec un jeu de démonstration entièrement fi
 
 Vue d’ensemble des trackers, badges API, messages non lus et comparaison du seeding entre site et client BitTorrent.
 
-![Dashboard avec des statistiques fictives](screens/dashboard.png)
+![Dashboard avec des statistiques fictives](screens/dashboard-fr.png)
 
 <details>
 <summary>Voir la fiche tracker, les graphiques et la configuration</summary>
@@ -332,19 +339,19 @@ Vue d’ensemble des trackers, badges API, messages non lus et comparaison du se
 
 Statistiques, évolution des volumes et du ratio, erreurs et torrents liés.
 
-![Fiche tracker avec un historique fictif](screens/fiche-tracker.png)
+![Fiche tracker avec un historique fictif](screens/fiche-tracker-fr.png)
 
 ### Graphiques
 
 Suivi global et évolution des statistiques à partir d’un historique de démonstration.
 
-![Graphiques avec des données fictives](screens/graphiques.png)
+![Graphiques avec des données fictives](screens/graphiques-fr.png)
 
 ### Configuration
 
-Compte d’exemple, choix de la source des statistiques, clé API, cookie et TOTP.
+Compte fictif avec les options avancées de connexion par cookie et de double authentification (TOTP).
 
-![Configuration avec un compte de démonstration](screens/configuration.png)
+![Configuration avec un compte de démonstration](screens/configuration-fr.png)
 
 </details>
 
