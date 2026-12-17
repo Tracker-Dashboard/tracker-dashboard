@@ -62,7 +62,14 @@ For Hydranos, create one qBittorrent entry per engine by appending `/api/engines
 
 ![BitTorrent and Usenet observability](screens/observability/overview-en.png)
 
-[Applications](screens/observability/apps-en.png) · [Transfers](screens/observability/transfers-en.png) · [Comparison](screens/observability/compare-en.png)
+[Indexer performance](screens/observability/indexers-en.png) · [Applications](screens/observability/apps-en.png) · [Transfers](screens/observability/transfers-en.png) · [Comparison](screens/observability/compare-en.png)
+
+<details>
+<summary>See shared and exclusive results from two trackers</summary>
+
+![Sample search with 23 shared results, 10 unique to the first tracker and 5 unique to the second](screens/observability/compare-en.png)
+
+</details>
 
 ### Automatic pull request merging
 
@@ -324,7 +331,7 @@ Current interface screenshots use entirely fictional demonstration statistics, h
 
 Tracker overview, API badges, unread messages and seeding comparison between the site and BitTorrent client.
 
-![Dashboard with fictional statistics](screens/dashboard.png)
+![Dashboard with fictional statistics](screens/dashboard-en.png)
 
 <details>
 <summary>View tracker details, charts and configuration</summary>
@@ -333,19 +340,19 @@ Tracker overview, API badges, unread messages and seeding comparison between the
 
 Statistics, volume and ratio trends, errors and linked torrents.
 
-![Tracker details with fictional history](screens/fiche-tracker.png)
+![Tracker details with fictional history](screens/fiche-tracker-en.png)
 
 ### Charts
 
 Global monitoring and statistics trends using demonstration history.
 
-![Charts with fictional data](screens/graphiques.png)
+![Charts with fictional data](screens/graphiques-en.png)
 
 ### Configuration
 
-Example account, statistics source selection, API key, cookie and TOTP.
+Demo account with advanced settings for session cookies and two-factor authentication (TOTP).
 
-![Configuration with a demonstration account](screens/configuration.png)
+![Configuration with a demonstration account](screens/configuration-en.png)
 
 </details>
 
