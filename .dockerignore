@@ -6,3 +6,4 @@ config/tracker-dashboard.sqlite*
 config/browser-profile/
 config/debug/
 *.zip
+config/observe.key

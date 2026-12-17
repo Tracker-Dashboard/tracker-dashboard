@@ -8,3 +8,4 @@ config/logos/auto/
 .DS_Store
 @eaDir/
 docker-compose.dev.yml
+config/observe.key

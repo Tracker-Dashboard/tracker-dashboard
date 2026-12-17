@@ -1,3 +1,4 @@
+import { install as installObservability } from './observe/api.js';
 import express from 'express';
 import { migrateLegacyBaseUrl, migrateLegacyTrackerName } from './catalogMigrations.js';
 import path from 'path';
@@ -2900,6 +2901,10 @@ export async function start(): Promise<void> {
 
   app.get('/', (_req, res) => {
     res.sendFile(path.join(PUBLIC_DIR, 'index.html'));
+  });
+  installObservability(app, async count => {
+    const targets = loadBetaSettings().notificationTargets.filter(target => target.enabled);
+    await Promise.allSettled(targets.map(target => sendBetaNotification(target, String(count) + " · Tracker Dashboard / Observability", "Tracker Dashboard", targets)));
   });
   app.use(express.static(PUBLIC_DIR, { index: false }));
 
