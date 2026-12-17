@@ -42,6 +42,7 @@ The project is maintained by the [Tracker-Dashboard](https://github.com/Tracker-
 
 | Area | What Tracker Dashboard provides |
 | --- | --- |
+| **[Observability](docs/observability.md)** | Prowlarr, Jackett, qBittorrent and SABnzbd, SQLite history, application heatmap, transfers and manual comparison |
 | **Statistics** | Cards or rows, ratio, buffer, UP/DL volumes, bonus points, member class and unread messages where supported; page scraping and compatible APIs |
 | **History** | SQLite storage, trend charts, comparisons across trackers and a calendar of successful or failed fetches |
 | **Automatic visits** | Global or individual schedules, manual refreshes, caching and retries after certain failures |
@@ -53,6 +54,14 @@ The project is maintained by the [Tracker-Dashboard](https://github.com/Tracker-
 | **Monitoring** | Token-protected Prometheus export and an included Grafana dashboard |
 | **Customization** | Light/dark/system themes, card sizes, notes, known incidents and a tracker setup wizard |
 
+### BitTorrent and Usenet observability
+
+Open **Observability → Collectors** to add and test a source before enabling it. Comparisons only run on request. Grabs do not confirm completed downloads. [Configuration, metrics, limits and retention](docs/observability.md).
+
+![BitTorrent and Usenet observability](screens/observability/overview-en.png)
+
+[Applications](screens/observability/apps-en.png) · [Transfers](screens/observability/transfers-en.png) · [Comparison](screens/observability/compare-en.png)
+
 ## Recent updates
 
 <details>
@@ -61,6 +70,8 @@ The project is maintained by the [Tracker-Dashboard](https://github.com/Tracker-
 Changes merged into the main branch, from newest to oldest. Availability on your instance depends on the installed image.
 
 ### December 2026
+
+- **17 December — Observability** · Multiple service instances, search and grab history, manual comparisons and transfer tracking.
 
 - **December 5 — Draupnirr, YGGReborn and ZXX CLUB:** existing instances automatically replace the old built-in “Yggrasil” name with “Draupnirr”, preserving custom names and the technical identifier. HTTP logins for YGGReborn and ZXX now submit hidden form fields, including the CSRF token.
 

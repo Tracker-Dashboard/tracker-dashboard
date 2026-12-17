@@ -1,0 +1,62 @@
+# BitTorrent and Usenet observability
+
+[Français](observabilite.md) · [Home](../README.en.md)
+
+## Setup
+
+Open **Observability → Collectors** as administrator. Enter a label, service type, base URL and credentials. Save with collection off, click **Test**, then edit the source to enable polling. Use **Collect** for an immediate snapshot. Testing reads service APIs without recording events.
+
+| Example | Internal URL | Credential | Suggested interval |
+|---|---|---|---|
+| Prowlarr | `http://prowlarr:9696` | API key | 5 minutes |
+| Jackett | `http://jackett:9117` | API key | 60 minutes |
+| qBittorrent | `http://qbittorrent:8080` | WebUI credentials | 10 minutes |
+| SABnzbd | `http://sabnzbd:8080` | full API key | 5 minutes |
+
+The dashboard must already reach the service over a trusted private IPv4 network. Names must resolve to RFC 1918 addresses. HTTP and HTTPS are supported. Prefer HTTPS. The collector pins the resolved address for each connection, retains the TLS hostname and rejects redirects, loopback, public and link-local destinations, embedded credentials and query parameters. LAN requests are direct. External searches use the selected service's own networking. No routing changes are made.
+
+**Import** creates an independent, disabled copy of a configured qBittorrent client. Leave credential fields empty to retain values. Disable the old source and create a new one when changing servers. Avoid multiple aliases for a single instance. Use the mapping controls to associate indexers and announce domains with accounts or a reference indexer.
+
+Back up the configuration volume including `config/observe.key` and a consistent SQLite backup. New secrets use AES-256-GCM and a local key created with mode 0600. The key protects a database copied separately. Access to the full volume allows decryption. Jackett requires a query key. Disable parameter logging on intermediaries. Treat titles, indexer names, categories, comparison queries and exported files as private.
+
+## Metric reference
+
+The main views use local calculations. A dash means unavailable. UTC periods include the current partial hour or day. A partial period can distort a change against the previous window. Snapshots are independent of historical filters. Click a bar to zoom, an app to isolate its trend, or an indexer to see its sources and linked account.
+
+| Metric | Source | Calculation | Limits |
+|---|---|---|---|
+| Calls and failures | Prowlarr history by ID and timestamp | recognized events, failures where successful is false, successes by subtraction | includes auth, info and grab attempts. Logical requests may be cached |
+| Searches, RSS, results | indexerQuery, indexerRss, queryResults | counts by type and sum of reported results | no result deduplication. No universal manual vs automatic flag |
+| Grabs and yield | successful releaseGrabbed | grabs per 100 searches | RSS may trigger grabs. Yield may exceed 100% and does not indicate completion |
+| Latency and error rate | elapsedTime and successful | mean of timed uncached queries and RSS, failures / calls | HTTP status only if provided |
+| Application, host, category | history source, host and categories | source grouping, host fingerprint, category values | clients behind another application may be invisible |
+| Native cross-check | indexerstats | most recent one-hour sample of queries, grabs, latency, user agents and hosts | separate Applications panel, independent of filters. Never add to local totals |
+| Status and quotas | indexer, indexerstatus | disabledTill and first observation of each block, queryLimit if present | no active probes or universal balance. Unblocked does not imply reachable |
+| Jackett | configured Torznab indexers | catalog only | no standard passive history. Prowlarr-mediated calls count once. Direct calls would require a separate sanitized log export, with no URLs or credentials |
+| Torrents, tags, categories | qBittorrent sync/maindata with rid=0 | last snapshot, positive speed means active, error or missingFiles means error | short-lived states may be missed |
+| Start, completion and seed | added_on, completion_on at 100%, upload states, seeding_time | added and completed times, first seed observation, transitions and sum of hours | added time may precede actual traffic. Stalled seeds included |
+| Storage, ratio and speed | completed, uploaded, downloaded, upspeed, dlspeed | logical bytes, sum uploaded / sum downloaded when positive, current speeds | hardlinks, shared files and actual blocks are unknown |
+| BitTorrent traffic | counters per instance, hash fingerprint and added time | positive changes assigned to the interval end | first observation and counter decreases establish a baseline. Deletion may lose the last delta |
+| Tracker | sync announces and account mappings | single attribution only if all domains agree | ambiguous group otherwise. Announce association does not establish grab origin |
+| Usenet jobs | SABnzbd queue and history | first queue observation, completed and failed events, downloaded bytes at end, duration in ms, category and PAR2/unpack errors | short jobs may skip queue observation. Failures may consume traffic |
+| Providers | server_stats and queue.kbpersec | day and total bytes per pseudonymous server, speed × 1024 | optional. A provider does not identify an NZB indexer |
+| Download origin | raw history, download ID or infohash | unique indexer within 30 days before the event, 5 minutes clock tolerance. Otherwise identical title from −60 to +1 minutes with a missing ID | titles only give probable links. Ambiguous and missing origins stay unknown |
+| Account | existing tracker page | reported ratio, traffic, bonus and other fields | local counters and tracker rules can differ |
+
+## Active comparison
+
+Select two to six distinct indexers, a query of at least three characters and optionally a numeric category. Requests run sequentially through Torznab/Newznab. Cancelling stops remaining work and cannot undo requests already sent. Recognized TDCompare events remain in history and are omitted from normal aggregates. Preserve the User-Agent on intermediaries.
+
+Results are cached for six hours. Defaults allow one launch per hour and five selections per indexer over 24 hours, including failed and cancelled runs. Local budgets supplement known service restrictions. External consumption can be invisible. No scheduled searches. Only the first 100 entries per source are compared. CSV and JSON exclude download URLs.
+
+Conflicting infohashes veto a match. Equal hashes or URL GUIDs identify exact matches. Otherwise, normalized word Jaccard similarity defaults to 85%, with a 1% size tolerance, known sizes and compatible edition markers. Each entry must match all members of its group, once per source. Greedy grouping may depend on ordering. Marginal contribution counts exclusive groups. Redundancy divides shared entries by the source total. Pair similarity divides intersection by union. The two-circle diagram is schematic. Conclusions are specific to the selected query and category.
+
+## Retention and alerts
+
+The existing SQLite database gains additive obs_* tables. Two concurrent collectors, 15 seconds per request, 90 seconds per collection and delayed retries bound resource use. Prowlarr refreshes the head and backfills 500-row pages. SABnzbd reads up to four pages of 250. Long gaps and changing remote history can leave holes. Full qBittorrent snapshots are capped at 32 MiB. Increase the polling interval on large installations.
+
+An hourly purge defaults to 365 days for both windows. Compact event identities remain until aggregates expire to prevent duplicates after shorter raw retention. Titles, references and details expire with raw history, as do comparisons. Last snapshots and baseline counters persist. Shortening retention deletes older data on the next purge.
+
+Alerts are optional. Latency and errors require 20 calls over the past day. Other signals include blocks, stale collectors, repeated failures, traffic bursts, rare usage, 80% of comparison budget and redundancy across three samples of at least ten entries. Existing notification channels can receive a count when alerts change, at most hourly. Apprise can relay notifications to other destinations.
+
+[TrackerTools](https://github.com/MrDDream/TrackerTools/blob/main/js/compare.js) inspired the comparison view. Its README lists MIT. This implementation was written independently, with no copied code or assets. See the [API references](observabilite.md#références).
