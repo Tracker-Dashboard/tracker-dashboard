@@ -60,6 +60,10 @@ try {
   assert.ok(match(film('FR'), film('FR'), 0.85, 0.01) < 1);
   assert.equal(group([a, b, { ...b, source: 'c' }]).length, 1);
   assert.equal(group([a, b, b]).length, 2);
+  for (const token of ['abcd1234', 'abcd12345', 'abcd12345678901']) {
+    const { key, label } = announceAccountKey('https://tracker.example.org/announce?passkey=' + token);
+    assert.equal(label, 'tracker.example.org · #' + key.slice(0, 6));
+  }
   const ann = 'https://tracker.example.org/announce?passkey=' + secret;
   const sample = (n, trackers, old = {}, time = now) =>
     torrentSample(

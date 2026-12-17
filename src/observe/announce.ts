@@ -55,10 +55,8 @@ export function announceAccountKey(announce: string): { key: string; label: stri
   const key = crypto.createHash('sha1').update(basis).digest('hex').slice(0, 16);
   // Libellé masqué : on révèle juste assez de la passkey pour l'identifier. Sans
   // passkey reconnue, on suffixe un fragment du hash pour rester distinct entre comptes.
-  const masked = token
-    ? token.length <= 8
-      ? token
-      : `${token.slice(0, 4)}…${token.slice(-4)}`
+  const masked = token.length >= 16
+    ? `${token.slice(0, 4)}…${token.slice(-4)}`
     : `#${key.slice(0, 6)}`;
   return { key, label: `${host} · ${masked}` };
 }
