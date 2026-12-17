@@ -53,6 +53,12 @@ Le projet est porté par l’organisation [Tracker-Dashboard](https://github.com
 | **Supervision** | Export Prometheus protégé par jeton et tableau de bord Grafana fourni |
 | **Personnalisation** | Thèmes clair/sombre/système, taille des cartes, notes, incidents connus et assistant d’ajout de trackers |
 
+### Fusion automatique des contributions
+
+Les contrôles de PR s’exécutent en lecture seule, y compris au passage d’un brouillon à une PR prête pour revue. Après leur réussite, `PR Branch Preparation` s’exécute depuis `main` via `workflow_run`. Il vérifie l’identité du workflow, la PR interne, les identifiants GitHub autorisés (Aerya et Dependabot), la base et la révision testée. Les trois tâches Node, Docker avec scan et runtime navigateur doivent réussir lors de la même tentative. Le scan signale les vulnérabilités sans bloquer la tâche.
+
+Les forks, brouillons et changements de fichiers dans `.github/workflows/`, renommages inclus, sont exclus de la fusion automatique. En cas de tentative partielle, relancer tous les contrôles. Une branche en retard doit d’abord être mise à jour. La fusion squash reste soumise aux protections de `main`. Après confirmation de la fusion, le workflow déclenche la publication de l’application et, si nécessaire, du runtime navigateur. Aucun jeton personnel requis.
+
 ## Dernières nouveautés
 
 <details>
