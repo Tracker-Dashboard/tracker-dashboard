@@ -1,3 +1,4 @@
+import { engineHashes } from '../hydranos.js';
 import { announceAccountKey } from './announce.js';
 import { getJsonSetting } from '../db.js';
 import { load } from 'cheerio';
@@ -380,8 +381,22 @@ export async function collect(s: Source, c: Client, old: State, cut: number, tes
     case 'qbit': {
       const version = await c.read('/api/v2/app/version', {}, undefined, true);
       requireValid(/^v?\d+\.\d+/.test(version));
+      const snapshot = await c.read('/api/v2/sync/maindata', { rid: '0' });
+      if (c.engine) {
+        const hashes = engineHashes(await c.read(c.engine.path));
+        requireValid(snapshot.torrents && typeof snapshot.torrents === 'object' && !Array.isArray(snapshot.torrents));
+        snapshot.torrents = Object.fromEntries(Object.entries(snapshot.torrents)
+          .filter(([hash]) => hashes.has(hash.toLowerCase())));
+        requireValid(Object.keys(snapshot.torrents).length === hashes.size);
+        // Hydranos supplies the primary announce URL per torrent, without a tracker map.
+        const trackers: Record<string, string[]> = Object.create(null);
+        for (const [hash, row] of Object.entries<any>(snapshot.torrents)) {
+          if (domain(row.tracker)) (trackers[row.tracker] ??= []).push(hash);
+        }
+        snapshot.trackers = trackers;
+      }
       return {
-        ...torrentSample(await c.read('/api/v2/sync/maindata', { rid: '0' }), old, cut),
+        ...torrentSample(snapshot, old, cut),
         version: safe(version),
       };
     }

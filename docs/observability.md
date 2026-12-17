@@ -19,6 +19,12 @@ The dashboard must already reach the service over a trusted private IPv4 network
 
 Back up the configuration volume including `config/observe.key` and a consistent SQLite backup. New secrets use AES-256-GCM and a local key created with mode 0600. The key protects a database copied separately. Access to the full volume allows decryption. Jackett requires a query key. Disable parameter logging on intermediaries. Treat titles, indexer names, categories, comparison queries and exported files as private.
 
+### Hydranos engines
+
+Select qBittorrent and enter an address such as `http://hydranos:8199/api/engines/hoard`. Use the exact case-sensitive identifier from the native `/api/engines` endpoint and your Hydranos credentials. Add one entry per engine. Avoid adding the server root alongside these entries because it includes every engine.
+
+The native inventory selects which hashes to keep from the qBittorrent statistics. Empty engines stay empty. A native API error or missing hashes fail the sample to prevent accidental inclusion of other engines. Attribution uses the primary announce URL. Engine moves can appear at different times across polling intervals.
+
 ## Metric reference
 
 The main views use local calculations. A dash means unavailable. UTC periods include the current partial hour or day. A partial period can distort a change against the previous window. Snapshots are independent of historical filters. Click a bar to zoom, an app to isolate its trend, or an indexer to see its sources and linked account.

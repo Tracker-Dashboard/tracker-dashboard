@@ -19,6 +19,12 @@ Les noms doivent résoudre vers une IPv4 privée RFC 1918. Les réseaux Docker d
 
 Sauvegarder le volume de configuration, y compris `config/observe.key` et une sauvegarde cohérente de SQLite. Les nouveaux secrets sont chiffrés par AES-256-GCM. La clé locale, créée en mode 0600, protège une copie isolée de la base. Un accès complet au volume permet le déchiffrement. Jackett exige la clé dans la requête Torznab. Désactiver la journalisation des paramètres sur les intermédiaires. Les titres, noms d’indexeurs, catégories et requêtes comparatives restent privés. Contrôler tout export avant diffusion.
 
+### Moteurs Hydranos
+
+Choisir qBittorrent et saisir par exemple `http://hydranos:8199/api/engines/hoard`. Reprendre l’identifiant exact, casse comprise, de l’API native `/api/engines`. Renseigner les identifiants Hydranos. Utiliser une fiche par moteur. Ne pas ajouter en parallèle la racine du serveur, qui regroupe tous les moteurs.
+
+La liste native détermine les empreintes à conserver dans les statistiques qBittorrent. Un moteur vide reste vide. Si l’API native échoue ou si des empreintes manquent, le relevé échoue pour éviter de remplacer les données par celles des autres moteurs. L’attribution utilise l’annonce principale. Un déplacement entre moteurs peut être visible à des instants différents selon les horaires de collecte.
+
 ## Lire les chiffres
 
 Les indicateurs principaux sont calculés localement. Un tiret indique une valeur indisponible. Les périodes suivent les heures ou jours UTC, intervalle courant inclus. Une période incomplète peut fausser la variation par rapport à la précédente. Les instantanés sont indépendants du filtre historique. Cliquer sur une barre pour zoomer, sur une application pour isoler sa courbe et sur un indexeur pour consulter ses sources et, si associé, sa fiche de compte.

@@ -58,6 +58,8 @@ The project is maintained by the [Tracker-Dashboard](https://github.com/Tracker-
 
 Open **Observability → Collectors** to add and test a source before enabling it. Comparisons only run on request. Grabs do not confirm completed downloads. [Configuration, metrics, limits and retention](docs/observability.md).
 
+For Hydranos, create one qBittorrent entry per engine by appending `/api/engines/<id>` to the URL. BitTorrent clients and collectors use the same format.
+
 ![BitTorrent and Usenet observability](screens/observability/overview-en.png)
 
 [Applications](screens/observability/apps-en.png) · [Transfers](screens/observability/transfers-en.png) · [Comparison](screens/observability/compare-en.png)
