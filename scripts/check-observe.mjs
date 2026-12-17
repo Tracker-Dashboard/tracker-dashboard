@@ -223,7 +223,15 @@ try {
     if (req.path === '/api/v2/auth/login') return res.cookie('SID', 'synthetic').send('Ok.');
     if (req.path === '/api/v2/app/version')
       return req.headers.cookie === 'SID=synthetic' ? res.send('v5.3') : res.sendStatus(401);
-    if (req.path === '/api/v2/sync/maindata') return res.json({ full_update: true, torrents: {} });
+    if (req.path === '/api/v2/sync/maindata') return res.json({
+      full_update: true, torrents: {
+        [hash]: { name: 'Direct', tracker: ann },
+        ['b'.repeat(40)]: { name: 'Other', tracker: ann },
+      },
+    });
+    if (req.path === '/api/engines/direct/torrents') return res.json([{ info_hash: hash }]);
+    if (req.path === '/api/engines/empty/torrents') return res.json([]);
+    if (req.path === '/api/engines/stale/torrents') return res.json([{ info_hash: 'c'.repeat(40) }]);
     if (req.path === '/redirect') return res.redirect('/forbidden');
     if (req.path.endsWith('/api') && req.headers['x-api-key'] === secret) {
       searches++;
@@ -247,7 +255,18 @@ try {
   const url = 'http://10.100.100.100';
   const qs = { ...q, url, user: 'demo', secret: seal(secret) };
   const qc = await connect(qs);
-  await collect(q, qc, {}, cut);
+  assert.equal((await collect(q, qc, {}, cut)).live.length, 2);
+  const engineSample = async id => {
+    const source = { ...qs, url: url + '/api/engines/' + id };
+    return collect(source, await connect(source), {}, cut);
+  };
+  const direct = await engineSample('direct');
+  assert.equal(direct.live.length, 1);
+  assert.ok(direct.live[0].idx);
+  assert.ok(!JSON.stringify(direct).includes(secret));
+  assert.equal((await engineSample('empty')).live.length, 0);
+  await assert.rejects(engineSample('unknown'), /HTTP 403/);
+  await assert.rejects(engineSample('stale'), /invalid/);
   await assert.rejects(qc.read('/redirect'), /HTTP 302/);
   const added = await api('source', {
     type: 'prowlarr',

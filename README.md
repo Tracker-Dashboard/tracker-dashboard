@@ -58,6 +58,8 @@ Le projet est porté par l’organisation [Tracker-Dashboard](https://github.com
 
 Dans **Observabilité → Collecteurs**, ajouter et tester une source, puis activer sa collecte. Le comparateur lance des recherches uniquement sur demande. Un grab ne confirme pas un téléchargement. [Configuration, métriques, limites et rétention](docs/observabilite.md).
 
+Pour Hydranos, créer une fiche qBittorrent par moteur avec le suffixe `/api/engines/<id>` dans l’URL. Les clients BitTorrent et les collecteurs utilisent le même format.
+
 ![Observabilité BitTorrent et Usenet](screens/observability/overview-fr.png)
 
 [Applications](screens/observability/apps-fr.png) · [Transferts](screens/observability/transfers-fr.png) · [Comparateur](screens/observability/compare-fr.png)

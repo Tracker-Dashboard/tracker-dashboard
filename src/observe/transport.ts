@@ -1,3 +1,4 @@
+import { hydranosEndpoint } from '../hydranos.js';
 import http from 'node:http';
 import https from 'node:https';
 import { lookup } from 'node:dns/promises';
@@ -51,7 +52,9 @@ export function lan(ip: string) {
   return /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip) && !ip.endsWith('.255');
 }
 export async function connect(s: Source, signal?: AbortSignal) {
-  const url = endpoint(s.url),
+  const configured = endpoint(s.url),
+    engine = s.type === 'qbit' ? hydranosEndpoint(configured) : undefined,
+    url = engine?.base ?? configured,
     base = new URL(url);
   // Resolve once and connect to this exact private IPv4 address. No redirects.
   const { address } = await lookup(base.hostname, { family: 4 });
@@ -126,6 +129,7 @@ export async function connect(s: Source, signal?: AbortSignal) {
       ).trim() === 'Ok.' && cookie,
     );
   return {
+    engine,
     read,
     sab: (mode: string, start = 0) =>
       read(

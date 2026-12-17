@@ -1,3 +1,4 @@
+import { hydranosEndpoint, engineHashes } from './hydranos.js';
 import { trackerHost, announceAccountKey } from './observe/announce.js';
 import { install as installObservability } from './observe/api.js';
 import express from 'express';
@@ -2302,9 +2303,11 @@ function qbitHttpError(endpoint: string, status: number, data: unknown, authStat
 
 async function fetchQbitClient(client: BetaQbitClient): Promise<QbitTrackerAggregate[]> {
   const jar: string[] = [];
-  const baseUrl = cleanClientBaseUrl(client.baseUrl);
+  const configured = cleanClientBaseUrl(client.baseUrl);
+  const engine = hydranosEndpoint(configured);
+  const baseUrl = engine?.base ?? configured;
   const crossSeedInstances = loadBetaSettings().crossSeedInstances;
-  const directRequest = { proxy: false as const };
+  const directRequest = { proxy: false as const, ...(engine ? { maxRedirects: 0 } : {}) };
   let authenticated = false;
   betaLog(`${betaClientLogName(client)}: scan qBittorrent sur ${baseUrl}`);
   if (!client.username && !client.password) {
@@ -2388,6 +2391,12 @@ async function fetchQbitClient(client: BetaQbitClient): Promise<QbitTrackerAggre
   }
   const groups = new Map<string, QbitTrackerAggregate>();
   const headers = jar.length ? { Cookie: jar.join('; ') } : undefined;
+  if (engine) {
+    const native = await axios.get(baseUrl + engine.path, { ...directRequest, headers, timeout: 12000 });
+    const hashes = engineHashes(native.data);
+    torrents = torrents.filter(row => hashes.has(String(row.hash).toLowerCase()));
+    if (torrents.length !== hashes.size) throw Error('Incomplete Hydranos inventory');
+  }
   let missingAnnounce = 0;
   let trackerDetailCalls = 0;
   let unknownSkipped = 0;
