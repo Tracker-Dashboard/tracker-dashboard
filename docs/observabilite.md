@@ -6,11 +6,14 @@
 
 Ouvrir **Observabilité → Collecteurs** dans la session administrateur. Choisir le service, saisir un nom, son URL de base et ses identifiants. Enregistrer avec la collecte désactivée, puis utiliser **Tester**. Le test lit les API sans écrire d’événement. Modifier la fiche pour activer la collecte, puis utiliser **Collecter** pour obtenir immédiatement un relevé. L’historique se complète progressivement. Aucun service supplémentaire à installer.
 
+**Collecteurs et applications.** Un collecteur interroge un service que vous configurez. Dans **Applications**, les noms viennent de l’historique de Prowlarr. Tracker Dashboard reprend la source déclarée ou, à défaut, le User-Agent sans sa version. Un libellé comme Sonarr ne prouve ni l’installation du logiciel ni l’identité de la machine. La colonne Collecteur indique quelle instance de Prowlarr a enregistré les appels. Jackett fournit uniquement la liste des indexeurs.
+
 | Exemple fictif | Base joignable depuis le conteneur | Authentification | Intervalle conseillé |
 |---|---|---|---|
 | Prowlarr | `http://prowlarr:9696` | clé API | 5 min |
 | Jackett | `http://jackett:9117` | clé API | 60 min |
 | qBittorrent | `http://qbittorrent:8080` | compte WebUI | 10 min |
+| Hydranos | `http://hydranos:8199/api/engines/hoard` | compte Hydranos | 10 min |
 | cross-seed | `http://cross-seed:2468` | session v7 facultative | 15 min |
 | Cross-Seed-Enhanced | `http://enhanced:2469` | service privé facultatif | 15 min |
 | qui | `http://qui:7476` | `crossSeed` · `read` | 15 min |
@@ -24,7 +27,7 @@ Sauvegarder le volume de configuration, y compris `config/observe.key` et une sa
 
 ### Moteurs Hydranos
 
-Choisir qBittorrent et saisir par exemple `http://hydranos:8199/api/engines/hoard`. Reprendre l’identifiant exact, casse comprise, de l’API native `/api/engines`. Renseigner les identifiants Hydranos. Utiliser une fiche par moteur. Ne pas ajouter en parallèle la racine du serveur, qui regroupe tous les moteurs.
+Choisir Hydranos et saisir par exemple `http://hydranos:8199/api/engines/hoard`. Reprendre l’identifiant exact, casse comprise, de l’API native `/api/engines`. Renseigner les identifiants Hydranos. Utiliser une fiche par moteur. Ne pas ajouter en parallèle la racine du serveur, qui regroupe tous les moteurs.
 
 La liste native détermine les empreintes à conserver dans les statistiques qBittorrent. Un moteur vide reste vide. Si l’API native échoue ou si des empreintes manquent, le relevé échoue pour éviter de remplacer les données par celles des autres moteurs. L’attribution utilise l’annonce principale. Un déplacement entre moteurs peut être visible à des instants différents selon les horaires de collecte.
 

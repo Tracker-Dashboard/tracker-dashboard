@@ -40,7 +40,7 @@ Of the [78 built-in trackers](docs/trackers.md), 24 offer an API option for stat
 ## Guides
 
 - [Advanced configuration](docs/configuration.en.md) — Cookies, two-factor authentication, multiple accounts, BitTorrent clients, notifications and proxies.
-- [Observability](docs/observability.md) — Prowlarr, Jackett, qBittorrent, Hydranos, SABnzbd, cross-seed, qui and Cross-Seed-Enhanced.
+- [Observability](docs/observability.md) — Connect collectors, identify application names reported by Prowlarr and track transfers.
 - [Prometheus and Grafana](grafana/README.md) — Metrics export and dashboard.
 
 ---

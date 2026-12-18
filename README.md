@@ -40,7 +40,7 @@ Sauvegardez le dossier `./config`. Il contient vos accès, vos réglages et votr
 ## Guides
 
 - [Configuration avancée](docs/configuration.md) — Cookies, double authentification, comptes multiples, clients BitTorrent, notifications et proxies.
-- [Observabilité](docs/observabilite.md) — Prowlarr, Jackett, qBittorrent, Hydranos, SABnzbd, cross-seed, qui et Cross-Seed-Enhanced.
+- [Observabilité](docs/observabilite.md) — Configurer les collecteurs, comprendre les noms remontés par Prowlarr et suivre les transferts.
 - [Prometheus et Grafana](grafana/README.md) — Export des métriques et tableau de bord.
 
 ---
