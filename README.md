@@ -60,6 +60,8 @@ Dans **Observabilité → Collecteurs**, ajouter et tester une source, puis acti
 
 Pour Hydranos, créer une fiche qBittorrent par moteur avec le suffixe `/api/engines/<id>` dans l’URL. Les clients BitTorrent et les collecteurs utilisent le même format.
 
+Dans **Applications**, distinguez les recherches, les flux RSS et les grabs réussis. "Application non identifiée" regroupe les appels classés "Other" par Prowlarr. "Source absente" indique qu’aucun nom n’est disponible. Un addon peut récupérer les fichiers .torrent de ses résultats avant toute sélection.
+
 ![Observabilité BitTorrent et Usenet](screens/observability/overview-fr.png)
 
 [Performances par indexeur](screens/observability/indexers-fr.png) · [Applications](screens/observability/apps-fr.png) · [Transferts](screens/observability/transfers-fr.png) · [Comparateur](screens/observability/compare-fr.png)

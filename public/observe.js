@@ -131,7 +131,14 @@
   const link = (k) => (k ? btn('detail', k, name(k), 'link') : unknown());
   const current = () => data.rows.filter((r) => r.at >= data.from && (!source || source === r.source));
   const live = () => data.clients.filter((c) => !source || c.id === source).flatMap((c) => c.live);
-  const app = (r) => r.app || unknown();
+  // Keep the filter key stable when the display language changes.
+  const app = (r) => (r.app || '').trim() || null;
+  const appLabel = (id) => {
+    if (!id) return tr('Source absente', 'Missing source');
+    if (/^other$/i.test(id)) return tr('Application non identifiée', 'Unidentified application');
+    return id;
+  };
+  const appKey = (id) => ':' + (id || '');
   const net = (r) =>
     data.catalog.find((c) => c.key === r.source + ':' + r.idx)?.protocol ||
     { sab: 'usenet', qbit: 'torrent' }[client(r.source)?.type] ||
@@ -192,7 +199,7 @@
    .map((t, i) => btn('tab', i, t, i === tab ? 'on' : ''))
    .join('')}</div>
  <p role="status" id="feedback" class="notice"></p>
- <div class="stack">${data.alerts.length ? `<div class="notice">${data.alerts.map((x) => esc(x.replace(/ · (\w+)$/, (_, k) => ' · ' + { rare: tr('Usage rare', 'Rare use'), stale: tr('Collecte en retard', 'Collector overdue'), offline: tr('Suspension', 'Blocked'), errors: labels().errors, latency: labels().latency, burst: tr('Pic de requêtes', 'Request spike'), redundant: tr('Redondance', 'Redundancy'), quota: tr('Budget de comparaison', 'Comparison budget') }[k]))).join(' · ')}</div>` : ''}
+ <div class="stack">${data.alerts.length ? `<div class="notice">${data.alerts.map((x) => esc(x.replace(/^(Other|)(?= · burst$)/i, appLabel).replace(/ · (\w+)$/, (_, k) => ' · ' + { rare: tr('Usage rare', 'Rare use'), stale: tr('Collecte en retard', 'Collector overdue'), offline: tr('Suspension', 'Blocked'), errors: labels().errors, latency: labels().latency, burst: tr('Pic de requêtes', 'Request spike'), redundant: tr('Redondance', 'Redundancy'), quota: tr('Budget de comparaison', 'Comparison budget') }[k]))).join(' · ')}</div>` : ''}
  ${!data.clients.length && tab !== 6 ? panel(tr('Connecter une source', 'Connect a source'), btn('tab', 6, tabs()[6], 'cta')) : ''}
  ${data.clients.some((c) => c.enabled && (c.error || c.page)) && tab !== 6 ? `<small>${tr('Couverture partielle · historique en cours de reprise ou source indisponible', 'Partial coverage · backfill or unavailable source')} · ${btn('tab', 6, tabs()[6], 'link')}</small>` : ''}
  ${[overview, indexers, applications, transfers, compare, journal, settings][tab]()}</div>`;
@@ -235,7 +242,7 @@
       list
         .map(
           ([id, n]) =>
-            `<div class="between">${fn === app ? btn('app', id, id, 'link') : link(id)}<b>${fmt(k, n)}</b></div>${bar(n, list[0][1], k === 'calls' ? 'var(--accent)' : 'var(--sky)')}`,
+            `<div class="between">${fn === app ? btn('app', appKey(id), appLabel(id), 'link') : link(id)}<b>${fmt(k, n)}</b></div>${bar(n, list[0][1], k === 'calls' ? 'var(--accent)' : 'var(--sky)')}`,
         )
         .join('') || empty(),
     );
@@ -283,10 +290,10 @@
     return table(
       ['', ...cols.map(link)],
       rows.map((a) => [
-        esc(a),
+        esc(appLabel(a)),
         ...cols.map((b) => {
           const v = value(a, b);
-          return `<span style="display:block;border-radius:6px;padding:7px;background:color-mix(in srgb,var(--accent) ${v == null ? 0 : 6 + (42 * v) / max}%,transparent)" title="${esc(a + ' × ' + name(b))}">${display(v)}</span>`;
+          return `<span style="display:block;border-radius:6px;padding:7px;background:color-mix(in srgb,var(--accent) ${v == null ? 0 : 6 + (42 * v) / max}%,transparent)" title="${esc(appLabel(a) + ' × ' + name(b))}">${display(v)}</span>`;
         }),
       ]),
     );
@@ -400,7 +407,7 @@
    .join('')}</div>`;
   }
   function applications() {
-    const rows = current().filter((x) => x.calls != null),
+    const rows = current().filter((x) => x.calls > 0),
       apps = group(rows, app).sort((a, b) => sum(b[1], 'calls') - sum(a[1], 'calls')),
       cols = group(rows, (x) => x.link)
         .sort((a, b) => sum(b[1], 'calls') - sum(a[1], 'calls'))
@@ -411,26 +418,40 @@
     return (
       panel(
         tr('Appels par application et indexeur', 'Calls by application and indexer'),
-        matrix(
-          apps.map((x) => x[0]),
-          cols,
-          (a, b) => counts.get(a)?.get(b),
-        ),
+        '<p>' +
+          tr(
+            'Prowlarr regroupe sous "Other" les applications non identifiées. Une source absente indique que l’historique ne fournit aucun nom. Un grab réussi peut correspondre à la récupération automatique d’un fichier .torrent ou NZB, même sans ajout au client.',
+            'Prowlarr groups unidentified applications under "Other". A missing source means the history supplied no name. A successful grab can be an automatic .torrent or NZB request, even if nothing was added to the client.',
+          ) +
+          '</p>' +
+          matrix(
+            apps.map((x) => x[0]),
+            cols,
+            (a, b) => counts.get(a)?.get(b),
+          ),
       ) +
       `<div class="split">${panel(
         'Applications',
         table(
-          ['Application', labels().calls, labels().grabs, labels().errors, tabs()[1]],
+          [
+            'Application',
+            labels().calls,
+            labels().searches,
+            'RSS',
+            tr('Grabs réussis', 'Successful grabs'),
+            labels().errors,
+            tabs()[1],
+          ],
           apps.map(([a, r]) => [
-            btn('app', a, a, a === selectedApp ? 'on' : 'link'),
-            ...['calls', 'grabs', 'errors'].map((k) => num(sum(r, k))),
+            btn('app', appKey(a), appLabel(a), appKey(a) === selectedApp ? 'on' : 'link'),
+            ...['calls', 'searches', 'rss', 'grabs', 'errors'].map((k) => num(sum(r, k))),
             num(new Set(r.map((x) => x.link)).size),
           ]),
         ),
       )}${rank(rows, 'calls', app)}</div>
- <h3>${esc(selectedApp || tr('Toutes les applications', 'All applications'))} ${selectedApp ? btn('app', '', '×') : ''}</h3>${chart(
-   rows.filter((r) => !selectedApp || app(r) === selectedApp),
-   ['calls', 'errors', 'grabs', 'rss'],
+ <h3>${esc(selectedApp ? appLabel(selectedApp.slice(1)) : tr('Toutes les applications', 'All applications'))} ${selectedApp ? btn('app', '', '×') : ''}</h3>${chart(
+   rows.filter((r) => !selectedApp || appKey(app(r)) === selectedApp),
+   ['calls', 'searches', 'errors', 'grabs', 'rss'],
  )}
  ${data.clients
    .filter((c) => c.native)
@@ -444,7 +465,7 @@
          .map((k) =>
            table(
              [k, labels().calls],
-             c.native[k].map((a) => [esc(a.name), num(a.queries)]),
+             c.native[k].map((a) => [esc(k === 'agents' ? appLabel(a.name) : a.name), num(a.queries)]),
            ),
          )
          .join('')}</div>${table(
@@ -612,7 +633,7 @@
          : e.probable
            ? link(e.probable) + ' · ' + tr('Probable', 'Probable')
            : unknown(),
-       esc(e.title || e.details.app || '—'),
+       [e.title, 'app' in e.details && appLabel(app(e.details))].filter(Boolean).map(esc).join(' · ') || '—',
        esc(e.details.host || '—'),
        e.details.cached == null ? '—' : e.details.cached ? tr('Oui', 'Yes') : tr('Non', 'No'),
        esc(e.details.category || '—'),
@@ -1014,7 +1035,7 @@
         const rows = d.rows.filter((x) => x.link === id && x.at >= d.from);
         const local = d.clients.flatMap((c) => c.live).filter((x) => x.link === id);
         if (rows.length || local.length)
-          box.innerHTML = `<h3>${tr('Mesures locales · 30 jours', 'Local observations · 30 days')}</h3>${kpis(rows, ['calls', 'grabs', 'done', 'down', 'up', 'latency'], [], true)}${kpis(local, ['seed', 'storage'], [], true)}<p>${[...new Set(rows.map((r) => r.app).filter(Boolean))].map(esc).join(' · ')}</p><a href="#/observe" id="obs-account-link">${tabs()[1]} ↗</a>`;
+          box.innerHTML = `<h3>${tr('Mesures locales · 30 jours', 'Local observations · 30 days')}</h3>${kpis(rows, ['calls', 'grabs', 'done', 'down', 'up', 'latency'], [], true)}${kpis(local, ['seed', 'storage'], [], true)}<p>${[...new Set(rows.filter((r) => r.calls > 0).map((r) => appLabel(app(r))))].map(esc).join(' · ')}</p><a href="#/observe" id="obs-account-link">${tabs()[1]} ↗</a>`;
         const anchor = box.querySelector('a');
         if (anchor)
           anchor.onclick = () => {
