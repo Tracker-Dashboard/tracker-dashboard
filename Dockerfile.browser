@@ -40,6 +40,12 @@ RUN npx playwright install --with-deps chromium \
 RUN node -e "import('cloakbrowser').then(m => m.ensureBinary && m.ensureBinary()).catch(e => { console.error('CloakBrowser binary skip:', e.message); })" \
   || echo "::warning:: CloakBrowser indisponible à la construction — Chromium par défaut."
 
+# Les correctifs Debian peuvent précéder la reconstruction de l’image Node.
+ARG DEBIAN_REFRESH=local
+RUN apt-get update -o APT::Update::Error-Mode=any \
+  && DEBIAN_FRONTEND=noninteractive apt-get -y --no-install-recommends upgrade \
+  && rm -rf /var/lib/apt/lists/*
+
 # npm/npx ne sont nécessaires qu'à la construction.
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx \
   && node -e "const fs=require('fs'); for (const p of ['/usr/local/lib/node_modules/npm','/usr/local/bin/npm','/usr/local/bin/npx']) if (fs.existsSync(p)) throw new Error('Artefact npm encore present: '+p); console.log('npm retire de l image runtime');"

@@ -31,8 +31,10 @@ COPY package*.json ./
 # alors un message clair tant qu'aucun runtime navigateur n'est configuré.
 RUN npm ci --omit=dev \
   && rm -rf node_modules/playwright node_modules/playwright-core
-RUN apt-get update \
-  && apt-get install --only-upgrade -y --no-install-recommends libgnutls30 \
+# Les correctifs Debian peuvent précéder la reconstruction de l’image Node.
+ARG DEBIAN_REFRESH=local
+RUN apt-get update -o APT::Update::Error-Mode=any \
+  && DEBIAN_FRONTEND=noninteractive apt-get -y --no-install-recommends upgrade \
   && apt-get install -y --no-install-recommends curl ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 

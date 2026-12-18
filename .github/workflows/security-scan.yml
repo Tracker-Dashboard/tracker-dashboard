@@ -30,6 +30,7 @@ jobs:
         with:
           context: .
           pull: true
+          build-args: DEBIAN_REFRESH=${{ github.run_id }}
           load: true
           tags: tracker-dashboard:security-scan
           cache-from: type=gha
@@ -37,7 +38,6 @@ jobs:
 
       # Scan planifié = MONITORING : on génère le rapport et on l'envoie dans
       # l'onglet Security, mais on NE fait PAS échouer le run (exit-code 0).
-      # Le hard-fail bloquant vit dans pr-checks.yml (sur les PR vers main).
       - name: Generate Trivy SARIF report
         uses: aquasecurity/trivy-action@v0.36.0
         env:
