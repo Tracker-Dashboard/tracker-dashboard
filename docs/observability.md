@@ -6,11 +6,14 @@
 
 Open **Observability → Collectors** as administrator. Enter a label, service type, base URL and credentials. Save with collection off, click **Test**, then edit the source to enable polling. Use **Collect** for an immediate snapshot. Testing reads service APIs without recording events.
 
+**Collectors and applications.** A collector reads a service you configure. The **Applications** tab shows names from Prowlarr history. Tracker Dashboard uses the reported source, falling back to the User-Agent without its version. A label such as Sonarr does not prove that the program is installed or identify the machine. The Collector column names the Prowlarr instance that recorded the calls. Jackett only supplies the indexer list.
+
 | Example | Internal URL | Credential | Suggested interval |
 |---|---|---|---|
 | Prowlarr | `http://prowlarr:9696` | API key | 5 minutes |
 | Jackett | `http://jackett:9117` | API key | 60 minutes |
 | qBittorrent | `http://qbittorrent:8080` | WebUI credentials | 10 minutes |
+| Hydranos | `http://hydranos:8199/api/engines/hoard` | Hydranos credentials | 10 minutes |
 | cross-seed | `http://cross-seed:2468` | optional v7 session | 15 min |
 | Cross-Seed-Enhanced | `http://enhanced:2469` | optional private service | 15 min |
 | qui | `http://qui:7476` | `crossSeed` · `read` | 15 min |
@@ -24,7 +27,7 @@ Back up the configuration volume including `config/observe.key` and a consistent
 
 ### Hydranos engines
 
-Select qBittorrent and enter an address such as `http://hydranos:8199/api/engines/hoard`. Use the exact case-sensitive identifier from the native `/api/engines` endpoint and your Hydranos credentials. Add one entry per engine. Avoid adding the server root alongside these entries because it includes every engine.
+Select Hydranos and enter an address such as `http://hydranos:8199/api/engines/hoard`. Use the exact case-sensitive identifier from the native `/api/engines` endpoint and your Hydranos credentials. Add one entry per engine. Avoid adding the server root alongside these entries because it includes every engine.
 
 The native inventory selects which hashes to keep from the qBittorrent statistics. Empty engines stay empty. A native API error or missing hashes fail the sample to prevent accidental inclusion of other engines. Attribution uses the primary announce URL. Engine moves can appear at different times across polling intervals.
 

@@ -152,6 +152,9 @@ try {
     downloadId: hash,
     data: { grabTitle: 'Example', url: ann, source: 'Radarr' },
   };
+  assert.equal(history({ ...record, data: { source: 'CustomApp', userAgent: 'Other/1' } }).app, 'CustomApp');
+  assert.equal(history({ ...record, data: { userAgent: 'Example/3.2' } }).app, 'Example');
+  assert.equal(history({ ...record, data: {} }).app, '');
   const grab = history(record);
   assert.ok(!JSON.stringify(grab).includes(secret));
   save(p, pack([grab, history({ ...record, id: 2, data: { source: 'TDCompare' } })]));

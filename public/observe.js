@@ -417,13 +417,33 @@
     const counts = new Map(
       apps.map(([a, r]) => [a, new Map(group(r, (x) => x.link).map(([k, b]) => [k, sum(b, 'calls')]))]),
     );
+    const origin = (r) =>
+      [...new Set(r.map((x) => client(x.source)?.name || unknown()))].map(esc).join(', ');
+    const intro = panel(
+      tr('D’où viennent ces noms ?', 'Where do these names come from?'),
+      '<p>' +
+        tr(
+          'Tracker Dashboard lit l’historique de Prowlarr. Chaque nom vient de la source déclarée pour la requête ou, à défaut, du User-Agent. Un nom ne prouve pas que le logiciel est installé chez vous.',
+          'Tracker Dashboard reads Prowlarr history. Each name comes from the source reported for the request or, if absent, the User-Agent. A name does not prove that the software is installed on your system.',
+        ) +
+        '</p>' +
+        (rows.length
+          ? '<small>' + tr('Collecteurs à l’origine des appels', 'Collectors reporting calls') + ' · ' + origin(rows) + '</small>'
+          : '<p>' + tr(
+              'Aucun appel enregistré sur cette période. Vérifiez la période et la collecte Prowlarr. Jackett fournit la liste des indexeurs uniquement.',
+              'No calls recorded for this period. Check the date range and Prowlarr collection. Jackett only provides the indexer list.',
+            ) + '</p>') +
+        (rows.length ? '' : btn('tab', 6, tabs()[6])),
+    );
+    if (!rows.length && !data.clients.some((c) => c.native)) return intro;
     return (
+      intro +
       panel(
         tr('Appels par application et indexeur', 'Calls by application and indexer'),
         '<p>' +
           tr(
-            'Prowlarr regroupe sous "Other" les applications non identifiées. Une source absente indique que l’historique ne fournit aucun nom. Un grab réussi peut correspondre à la récupération automatique d’un fichier .torrent ou NZB, même sans ajout au client.',
-            'Prowlarr groups unidentified applications under "Other". A missing source means the history supplied no name. A successful grab can be an automatic .torrent or NZB request, even if nothing was added to the client.',
+            '"Application non identifiée" regroupe les appels classés "Other" par Prowlarr. "Source absente" indique qu’aucun nom n’a été fourni.',
+            '"Unidentified application" groups calls marked "Other" by Prowlarr. "Missing source" means no name was provided.',
           ) +
           '</p>' +
           matrix(
@@ -433,10 +453,14 @@
           ),
       ) +
       `<div class="split">${panel(
-        'Applications',
-        table(
+        tr('Applications déclarées', 'Reported applications'),
+        '<p>' + tr(
+          'Un grab réussi indique la récupération du .torrent ou du NZB. Consultez Transferts pour suivre le téléchargement.',
+          'A successful grab means the .torrent or NZB was retrieved. Check Transfers for download activity.',
+        ) + '</p>' + table(
           [
             'Application',
+            tr('Collecteur', 'Collector'),
             labels().calls,
             labels().searches,
             'RSS',
@@ -446,6 +470,7 @@
           ],
           apps.map(([a, r]) => [
             btn('app', appKey(a), appLabel(a), appKey(a) === selectedApp ? 'on' : 'link'),
+            origin(r),
             ...['calls', 'searches', 'rss', 'grabs', 'errors'].map((k) => num(sum(r, k))),
             num(new Set(r.map((x) => x.link)).size),
           ]),
@@ -1295,8 +1320,30 @@
       })
       .join('');
   }
+  const enginePath = '/api/engines/[A-Za-z0-9_\\-]+/?';
+  const engineUrl = new RegExp(enginePath + '$');
+  const service = (c) => (c.type === 'qbit' && engineUrl.test(c.url) ? 'hydranos' : c.type);
   function sourceFields(type) {
     const fields = $('#source-form').elements;
+    const engine = type === 'hydranos';
+    const hints = {
+      prowlarr: tr('Recherches, RSS et grabs par application. Inutile d’ajouter Sonarr, Radarr ou Lidarr séparément.', 'Searches, RSS and grabs by application. No need to add Sonarr, Radarr or Lidarr separately.'),
+      jackett: tr('Liste des indexeurs configurés. Jackett ne fournit pas l’historique des applications.', 'Configured indexers. Jackett does not provide application history.'),
+      hydranos: tr('Une fiche par moteur. Ajoutez /api/engines/ puis l’identifiant exact du moteur à l’URL du serveur. Utilisez vos identifiants Hydranos.', 'Add one collector per engine. Append /api/engines/ and the exact engine ID to the server URL. Use your Hydranos credentials.'),
+      qbit: tr('Transferts et torrents en seed via la WebUI. Pour un moteur Hydranos, choisissez Hydranos.', 'Transfers and seeding torrents via the WebUI. Select Hydranos for a Hydranos engine.'),
+      sab: tr('File et historique des téléchargements Usenet.', 'Usenet download queue and history.'),
+      enhanced: tr('File d’attente et indexeurs en pause. Complète le collecteur cross-seed.', 'Queue and paused indexers. Supplements the cross-seed collector.'),
+    };
+    const hint = $('#service-hint');
+    hint.textContent = hints[type] || '';
+    hint.hidden = !hint.textContent;
+    fields.url.placeholder = engine ? 'http://hydranos:8199/api/engines/hoard' : '';
+    if (engine) fields.url.pattern = '.+' + enginePath;
+    else fields.url.removeAttribute('pattern');
+    fields.user.parentElement.firstChild.textContent = engine
+      ? tr('Utilisateur Hydranos', 'Hydranos username')
+      : tr('Utilisateur qBittorrent', 'qBittorrent username');
+    if (engine) type = 'qbit';
     $('#qui-ids').hidden = type !== 'qui';
     $('#xs-help').hidden = type !== 'cross-seed';
     $('#cx-tags').style.display = type === 'qbit' ? '' : 'none';
@@ -1315,6 +1362,7 @@
       prowlarr: 'Prowlarr',
       jackett: 'Jackett',
       qbit: 'qBittorrent',
+      hydranos: 'Hydranos',
       sab: 'SABnzbd',
       qui: 'qui',
       'cross-seed': 'cross-seed',
@@ -1332,14 +1380,15 @@
       ),
     ];
     const associations = [...data.catalog, ...hosts.map((h) => ({ key: 'host:' + h, name: h }))];
-    return `<div class="cards">${data.clients.map((c) => panel(c.name, `<div class="between"><span class="tag">${types[c.type]} ${esc(c.version)}</span><b class="${c.error ? 'warn' : 'good'}">${!c.enabled ? tr('Inactif', 'Disabled') : esc(c.error || (c.last ? 'OK' : '…'))}</b></div><p>${date(c.last)} · ${num(c.minutes)} min ${c.page ? ' · ' + tr('page', 'page') + ' ' + c.page : ''}</p><div class="row">${btn('edit', c.id, tr('Modifier', 'Edit'))}${btn('test', c.id, tr('Tester', 'Test'))}${c.enabled ? btn('poll', c.id, tr('Collecter', 'Collect')) : ''}</div>`)).join('')}</div>
+    return `<div class="between"><p>${tr('Un collecteur interroge un service configuré ici. Les applications qui passent par Prowlarr apparaissent dans l’onglet Applications.', 'A collector queries a service configured here. Applications using Prowlarr appear in the Applications tab.')}</p>${btn('tab', 2, tabs()[2])}</div>
+ <div class="cards">${data.clients.map((c) => panel(c.name, `<div class="between"><span class="tag">${types[service(c)]} ${service(c) === 'hydranos' ? '' : esc(c.version)}</span><b class="${c.error ? 'warn' : 'good'}">${!c.enabled ? tr('Inactif', 'Disabled') : esc(c.error || (c.last ? 'OK' : '…'))}</b></div><p>${date(c.last)} · ${num(c.minutes)} min ${c.page ? ' · ' + tr('page', 'page') + ' ' + c.page : ''}</p><div class="row">${btn('edit', c.id, tr('Modifier', 'Edit'))}${btn('test', c.id, tr('Tester', 'Test'))}${c.enabled ? btn('poll', c.id, tr('Collecter', 'Collect')) : ''}</div>`)).join('')}</div>
  ${data.candidates.length ? panel(tr('Importer depuis Clients BitTorrent · désactivé par défaut', 'Import from BitTorrent clients · disabled by default'), data.candidates.map((c) => btn('import', c.id, '+ ' + c.name)).join(' ')) : ''}
  ${panel(
    s.id ? tr('Modifier le collecteur', 'Edit collector') : tr('Nouveau collecteur', 'New collector'),
-   `<form id="source-form" class="stack"><div class="cards"><label>Service<select name="type" ${s.id ? 'disabled' : ''}>${Object.entries(
+   `<form id="source-form" class="stack"><p id="service-hint" aria-live="polite"></p><div class="cards"><label>Service<select name="type" ${s.id ? 'disabled' : ''}>${Object.entries(
      types,
    )
-     .map(([k, v]) => opt(k, v, k === s.type))
+     .map(([k, v]) => opt(k, v, k === service(s)))
      .join('')}</select></label>
  ${field('name', tr('Nom', 'Name'), s.name, 'text', 'required maxlength="60"') + field('url', 'URL · LAN', s.url, 'url', s.id ? 'readonly' : 'required')}
  ${field('user', tr('Utilisateur qBittorrent', 'qBittorrent username'), '', 'text', 'autocomplete="off"') + field('secret', tr('Clé API, session ou mot de passe', 'API key, session or password') + (s.secured ? ' · ••••••••' : ''), '', 'password', 'autocomplete="new-password"') + field('minutes', tr('Intervalle (min)', 'Interval (min)'), s.minutes || 5, 'number', 'min="2" max="1440" required')}</div>
@@ -1441,7 +1490,7 @@
         await api('source', {
           ...b,
           id: edit,
-          type: client(edit)?.type || b.type,
+          type: client(edit)?.type || (b.type === 'hydranos' ? 'qbit' : b.type),
           enabled: f.has('enabled'),
           clearSession: f.has('clearSession'),
         });
@@ -1592,6 +1641,7 @@
         jackett: 60,
         prowlarr: 5,
         qbit: 10,
+        hydranos: 10,
         sab: 5,
         qui: 15,
         'cross-seed': 15,
