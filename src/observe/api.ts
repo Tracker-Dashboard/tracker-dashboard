@@ -11,6 +11,7 @@ import {
   options,
   purge,
   report,
+  removeSource,
   save,
   sources,
   sql,
@@ -294,6 +295,13 @@ export function install(app: Express, notify: (count: number) => Promise<void>) 
             token ? createHash('sha256').update(token).digest('hex') : '',
           );
           return res.json({ ok: true, token });
+        }
+        case 'remove': {
+          const s = sources().find((x) => x.id === b.id);
+          requireValid(s && b.confirm === true && typeof b.erase === 'boolean');
+          if (busy.has(s.id) || active) return res.status(409).json({ ok: false, error: 'busy' });
+          removeSource(s, b.erase);
+          return res.json({ ok: true });
         }
         case 'source':
           return res.json(configure(b));

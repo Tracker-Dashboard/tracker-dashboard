@@ -394,3 +394,17 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+.obs .remove-collector {
+  width: min(460px, 94vw);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--dim);
+  border-radius: 12px;
+  padding: 22px;
+}
+.obs .remove-collector::backdrop {
+  background: rgb(0 0 0 / 65%);
+}
+.obs .remove-collector .row {
+  justify-content: flex-end;
+}

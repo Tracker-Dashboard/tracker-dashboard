@@ -117,11 +117,13 @@
     selectedApp = '',
     source = '';
   const hidden = new Set(JSON.parse(localStorage.getItem('obs.columns') || '["results","rss"]'));
-  const client = (id) => data.clients.find((c) => c.id === id);
+  const client = (id) => data.clients.find((c) => c.id === id) || data.archived?.find((c) => c.id === id);
+  let oldIndexes = new Map();
   const name = (key) =>
     data.accounts.find((a) => a.id === key)?.name ||
     data.catalog.find((c) => c.key === key)?.name ||
     data.catalog.find((c) => c.link === key)?.name ||
+    oldIndexes.get(key)?.name ||
     (key === '?'
       ? tr('Multi-tracker · non attribué', 'Multiple trackers · unassigned')
       : key?.startsWith('host:')
@@ -142,6 +144,7 @@
   const appKey = (id) => ':' + (id || '');
   const net = (r) =>
     data.catalog.find((c) => c.key === r.source + ':' + r.idx)?.protocol ||
+    oldIndexes.get(r.source + ':' + r.idx)?.protocol ||
     { sab: 'usenet', qbit: 'torrent' }[client(r.source)?.type] ||
     '—';
   async function api(action, body = {}) {
@@ -154,6 +157,7 @@
     if (!res.ok || v.ok === false)
       throw Error(
         {
+          busy: tr('Collecte ou comparaison en cours. Réessayez après sa fin.', 'Collection or comparison in progress. Try again when it finishes.'),
           quota: tr('Budget quotidien atteint', 'Daily budget reached'),
           cooldown: tr('Délai entre comparaisons en cours', 'Comparison cooldown active'),
           invalid: tr(
@@ -183,6 +187,7 @@
       const result = await api('report', { ...period(), offset, filter });
       if (id !== request) return;
       data = result;
+      oldIndexes = new Map((data.archived || []).flatMap((c) => c.indexes.map((x) => [x.key, x])));
       draw();
       feedback(message);
       if (data.runs.some((x) => x.status === 'running') && tab === 4) timer = setTimeout(() => load(), 2000);
@@ -1355,8 +1360,33 @@
       fields[key].parentElement.style.display = hide ? 'none' : '';
     }
   }
+  function confirmRemoval(c) {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'remove-collector';
+    dialog.setAttribute('aria-labelledby', 'remove-title');
+    dialog.innerHTML = `<div class="stack">
+      <h3 id="remove-title">${tr('Supprimer le collecteur', 'Delete collector')} · ${esc(c.name)}</h3>
+      <p>${tr('La collecte s’arrêtera. Les identifiants enregistrés ici seront supprimés. Le service d’origine ne sera pas modifié.', 'Collection will stop. Credentials saved here will be deleted. The original service will be left unchanged.')}</p>
+      ${c.hook ? '<p class="warn">' + tr('Le webhook sera révoqué.', 'The webhook will be revoked.') + '</p>' : ''}
+      <label><input type="checkbox"> ${tr('Effacer aussi son historique (irréversible)', 'Also erase its history (permanent)')}</label>
+      <small>${tr('Par défaut, les statistiques restent disponibles selon la durée de conservation.', 'By default, statistics remain available for the retention period.')}</small>
+      <div class="row"><button type="button" autofocus>${tr('Annuler', 'Cancel')}</button>
+      <button type="button" class="warn">${tr('Supprimer', 'Delete')}</button></div></div>`;
+    root.append(dialog);
+    return new Promise((resolve) => {
+      const [cancel, remove] = dialog.querySelectorAll('button');
+      cancel.onclick = () => dialog.close();
+      remove.onclick = () => dialog.close('remove');
+      dialog.onclose = () => {
+        const erase = dialog.querySelector('input').checked;
+        dialog.remove();
+        resolve(dialog.returnValue === 'remove' ? { erase } : null);
+      };
+      dialog.showModal();
+    });
+  }
   function settings() {
-    const s = client(edit) || {},
+    const s = data.clients.find((c) => c.id === edit) || {},
       o = data.options;
     const types = {
       prowlarr: 'Prowlarr',
@@ -1381,7 +1411,7 @@
     ];
     const associations = [...data.catalog, ...hosts.map((h) => ({ key: 'host:' + h, name: h }))];
     return `<div class="between"><p>${tr('Un collecteur interroge un service configuré ici. Les applications qui passent par Prowlarr apparaissent dans l’onglet Applications.', 'A collector queries a service configured here. Applications using Prowlarr appear in the Applications tab.')}</p>${btn('tab', 2, tabs()[2])}</div>
- <div class="cards">${data.clients.map((c) => panel(c.name, `<div class="between"><span class="tag">${types[service(c)]} ${service(c) === 'hydranos' ? '' : esc(c.version)}</span><b class="${c.error ? 'warn' : 'good'}">${!c.enabled ? tr('Inactif', 'Disabled') : esc(c.error || (c.last ? 'OK' : '…'))}</b></div><p>${date(c.last)} · ${num(c.minutes)} min ${c.page ? ' · ' + tr('page', 'page') + ' ' + c.page : ''}</p><div class="row">${btn('edit', c.id, tr('Modifier', 'Edit'))}${btn('test', c.id, tr('Tester', 'Test'))}${c.enabled ? btn('poll', c.id, tr('Collecter', 'Collect')) : ''}</div>`)).join('')}</div>
+ <div class="cards">${data.clients.map((c) => panel(c.name, `<div class="between"><span class="tag">${types[service(c)]} ${service(c) === 'hydranos' ? '' : esc(c.version)}</span><b class="${c.error ? 'warn' : 'good'}">${!c.enabled ? tr('Inactif', 'Disabled') : esc(c.error || (c.last ? 'OK' : '…'))}</b></div><p>${date(c.last)} · ${num(c.minutes)} min ${c.page ? ' · ' + tr('page', 'page') + ' ' + c.page : ''}</p><div class="row">${btn('edit', c.id, tr('Modifier', 'Edit'))}${btn('test', c.id, tr('Tester', 'Test'))}${c.enabled ? btn('poll', c.id, tr('Collecter', 'Collect')) : ''}${btn('remove', c.id, tr('Supprimer', 'Delete'), 'warn')}</div>`)).join('')}</div>
  ${data.candidates.length ? panel(tr('Importer depuis Clients BitTorrent · désactivé par défaut', 'Import from BitTorrent clients · disabled by default'), data.candidates.map((c) => btn('import', c.id, '+ ' + c.name)).join(' ')) : ''}
  ${panel(
    s.id ? tr('Modifier le collecteur', 'Edit collector') : tr('Nouveau collecteur', 'New collector'),
@@ -1578,6 +1608,15 @@
       if (a === 'import') {
         await api('import', { id: v });
         return load();
+      }
+      if (a === 'remove') {
+        const choice = await confirmRemoval(client(v));
+        if (!choice) return;
+        b.disabled = true;
+        await api('remove', { id: v, confirm: true, erase: choice.erase });
+        if (edit === v) edit = '';
+        if (source === v) source = '';
+        return load(tr('Collecteur supprimé', 'Collector deleted'));
       }
       if (a === 'edit') edit = v;
       if (a === 'page') {

@@ -54,6 +54,63 @@ export type Status = {
 export const status = (id: string) => getJsonSetting<Status>('observe.status.' + id, {});
 export const cursor = (id: string) => getJsonSetting<State>('observe.cursor.' + id, {});
 export const sql = (q: string) => getDb().prepare(q);
+type Archived = Pick<Source, 'id' | 'type' | 'name'> & {
+  at: number;
+  indexes: { key: string; name: string; protocol?: string; link: string }[];
+};
+const archived = () => getJsonSetting<Archived[]>('observe.archived', []);
+
+export function removeSource(s: Source, erase: boolean) {
+  const owns = (key: string) => key.startsWith(s.id + ':');
+  const db = getDb();
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    if (erase) {
+      sql('DELETE FROM obs_events WHERE source=?').run(s.id);
+      sql('DELETE FROM obs_hours WHERE source=?').run(s.id);
+      sql('DELETE FROM obs_cross WHERE source=?').run(s.id);
+      sql('DELETE FROM obs_cross_bytes WHERE source=?').run(s.id);
+      // Keep other indexers' results and quota accounting in shared comparisons.
+      const runs = sql(
+        "SELECT id,data FROM obs_runs WHERE EXISTS (SELECT 1 FROM json_each(data,'$.keys') WHERE value LIKE ?)",
+      ).all(s.id + ':%');
+      for (const row of runs) {
+        const run = JSON.parse(String(row.data));
+        run.keys = run.keys.filter((k: string) => !owns(k));
+        if (!run.keys.length) {
+          sql('DELETE FROM obs_runs WHERE id=?').run(row.id);
+          continue;
+        }
+        for (const key of Object.keys(run.times)) if (owns(key)) delete run.times[key];
+        if (run.groups) {
+          for (const g of run.groups) {
+            g.entries = g.entries.filter((e: { source: string }) => !owns(e.source));
+            if (g.entries.length < 2) g.confidence = null;
+          }
+          run.groups = run.groups.filter((g: { entries: unknown[] }) => g.entries.length);
+        }
+        sql("UPDATE obs_runs SET cache='', data=? WHERE id=?").run(JSON.stringify(run), row.id);
+      }
+    } else {
+      const indexes = inventory().catalog.filter((c) => c.source === s.id)
+        .map(({ key, name, protocol, link }) => ({ key, name, protocol, link }));
+      setJsonSetting('observe.archived', [...archived(), { id: s.id, name: s.name, type: s.type, at: Date.now(), indexes }]);
+    }
+    sql('DELETE FROM obs_blocks WHERE source=?').run(s.id);
+    for (const key of ['status', 'cursor', 'hook'])
+      sql('DELETE FROM settings WHERE key=?').run('observe.' + key + '.' + s.id);
+    const o = options();
+    for (const [key, link] of Object.entries(o.links)) if (owns(key) || owns(link)) delete o.links[key];
+    for (const key of Object.keys(o.limits)) if (owns(key)) delete o.limits[key];
+    setJsonSetting('observe.options', o);
+    setJsonSetting('observe.sources', sources().filter((x) => x.id !== s.id));
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
 export function migrate() {
   getDb().exec(`
  CREATE TABLE IF NOT EXISTS obs_cross(source TEXT,uid TEXT,at INTEGER,tracker TEXT,result TEXT,paused INTEGER,decision TEXT, PRIMARY KEY(source,uid)) WITHOUT ROWID;
@@ -169,6 +226,8 @@ export function purge(now = Date.now()) {
   const o = options();
   // Retain compact identities through the aggregate window to prevent replays.
   const cut = now - o.summary * day;
+  const history = archived();
+  if (history.some((x) => x.at < cut)) setJsonSetting('observe.archived', history.filter((x) => x.at >= cut));
   sql('DELETE FROM obs_cross WHERE at<?').run(cut);
   sql('DELETE FROM obs_cross_bytes WHERE bucket<?').run(cut);
   sql('DELETE FROM obs_events WHERE at<?').run(cut);
@@ -233,7 +292,9 @@ export function inventory() {
     x.link = id === x.key ? '' : id;
   }
 
-  const kind = new Map(list.map((s) => [s.id, s.type]));
+  const history = archived();
+  const kind = new Map([...list, ...history].map((s) => [s.id, s.type]));
+  const past = new Map(history.flatMap((s) => s.indexes.map((x) => [x.key, x.link] as const)));
   function resolve(source: string, idx: string) {
     if (kind.get(source) === 'qbit') {
       if (!idx) return '';
@@ -244,7 +305,7 @@ export function inventory() {
     }
     if (!idx) return '';
     const k = source + ':' + idx;
-    return byKey.get(k)?.link || k;
+    return byKey.get(k)?.link || past.get(k) || k;
   }
   return { list, catalog, accounts, resolve };
 }
@@ -323,6 +384,7 @@ export function report(from: number, to: number, offset: number, filter: string)
       .map(decorate),
     origins,
     clients,
+    archived: archived(),
     candidates,
     budgets,
     catalog,

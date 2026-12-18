@@ -98,13 +98,23 @@ export async function connect(s: Source, signal?: AbortSignal) {
         },
         (res) => {
           const status = res.statusCode || 0;
-          if (status !== 200) {
+          const login = s.type === 'qbit' && body && path === '/api/v2/auth/login';
+          if (status !== 200 && !(login && status === 204)) {
             res.destroy();
             reject(Error('HTTP ' + status));
             return;
           }
-          if (body && s.type === 'qbit')
-            cookie = res.headers['set-cookie']?.map((v) => v.split(';')[0]).join('; ') || '';
+          if (login) {
+            const cookies = res.headers['set-cookie']?.map((v) => v.split(';')[0]) || [];
+            cookie = cookies.join('; ');
+            if (status === 204) {
+              res.resume();
+              // qBittorrent 5.3 returns no body on successful login.
+              if (!cookies.some((v) => /^(?:SID|QBT_SID_\d+)=[^\s;]+$/.test(v))) return reject(Error('invalid'));
+              resolve('Ok.');
+              return;
+            }
+          }
           const chunks: Buffer[] = [];
           let size = 0;
           res.on('data', (b: Buffer) => {
