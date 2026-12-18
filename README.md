@@ -42,7 +42,7 @@ Le projet est porté par l’organisation [Tracker-Dashboard](https://github.com
 
 | Domaine | Ce que propose Tracker Dashboard |
 | --- | --- |
-| **[Observabilité](docs/observabilite.md)** | Prowlarr, Jackett, qBittorrent, SABnzbd et qui, historique SQLite, matrice des applications, transferts et comparateur manuel avec limite par indexeur |
+| **[Observabilité](docs/observabilite.md)** | Prowlarr, Jackett, qBittorrent, Hydranos, SABnzbd, cross-seed, qui et Cross-Seed-Enhanced, historique SQLite, matrice des applications, transferts et comparateur manuel avec limite par indexeur |
 | **Statistiques** | Cartes ou lignes, ratio, buffer, volumes UP/DL, bonus, classe de membre et MP non lus selon le tracker ; lecture des pages et API compatibles |
 | **Historique** | Stockage SQLite, courbes d’évolution, comparaisons multi-trackers et calendrier des lectures réussies ou en échec |
 | **Visites automatiques** | Planification globale ou individuelle, rafraîchissement manuel, cache et nouvelles tentatives après certains échecs |
@@ -61,6 +61,10 @@ Dans **Observabilité → Collecteurs**, ajouter et tester une source, puis acti
 Pour Hydranos, créer une fiche qBittorrent par moteur avec le suffixe `/api/engines/<id>` dans l’URL. Les clients BitTorrent et les collecteurs utilisent le même format.
 
 Dans **Applications**, distinguez les recherches, les flux RSS et les grabs réussis. "Application non identifiée" regroupe les appels classés "Other" par Prowlarr. "Source absente" indique qu’aucun nom n’est disponible. Un addon peut récupérer les fichiers .torrent de ses résultats avant toute sélection.
+
+**Cross-seeding** rassemble les appels de Prowlarr, les injections de [cross-seed](https://github.com/cross-seed/cross-seed), les résultats de [qui](https://github.com/autobrr/qui) et le seed constaté dans qBittorrent ou [Hydranos](https://github.com/Kheopsian/Hydranos). Comparez les trackers et les moteurs, suivez le trafic et consultez les groupes de fichiers partagés. [Cross-Seed-Enhanced](https://github.com/Gusdezup/Cross-Seed-Enhanced) ajoute en option sa file d’attente. [Configurer le suivi](docs/observabilite.md#cross-seeding).
+
+![Cross-seeding sur données fictives](screens/qui/qui-fr.png)
 
 ![Observabilité BitTorrent et Usenet](screens/observability/overview-fr.png)
 
@@ -90,6 +94,7 @@ Les forks, brouillons et changements de fichiers dans `.github/workflows/`, reno
 
 ### Décembre 2026
 
+- **18 décembre — Cross-seeding** · Suivi commun de cross-seed et qui, stockage Hydranos et file Cross-Seed-Enhanced facultative.
 - **18 décembre — [qui et cross-seed](#clients-bittorrent)** · Badges par service, avertissement en cas de marqueurs partagés et historique des automatisations RSS et des recherches dans la bibliothèque de qui. [Demande #272](https://github.com/Tracker-Dashboard/tracker-dashboard/issues/272)
 
 - **17 décembre — Observabilité** · Collecteurs multi-instances, historique des recherches et des grabs, comparaison manuelle et suivi des transferts.
@@ -386,12 +391,12 @@ Dans **Clients BitTorrent → Instances cross-seed**, choisissez [cross-seed](ht
 
 ![Configuration de cross-seed et qui sur un client de démonstration](screens/qui/settings-fr.png)
 
-Pour suivre les ajouts, les correspondances et les échecs, ajoutez séparément le [collecteur qui en lecture seule](docs/observabilite.md#qui). Les résultats apparaissent dans **Observabilité → qui**.
+Pour suivre les ajouts, les correspondances et les échecs, ajoutez séparément le [collecteur qui en lecture seule](docs/observabilite.md#qui). Les résultats apparaissent dans **Observabilité → Cross-seeding**.
 
 <details>
-<summary>Voir les historiques RSS et bibliothèque de qui</summary>
+<summary>Voir les résultats détaillés de cross-seed et qui</summary>
 
-![Statistiques fictives de cross-seed dans qui](screens/qui/qui-fr.png)
+![Suivi des injections, des moteurs et du stockage sur données fictives](screens/qui/cross-seeding-fr.png)
 
 </details>
 

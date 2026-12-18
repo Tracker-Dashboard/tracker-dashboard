@@ -1,3 +1,4 @@
+import { classifier, crossSeed, dedup, enhanced, details } from './cross.js';
 import { engineHashes } from '../hydranos.js';
 import { announceAccountKey } from './announce.js';
 import { getJsonSetting } from '../db.js';
@@ -28,6 +29,7 @@ export type Event = {
   title?: string;
   category?: string;
   host?: string;
+  origin?: string;
   cached?: boolean;
   code?: string;
 };
@@ -41,6 +43,11 @@ export type State = {
   statsAt?: number;
 };
 export type Sample = {
+  crossReady?: boolean;
+  xs?: Awaited<ReturnType<typeof crossSeed>>;
+  enhanced?: Awaited<ReturnType<typeof enhanced>>;
+  dedup?: Awaited<ReturnType<typeof dedup>>;
+
   qui?: { runs: QuiRun[]; truncated: boolean };
   events: Event[];
   catalog: Entry[];
@@ -262,6 +269,8 @@ export function torrentSample(r: any, old: State, cut: number, now = Date.now())
       u = delta(up, prev?.up);
     if (d || u) event('transfer', now, { down: d, up: u });
     live.push({
+      ref,
+      added: added ? added * 1000 : undefined,
       idx,
       category: base.category,
       tags: safe(x.tags),
@@ -373,6 +382,10 @@ async function sabnzbd(c: Client, old: State, cut: number, test: boolean): Promi
 }
 export async function collect(s: Source, c: Client, old: State, cut: number, test = false): Promise<Sample> {
   switch (s.type) {
+    case 'cross-seed':
+      return { events: [], catalog: [], state: {}, xs: await crossSeed(c, !!s.secret) };
+    case 'enhanced':
+      return { events: [], catalog: [], state: {}, enhanced: await enhanced(c) };
     case 'qui':
       return qui(s, c);
     case 'jackett':
@@ -387,9 +400,12 @@ export async function collect(s: Source, c: Client, old: State, cut: number, tes
       const snapshot = await c.read('/api/v2/sync/maindata', { rid: '0' });
       if (c.engine) {
         const hashes = engineHashes(await c.read(c.engine.path));
-        requireValid(snapshot.torrents && typeof snapshot.torrents === 'object' && !Array.isArray(snapshot.torrents));
-        snapshot.torrents = Object.fromEntries(Object.entries(snapshot.torrents)
-          .filter(([hash]) => hashes.has(hash.toLowerCase())));
+        requireValid(
+          snapshot.torrents && typeof snapshot.torrents === 'object' && !Array.isArray(snapshot.torrents),
+        );
+        snapshot.torrents = Object.fromEntries(
+          Object.entries(snapshot.torrents).filter(([hash]) => hashes.has(hash.toLowerCase())),
+        );
         requireValid(Object.keys(snapshot.torrents).length === hashes.size);
         // Hydranos supplies the primary announce URL per torrent, without a tracker map.
         const trackers: Record<string, string[]> = Object.create(null);
@@ -398,8 +414,20 @@ export async function collect(s: Source, c: Client, old: State, cut: number, tes
         }
         snapshot.trackers = trackers;
       }
+      const sample = torrentSample(snapshot, old, cut);
+      const classify = classifier(s);
+      const origins = new Map<string, string>();
+      for (const row of sample.live || []) {
+        row.origin = classify(row.category, row.tags);
+        if (row.origin) origins.set(row.ref, row.origin);
+        delete row.ref;
+      }
+      for (const event of sample.events)
+        if (event.kind === 'transfer' && event.ref) event.origin = origins.get(event.ref);
       return {
-        ...torrentSample(snapshot, old, cut),
+        ...sample,
+        crossReady: true,
+        dedup: c.engine ? await dedup(c) : undefined,
         version: safe(version),
       };
     }
@@ -408,6 +436,8 @@ export async function collect(s: Source, c: Client, old: State, cut: number, tes
 
 // A bounded snapshot replaces the previous one: active runs can change between polls.
 type QuiRun = {
+  id?: number;
+  details?: Awaited<ReturnType<typeof details>>;
   instance: number;
   at: number;
   status: string;
@@ -437,6 +467,7 @@ async function qui(s: Source, c: Client): Promise<Sample> {
       requireValid(instance || typeof r.dryRun === 'boolean');
       const dry = r.dryRun === true;
       runs.push({
+        id: Number.isSafeInteger(r.id) && r.id > 0 ? r.id : undefined,
         instance,
         at,
         dry,
@@ -451,5 +482,23 @@ async function qui(s: Source, c: Client): Promise<Sample> {
       });
     }
   }
-  return { events: [], catalog: [], state: {}, qui: { runs: runs.sort((a, b) => b.at - a.at), truncated } };
+  runs.sort((a, b) => b.at - a.at);
+  // Limit requests per poll and share the budget across RSS and library runs.
+  const scopes = new Set(runs.map((r) => r.instance));
+  const selected = new Set<QuiRun>();
+  const eligible = runs.filter((r) => !r.dry && r.id);
+  for (const scope of scopes) {
+    const first = eligible.find((r) => r.instance === scope);
+    if (first) selected.add(first);
+  }
+  for (const run of eligible) if (selected.size < 12) selected.add(run);
+  for (const run of selected) {
+    try {
+      run.details = await details(c, run.id!, !!run.instance);
+    } catch {
+      run.details = { partial: true, items: [] };
+      break;
+    }
+  }
+  return { events: [], catalog: [], state: {}, qui: { runs, truncated } };
 }

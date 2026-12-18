@@ -22,7 +22,11 @@ const pack = (events, catalog = []) => ({ events, catalog, state: {} });
 {
   const ui = fs.readFileSync(path.join(cwd, 'public/observe.js'), 'utf8');
   const fixture = {
-    from: 0, to: hour, accounts: [], catalog: [], clients: [],
+    from: 0,
+    to: hour,
+    accounts: [],
+    catalog: [],
+    clients: [],
     rows: [
       { at: 0, app: 'Other', calls: 9, searches: 3, rss: 2, grabs: 4, errors: 0 },
       { at: 0, app: '', calls: 1 },
@@ -36,7 +40,12 @@ const pack = (events, catalog = []) => ({ events, catalog, state: {} });
   ]) {
     const html = vm.runInNewContext(
       ui.slice(0, ui.indexOf('  root.addEventListener(')) + 'data = fixture; return applications(); })()',
-      { document: { querySelector: () => null }, localStorage: { getItem: () => null }, tdLocale: () => locale, fixture },
+      {
+        document: { querySelector: () => null },
+        localStorage: { getItem: () => null },
+        tdLocale: () => locale,
+        fixture,
+      },
     );
     assert.ok(html.includes('>' + other + '</button>'));
     assert.ok(html.includes('>' + missing + '</button>'));
@@ -245,13 +254,50 @@ try {
   // Simulate each remote API on loopback. Keep the production LAN checks enabled.
   const app = express();
   app.use(express.json());
+  const { receiveResults } = await import('../dist/observe/hook.js');
+  app.post('/api/observe/cross-seed/:id', receiveResults);
   install(app, async () => {});
   let searches = 0;
   app.use((req, res) => {
+    if (req.method === 'GET') {
+      if (req.path === '/api/dedup/stats')
+        return res.json({
+          groups: 7,
+          groups_shared_files: 5,
+          groups_distinct_files: 1,
+          groups_unmeasured: 1,
+          method: 'hardlink',
+          private: secret,
+        });
+      if (req.path === '/api/queue') return res.json({ pending: 4, paused: false, items: [secret] });
+      if (req.path === '/api/scan') return res.json({ xs_version: '7' });
+      if (req.path === '/api/indexers') return res.json({ items: [{ name: 'A', url: secret }] });
+      if (req.path === '/api/ping' && !req.headers.cookie) return res.send('OK');
+      if (req.headers.cookie === 'cross-seed-session=' + secret) {
+        if (req.path === '/trpc/stats.getOverview')
+          return res.json({ result: { data: { totalMatches: 16, queryCount: 120, private: secret } } });
+        if (req.path === '/trpc/jobs.getJobStatuses')
+          return res.json({ result: { data: [{ name: 'search', isActive: true }] } });
+        if (req.path === '/trpc/stats.getIndexerStats')
+          return res.json({ result: { data: [{ name: 'Test', enabled: true, status: 'OK' }] } });
+      }
+      if (
+        req.path === '/sub/api/cross-seed/search/runs/12/results' &&
+        req.headers['x-api-key'] === secret &&
+        req.query.limit === '200'
+      )
+        return res.json({
+          results: [
+            { indexerName: 'Test', class: 'added', recheck: 'seeding', title: secret, torrentHash: hash },
+          ],
+          total: 3,
+        });
+    }
     if (req.path.startsWith('/sub/api/cross-seed/')) {
       if (req.method !== 'GET' || req.headers['x-api-key'] !== secret || req.query.limit !== '100')
         return res.sendStatus(403);
       const common = {
+        id: 12,
         startedAt: new Date(now).toISOString(),
         status: 'success',
         crossSeedsAdded: 3,
@@ -289,12 +335,14 @@ try {
     if (req.path === '/api/v2/auth/login') return res.cookie('SID', 'synthetic').send('Ok.');
     if (req.path === '/api/v2/app/version')
       return req.headers.cookie === 'SID=synthetic' ? res.send('v5.3') : res.sendStatus(401);
-    if (req.path === '/api/v2/sync/maindata') return res.json({
-      full_update: true, torrents: {
-        [hash]: { name: 'Direct', tracker: ann },
-        ['b'.repeat(40)]: { name: 'Other', tracker: ann },
-      },
-    });
+    if (req.path === '/api/v2/sync/maindata')
+      return res.json({
+        full_update: true,
+        torrents: {
+          [hash]: { name: 'Direct', tracker: ann, category: 'Films.cross-seed', state: 'stalledUP' },
+          ['b'.repeat(40)]: { name: 'Other', tracker: ann },
+        },
+      });
     if (req.path === '/api/engines/direct/torrents') return res.json([{ info_hash: hash }]);
     if (req.path === '/api/engines/empty/torrents') return res.json([]);
     if (req.path === '/api/engines/stale/torrents') return res.json([{ info_hash: 'c'.repeat(40) }]);
@@ -341,17 +389,97 @@ try {
   assert.equal(snap.qui.runs.find((r) => r.instance === 2).added, 3);
   assert.equal(snap.qui.runs.find((r) => !r.instance).added, 0);
   assert.ok(snap.qui.truncated);
+  const detail = snap.qui.runs.find((r) => r.instance === 2).details;
+  assert.ok(detail.partial);
+  assert.equal(detail.items[0].check, 'seeding');
+  assert.equal(snap.qui.runs.find((r) => !r.instance).details, undefined);
+  const xs = await api('source', {
+    type: 'cross-seed',
+    name: 'Lab XS',
+    url,
+    secret,
+    minutes: 15,
+    enabled: true,
+  });
+  const enhanced = await api('source', {
+    type: 'enhanced',
+    name: 'Lab Enhanced',
+    url,
+    minutes: 15,
+    enabled: true,
+  });
+  for (const id of [xs.id, enhanced.id]) assert.ok((await api('poll', { id })).ok);
+  const token = (await api('hook', { id: xs.id })).token;
+  assert.equal(token.length, 64);
+  const extra = {
+    event: 'RESULTS',
+    result: 'INJECTED',
+    infoHashes: [hash, 'b'.repeat(40)],
+    trackers: ['A', 'B'],
+    decisions: ['MATCH', 'MATCH_PARTIAL'],
+    name: secret,
+  };
+  const send = async (t, e = extra) =>
+    (
+      await fetch(base + '/api/observe/cross-seed/' + xs.id, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ extra: e }),
+      })
+    ).status;
+  assert.equal(await send('0'.repeat(64)), 401);
+  assert.equal(await send(token, { ...extra, infoHashes: [hash] }), 400);
+  assert.equal(await send(token), 204);
+  assert.equal(await send(token), 204);
+  assert.equal(await send(token, { ...extra, result: 'SAVED' }), 204);
+  assert.equal(await send(token, { ...extra, result: 'FAILURE' }), 204);
+  const summary = await api('report', { from: now - day, to: now + hour });
+  assert.equal(summary.cross.length, 6);
+  assert.equal(summary.clients.find((x) => x.id === xs.id).xs.matches, 16);
+  assert.equal(summary.clients.find((x) => x.id === xs.id).xs.jobs[0].running, true);
+  assert.equal(summary.clients.find((x) => x.id === enhanced.id).enhanced.pending, 4);
+  for (const sensitive of [hash, secret, token]) assert.ok(!JSON.stringify(summary).includes(sensitive));
+  await api('hook', { id: xs.id, revoke: true });
+  assert.equal(await send(token), 401);
+  const { classifier } = await import('../dist/observe/cross.js');
+  const instances = ['qui', 'cross-seed'].map((provider) => ({
+    id: provider,
+    provider,
+    markers: ['shared'],
+    enabled: true,
+    clientIds: ['client'],
+  }));
+  setJsonSetting('beta_settings', {
+    qbitClients: [{ id: 'client', baseUrl: url }],
+    crossSeedInstances: instances,
+  });
+  assert.equal(classifier({ ...q, url })('shared', ''), 'unknown');
+  setJsonSetting('beta_settings', {
+    qbitClients: [{ id: 'client', baseUrl: url }],
+    crossSeedInstances: instances.slice(0, 1),
+  });
+  assert.equal(classifier({ ...q, url })('', 'shared'), 'qui');
+  const chunk = pack([
+    { kind: 'transfer', key: 'cx-test', origin: 'qui', idx: 'test', at: now, up: 10, down: 4 },
+  ]);
+  save(q, chunk);
+  save(q, chunk);
+  assert.equal(report(now - day, now + hour, 0, '').traffic[0].up, 10);
+  setJsonSetting('beta_settings', {});
+
   assert.ok(!JSON.stringify(snap).includes(secret));
   await assert.rejects(collect(service, { read: async () => ({ runs: [{}] }) }, {}, cut));
   const qs = { ...q, url, user: 'demo', secret: seal(secret) };
   const qc = await connect(qs);
   assert.equal((await collect(q, qc, {}, cut)).live.length, 2);
-  const engineSample = async id => {
+  const engineSample = async (id) => {
     const source = { ...qs, url: url + '/api/engines/' + id };
     return collect(source, await connect(source), {}, cut);
   };
   const direct = await engineSample('direct');
   assert.equal(direct.live.length, 1);
+  assert.equal(direct.live[0].origin, 'unknown');
+  assert.equal(direct.dedup.shared, 5);
   assert.ok(direct.live[0].idx);
   assert.ok(!JSON.stringify(direct).includes(secret));
   assert.equal((await engineSample('empty')).live.length, 0);

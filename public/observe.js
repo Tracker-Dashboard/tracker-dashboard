@@ -82,7 +82,7 @@
     tr('Comparateur', 'Compare'),
     tr('Événements', 'Events'),
     tr('Collecteurs', 'Collectors'),
-    'qui',
+    'Cross-seeding',
   ];
   const unknown = () => tr('Inconnu', 'Unknown'),
     empty = () =>
@@ -200,12 +200,11 @@
    .map((t, i) => btn('tab', i, t, i === tab ? 'on' : ''))
    .join('')}</div>
  <p role="status" id="feedback" class="notice"></p>
- <div class="stack">${data.alerts.length ? `<div class="notice">${data.alerts.map((x) => esc(x.replace(/^(Other|)(?= · burst$)/i, appLabel).replace(/ · (\w+)$/, (_, k) => ' · ' + { rare: tr('Usage rare', 'Rare use'), stale: tr('Collecte en retard', 'Collector overdue'), offline: tr('Suspension', 'Blocked'), errors: labels().errors, latency: labels().latency, burst: tr('Pic de requêtes', 'Request spike'), redundant: tr('Redondance', 'Redundancy'), quota: tr('Budget de comparaison', 'Comparison budget') }[k]))).join(' · ')}</div>` : ''}
+ <div class="stack">${data.alerts.length ? `<div class="notice">${data.alerts.map((x) => esc(x.replace(/^(Other|)(?= · burst$)/i, appLabel).replace(/ · (\w+)$/, (_, k) => ' · ' + { delayed: tr('Torrent marqué hors seed après 24 h', 'Tagged torrent not seeding after 24 h'), partial: tr('Statistiques incomplètes', 'Incomplete statistics'), failures: tr('Échecs répétés du cross-seeding', 'Repeated cross-seeding failures'), downloaded: tr('Données reçues sur des torrents marqués', 'Tagged torrents received data'), emptysearch: tr('Recherches sans résultat', 'Searches without results'), rare: tr('Usage rare', 'Rare use'), stale: tr('Collecte en retard', 'Collector overdue'), offline: tr('Suspension', 'Blocked'), errors: labels().errors, latency: labels().latency, burst: tr('Pic de requêtes', 'Request spike'), redundant: tr('Redondance', 'Redundancy'), quota: tr('Budget de comparaison', 'Comparison budget') }[k]))).join(' · ')}</div>` : ''}
  ${!data.clients.length && tab !== 6 ? panel(tr('Connecter une source', 'Connect a source'), btn('tab', 6, tabs()[6], 'cta')) : ''}
  ${data.clients.some((c) => c.enabled && (c.error || c.page)) && tab !== 6 ? `<small>${tr('Couverture partielle · historique en cours de reprise ou source indisponible', 'Partial coverage · backfill or unavailable source')} · ${btn('tab', 6, tabs()[6], 'link')}</small>` : ''}
- ${[overview, indexers, applications, transfers, compare, journal, settings, quiPanel][tab]()}</div>`;
-    if (tab === 6 && client(edit)?.type === 'qui')
-      $('#source-form').elements.user.parentElement.style.display = 'none';
+ ${[overview, indexers, applications, transfers, compare, journal, settings, crossPanel][tab]()}</div>`;
+    if (tab === 6) sourceFields($('#source-form').elements.type.value);
   }
   function kpis(rows, keys, previous = [], snapshot = false) {
     return `<div class="metrics">${keys
@@ -820,6 +819,384 @@
   const check = (k, text, v) =>
     `<label><input type="checkbox" name="${k}" ${v ? 'checked' : ''}>${esc(text)}</label>`;
   const submit = () => `<button class="cta">${tr('Enregistrer', 'Save')}</button>`;
+  function crossPanel() {
+    const trLabel = (code, dict) => (Object.hasOwn(dict, code) ? dict[code] : esc(code) || '—');
+    const tracker = tr('Tracker ou indexeur', 'Tracker or indexer'),
+      added = tr('Ajouts signalés', 'Reported adds'),
+      seed = tr('En seed', 'Seeding'),
+      down = tr('Reçu', 'Downloaded'),
+      up = tr('Envoyé', 'Uploaded');
+    const clients = data.clients.filter((c) => c.type === 'qbit'),
+      xs = data.clients.filter((c) => c.type === 'cross-seed'),
+      qui = data.clients.filter((c) => c.type === 'qui');
+    const marked = clients.flatMap((c) => c.live.filter((r) => r.origin));
+    const traffic = data.traffic || [],
+      hooks = data.cross || [];
+    const calls = data.rows.filter(
+      (r) => r.at >= data.from && r.at < data.to && /^(cross-?seed|qui)$/i.test(r.app),
+    );
+    const runs = qui.flatMap((c) =>
+      (c.qui?.runs || [])
+        .filter((r) => !r.dry && r.at >= data.from && r.at < data.to)
+        .map((r) => ({ ...r, service: c.name })),
+    );
+    const results = runs.flatMap((r) =>
+      (r.details?.items || []).map((x) => ({ ...x, service: r.service, at: r.at })),
+    );
+    const count = (a, k) => sum(a, k) ?? 0;
+    const injected = hooks.filter((h) => h.result === 'INJECTED');
+    const missing = runs.some(
+      (r) =>
+        !r.details ||
+        r.details.partial ||
+        count(
+          r.details.items.filter((x) => x.kind === 'added'),
+          'n',
+        ) !== r.added,
+    );
+    const metric = (title, val, hint) =>
+      `<div class="kpi"><small>${title}</small><strong>${val}</strong><small>${hint}</small></div>`;
+    const now = tr('Dernier relevé', 'Last snapshot'),
+      periodLabel = tr('Sur la période', 'Selected period');
+    const n = count(marked, 'count'),
+      seeds = count(marked, 'seed');
+    const info = tr(
+      'Les appels proviennent de Prowlarr. Les ajouts sont déclarés par les services. Le client confirme le seed au dernier relevé.',
+      'Prowlarr reports requests. Services report adds. Clients confirm seeding at the last snapshot.',
+    );
+    const provider = (o) => (o === 'unknown' ? tr('Origine indéterminée', 'Unknown origin') : esc(o));
+    const byId = new Map(),
+      byName = new Map();
+    for (const c of data.catalog) {
+      const k = c.link || c.key;
+      for (const label of [c.name, name(k)]) {
+        const id = label.toLowerCase().trim();
+        if (!byName.has(id)) byName.set(id, new Set());
+        byName.get(id).add(k);
+      }
+    }
+    function row(key, label) {
+      const matches = label && byName.get(label.toLowerCase().trim());
+      const id = key || (matches?.size === 1 ? [...matches][0] : 'raw:' + (label || ''));
+      if (!byId.has(id)) byId.set(id, { label: id.startsWith('raw:') ? label || unknown() : name(id) });
+      return byId.get(id);
+    }
+    function add(t, key, v) {
+      if (v != null) t[key] = (t[key] ?? 0) + v;
+    }
+    for (const r of calls) for (const k of ['searches', 'rss', 'grabs', 'errors']) add(row(r.link), k, r[k]);
+    for (const r of marked) for (const k of ['count', 'seed', 'seedBytes']) add(row(r.link), k, r[k]);
+    for (const r of traffic) for (const k of ['up', 'down']) add(row(r.link), k, r[k]);
+    for (const r of hooks)
+      add(
+        row(null, r.tracker),
+        r.result === 'INJECTED' ? 'added' : r.result === 'SAVED' ? 'saved' : 'failed',
+        r.n,
+      );
+    for (const r of results)
+      add(
+        row(null, r.tracker),
+        r.kind === 'added' ? 'added' : ['stranded', 'failed'].includes(r.kind) ? 'failed' : 'other',
+        r.n,
+      );
+    const reported = hooks.length || runs.length ? count(injected, 'n') + count(runs, 'added') : null;
+    const failures =
+      hooks.length || runs.length
+        ? count(
+            hooks.filter((h) => h.result === 'FAILURE'),
+            'n',
+          ) + count(runs, 'failed')
+        : null;
+    const fail = tr('Échecs', 'Failures');
+    const rows = [...byId.values()].sort(
+      (a, b) => (b.searches || 0) - (a.searches || 0) || (b.seed || 0) - (a.seed || 0),
+    );
+    const inactive = data.clients.filter(
+      (c) => ['cross-seed', 'qui', 'enhanced', 'qbit'].includes(c.type) && (!c.enabled || c.error),
+    );
+    let out = inactive.length
+      ? '<small class="warn">' +
+        tr(
+          'Derniers relevés conservés pour les sources arrêtées ou en erreur · ',
+          'Last snapshots retained for disabled or unavailable sources · ',
+        ) +
+        inactive.map((c) => esc(c.name)).join(', ') +
+        '</small>'
+      : '';
+    out += `<div class="metrics cross-summary">${[
+      metric(tr('Recherches', 'Searches'), num(sum(calls, 'searches')), 'Prowlarr · ' + periodLabel),
+      metric(tr('Grabs réussis', 'Successful grabs'), num(sum(calls, 'grabs')), 'Prowlarr · ' + periodLabel),
+      metric(added, num(reported), periodLabel),
+      metric(fail, num(failures), periodLabel),
+      metric(
+        seed,
+        clients.some((c) => c.crossReady) ? num(seeds) + ' / ' + num(n) : '—',
+        tr('Torrents marqués', 'Tagged torrents'),
+      ),
+      metric(
+        tr('Volume en seed', 'Seeding size'),
+        bytes(sum(marked, 'seedBytes')),
+        tr('Volume logique actuel', 'Current logical size'),
+      ),
+      metric(up, bytes(sum(traffic, 'up')), periodLabel),
+      metric(down, bytes(sum(traffic, 'down')), periodLabel),
+    ].join('')}</div>`;
+    out += panel(
+      tr('Activité par tracker', 'Activity by tracker'),
+      `<p>${info}</p>` +
+        table(
+          [
+            tracker,
+            tr('Recherches', 'Searches'),
+            'RSS',
+            'Grabs',
+            tr('Erreurs API', 'API errors'),
+            added,
+            fail,
+            seed,
+            tr('Volume en seed', 'Seeding size'),
+            up,
+            down,
+          ],
+          rows.map((r) => [
+            esc(r.label),
+            ...['searches', 'rss', 'grabs', 'errors', 'added', 'failed'].map((k) => num(r[k])),
+            r.count ? num(r.seed) + ' / ' + num(r.count) : '—',
+            bytes(r.seedBytes),
+            bytes(r.up),
+            bytes(r.down),
+          ]),
+        ) +
+        `<small>${tr('— Donnée non mesurée. Les ajouts ne sont pas des téléchargements. Les totaux peuvent couvrir des périodes différentes selon les sources.', '— Not measured. Adds are separate from downloads. Coverage varies by source.')}</small>` +
+        (missing
+          ? `<p class="warn">${tr('Détail de qui incomplet. Les totaux utilisent les résumés disponibles.', 'Partial qui details. Totals use available summaries.')}</p>`
+          : ''),
+    );
+    const engineRows = clients.flatMap((c) => {
+      const live = marked.filter((r) => r.source === c.id),
+        flow = traffic.filter((r) => r.source === c.id);
+      return [...new Set([...live, ...flow].map((r) => r.origin))].map((o) => {
+        const m = live.filter((r) => r.origin === o),
+          f = flow.filter((r) => r.origin === o);
+        return [
+          esc(c.name),
+          provider(o),
+          num(count(m, 'count')),
+          num(count(m, 'seed')),
+          num(count(m, 'loading')),
+          num(count(m, 'error')),
+          bytes(sum(m, 'seedBytes')),
+          bytes(sum(f, 'up')),
+          bytes(sum(f, 'down')),
+          date(c.last),
+        ];
+      });
+    });
+    out += panel(
+      tr('Clients et moteurs', 'Clients and engines'),
+      table(
+        [
+          tr('Client ou moteur', 'Client or engine'),
+          tr('Origine', 'Origin'),
+          tr('Marqués', 'Tagged'),
+          seed,
+          tr('En téléchargement', 'Downloading'),
+          tr('En erreur', 'Errors'),
+          tr('Volume en seed', 'Seeding size'),
+          up,
+          down,
+          now + ' UTC',
+        ],
+        engineRows,
+      ) +
+        `<small>${tr('Les tags et catégories identifient les torrents. Un marqueur partagé ne suffit pas à identifier le service. Les transferts sont mesurés entre deux relevés.', 'Tags and categories identify torrents. Shared markers cannot identify a service. Traffic uses differences between snapshots.')}</small>`,
+    );
+    const servers = new Map();
+    for (const c of clients.filter((c) => c.dedup).sort((a, b) => a.last - b.last)) {
+      const k = c.url.split('/api/engines/')[0],
+        s = servers.get(k) || { names: [] };
+      s.names.push(c.name);
+      s.d = c.dedup;
+      servers.set(k, s);
+    }
+    if (servers.size)
+      out += panel(
+        tr('Hydranos · Partage des fichiers', 'Hydranos · File sharing'),
+        table(
+          [
+            tr('Serveur · moteurs', 'Server · engines'),
+            tr('Méthode', 'Method'),
+            tr('Groupes', 'Groups'),
+            tr('Fichiers partagés', 'Shared files'),
+            tr('Fichiers distincts', 'Distinct files'),
+            tr('Non mesurés', 'Unmeasured'),
+            tr('Torrents marqués', 'Tagged torrents'),
+          ],
+          [...servers.values()].map(({ names, d }) => [
+            esc(names.join(' · ')),
+            d.unavailable
+              ? tr('Indisponible', 'Unavailable')
+              : d.pending
+                ? tr('Calcul en cours', 'Counting')
+                : esc(d.method) + (d.counting ? ' ↻' : ''),
+            ...[d.groups, d.shared, d.distinct, d.unknown, d.marked].map((x) => num(x)),
+          ]),
+        ) +
+          `<small>${tr('Tous les groupes du serveur, comptés une seule fois. Un même fichier peut servir plusieurs torrents. Le volume logique ne mesure pas l’espace économisé.', 'Server-wide groups counted once. Several torrents can share a file. Logical size does not measure space saved.')}</small>`,
+      );
+    for (const c of xs) {
+      const x = c.xs || {},
+        events = hooks.filter((h) => h.source === c.id);
+      out += panel(
+        'cross-seed · ' + c.name,
+        `<p>${now} · ${date(c.last)} UTC · ${c.hook ? tr('Webhook configuré', 'Webhook configured') : tr('Webhook à configurer', 'Webhook not configured')}</p>` +
+          (x.partial
+            ? `<p class="warn">${tr('Statistiques v7 incomplètes. Vérifiez la session.', 'Incomplete v7 statistics. Check the session.')}</p>`
+            : '') +
+          (x.matches != null
+            ? table(
+                [
+                  tr('Correspondances', 'Matches'),
+                  tr('Récentes (24 h)', 'Recent (24 h)'),
+                  tr('Fichiers torrent distincts', 'Distinct torrent files'),
+                  tr('Requêtes estimées', 'Estimated queries'),
+                ],
+                [[x.matches, x.recent, x.snatches, x.estimated].map((v) => num(v))],
+              )
+            : '') +
+          (events.length
+            ? table(
+                [
+                  tracker,
+                  tr('Résultat', 'Outcome'),
+                  tr('Décision', 'Decision'),
+                  tr('Nombre', 'Count'),
+                  tr('Dernière réception UTC', 'Last received UTC'),
+                ],
+                events.map((h) => [
+                  esc(h.tracker),
+                  h.result === 'INJECTED'
+                    ? tr('Injecté', 'Injected') + (h.paused ? tr(' en pause', ' paused') : '')
+                    : h.result === 'SAVED'
+                      ? tr('Enregistré', 'Saved')
+                      : fail,
+                  trLabel(h.decision, {
+                    MATCH: tr('Complète', 'Full'),
+                    MATCH_PARTIAL: tr('Partielle', 'Partial'),
+                    MATCH_SIZE_ONLY: tr('Taille seule', 'Size only'),
+                  }),
+                  num(h.n),
+                  date(h.at),
+                ]),
+              )
+            : `<p>${tr('Aucun événement reçu sur la période.', 'No events received in this period.')}</p>`) +
+          (x.jobs?.length
+            ? table(
+                [
+                  tr('Tâche', 'Job'),
+                  tr('En cours', 'Running'),
+                  tr('Dernière exécution UTC', 'Last run UTC'),
+                  tr('Prochaine échéance UTC', 'Next due UTC'),
+                ],
+                x.jobs.map((j) => [esc(j.name), j.running ? '✓' : '—', date(j.last), date(j.next)]),
+              )
+            : '') +
+          (x.indexers?.length
+            ? `<details><summary>${tr('État des indexeurs', 'Indexer status')}</summary>${table(
+                [tracker, tr('État', 'Status')],
+                x.indexers.map((i) => [esc(i.name), i.enabled ? esc(i.status) : tr('Désactivé', 'Disabled')]),
+              )}</details>`
+            : ''),
+      );
+    }
+    for (const c of data.clients.filter((c) => c.type === 'enhanced')) {
+      const e = c.enhanced;
+      out += panel(
+        'Cross-Seed-Enhanced · ' + c.name,
+        e
+          ? table(
+              [
+                tr('File', 'Queue'),
+                tr('En attente', 'Pending'),
+                tr('Durée estimée (min)', 'Estimated time (min)'),
+                tr('Indexeurs', 'Indexers'),
+                tr('En pause', 'Paused'),
+                'cross-seed',
+              ],
+              [
+                [
+                  e.paused ? tr('En pause', 'Paused') : tr('Active', 'Active'),
+                  num(e.pending),
+                  num(e.eta / 60),
+                  num(e.indexers),
+                  esc(e.pausedIndexers?.join(', ')) || '—',
+                  esc(e.version),
+                ],
+              ],
+            )
+          : empty(),
+      );
+    }
+    if (results.length)
+      out += panel(
+        tr('qui · Résultats détaillés', 'qui · Detailed results'),
+        table(
+          [
+            'Service',
+            tracker,
+            tr('Résultat', 'Outcome'),
+            tr('Motif', 'Reason'),
+            tr('Vérification', 'Recheck'),
+            tr('Données manquantes par torrent', 'Missing per torrent'),
+            tr('Nombre', 'Count'),
+            'UTC',
+          ],
+          results.map((r) => [
+            esc(r.service),
+            esc(r.tracker) || unknown(),
+            trLabel(r.kind, {
+              added: tr('Ajouté', 'Added'),
+              skipped: tr('Ignoré', 'Skipped'),
+              exists: tr('Déjà présent', 'Already exists'),
+              failed: tr('Échec', 'Failed'),
+              stranded: tr('Bloqué', 'Stranded'),
+            }),
+            trLabel(r.reason, {
+              added: tr('Ajouté', 'Added'),
+              no_match: tr('Aucune correspondance', 'No match'),
+              request_failed: tr('Requête en échec', 'Request failed'),
+              download_failed: tr('Téléchargement en échec', 'Download failed'),
+            }),
+            trLabel(r.check, {
+              seeding: seed,
+              checking: tr('En cours', 'Checking'),
+              incomplete: tr('Incomplet', 'Incomplete'),
+              resumed: tr('Reprise', 'Resumed'),
+              over_budget: tr('Limite dépassée', 'Over budget'),
+              mismatch: tr('Données différentes', 'Mismatch'),
+              auto_resume_disabled: tr('Reprise désactivée', 'Resume disabled'),
+              unavailable: tr('Indisponible', 'Unavailable'),
+            }),
+            bytes(r.missing),
+            num(r.n),
+            date(r.at),
+          ]),
+        ),
+      );
+    return (
+      out +
+      (qui.length ? quiPanel() : '') +
+      panel(
+        tr('Sources du cross-seeding', 'Cross-seeding sources'),
+        tr(
+          'Associez les trackers dans les collecteurs et configurez les marqueurs dans Clients BitTorrent.',
+          'Map trackers in Collectors and configure markers in BitTorrent clients.',
+        ) +
+          ' ' +
+          btn('tab', 6, tabs()[6]),
+      )
+    );
+  }
   function quiPanel() {
     const services = data.clients.filter((c) => c.type === 'qui');
     if (!services.length)
@@ -918,6 +1295,19 @@
       })
       .join('');
   }
+  function sourceFields(type) {
+    const fields = $('#source-form').elements;
+    $('#qui-ids').hidden = type !== 'qui';
+    $('#xs-help').hidden = type !== 'cross-seed';
+    $('#cx-tags').style.display = type === 'qbit' ? '' : 'none';
+    for (const [key, hide] of [
+      ['user', type !== 'qbit'],
+      ['secret', type === 'enhanced'],
+    ]) {
+      fields[key].disabled = hide;
+      fields[key].parentElement.style.display = hide ? 'none' : '';
+    }
+  }
   function settings() {
     const s = client(edit) || {},
       o = data.options;
@@ -927,6 +1317,8 @@
       qbit: 'qBittorrent',
       sab: 'SABnzbd',
       qui: 'qui',
+      'cross-seed': 'cross-seed',
+      enhanced: 'Cross-Seed-Enhanced',
     };
     const choices = [
       ...data.accounts,
@@ -950,23 +1342,41 @@
      .map(([k, v]) => opt(k, v, k === s.type))
      .join('')}</select></label>
  ${field('name', tr('Nom', 'Name'), s.name, 'text', 'required maxlength="60"') + field('url', 'URL · LAN', s.url, 'url', s.id ? 'readonly' : 'required')}
- ${field('user', tr('Utilisateur qBittorrent', 'qBittorrent username'), '', 'text', 'autocomplete="off"') + field('secret', tr('Clé API ou mot de passe', 'API key or password') + (s.secured ? ' · ••••••••' : ''), '', 'password', 'autocomplete="new-password"') + field('minutes', tr('Intervalle (min)', 'Interval (min)'), s.minutes || 5, 'number', 'min="2" max="1440" required')}</div>
+ ${field('user', tr('Utilisateur qBittorrent', 'qBittorrent username'), '', 'text', 'autocomplete="off"') + field('secret', tr('Clé API, session ou mot de passe', 'API key, session or password') + (s.secured ? ' · ••••••••' : ''), '', 'password', 'autocomplete="new-password"') + field('minutes', tr('Intervalle (min)', 'Interval (min)'), s.minutes || 5, 'number', 'min="2" max="1440" required')}</div>
+ <div id="cx-tags" class="cards">${field('crossMarkers', tr('Marqueurs cross-seed (facultatif)', 'cross-seed markers (optional)'), s.crossMarkers, 'text', 'placeholder="cross-seed-link, cross-seed" maxlength="256"')}${field('quiMarkers', tr('Marqueurs qui (facultatif)', 'qui markers (optional)'), s.quiMarkers, 'text', 'placeholder="qui-added" maxlength="256"')}</div>
+ <div id="xs-help"><small>${tr('Pour le suivi de disponibilité, indiquez uniquement l’URL. Facultatif en v7, saisissez la valeur du cookie cross-seed-session dans le champ secret pour les statistiques internes. Cette session donne accès à l’interface et peut expirer.', 'For uptime checks, enter only the URL. Optionally enter the v7 cross-seed-session cookie value in the secret field for internal statistics. This session grants UI access and can expire.')}</small>${s.secured && s.type === 'cross-seed' ? check('clearSession', tr('Supprimer la session', 'Remove session'), false) : ''}</div>
  <div id="qui-ids" ${s.type === 'qui' ? '' : 'hidden'}>${field('instanceIds', tr('Identifiants des clients dans qui (facultatif)', 'Instance IDs in qui (optional)'), (s.instanceIds || []).join(', '), 'text', 'placeholder="1, 2"')}
  <small>${tr('URL racine de qui et clé API avec lecture du cross-seed sur toutes les instances. RSS seul par défaut. Ajoutez jusqu’à 8 identifiants séparés par des virgules pour les recherches en bibliothèque.', 'Use the qui root URL and an API key with cross-seed read access to all instances. RSS only by default. Add up to 8 comma-separated IDs for library searches.')}</small></div>
  <div class="row">${check('enabled', tr('Activer la collecte', 'Enable collection'), s.enabled)}${submit()}${s.id ? btn('edit', '', tr('Annuler', 'Cancel')) : ''}</div></form>
  <small>${tr('Adresse privée uniquement. Laisser les identifiants vides pour les conserver. Pour changer de serveur, créer une nouvelle source.', 'Private addresses only. Leave credentials blank to keep them. Create a new source to change servers.')}</small>`,
  )}
+ ${data.clients
+   .filter((c) => c.type === 'cross-seed')
+   .map((c) =>
+     panel(
+       'Webhook · ' + c.name,
+       `<p>${tr('Envoyez les notifications RESULTS en JSON à cette adresse avec l’en-tête Authorization: Bearer suivi du jeton. Gardez cette adresse sur votre réseau privé.', 'Send JSON RESULTS notifications to this address with the Authorization: Bearer header followed by the token. Keep this endpoint on your private network.')}</p>
+  <code style="overflow-wrap:anywhere">${esc(location.origin)}/api/observe/cross-seed/${esc(c.id)}</code>
+  <div class="row">${btn('hook', c.id, c.hook ? tr('Remplacer le jeton', 'Rotate token') : tr('Créer un jeton', 'Create token'))}${c.hook ? btn('revoke', c.id, tr('Révoquer', 'Revoke')) : ''}</div>
+  <output style="overflow-wrap:anywhere"></output>`,
+     ),
+   )
+   .join('')}
  ${panel(
    tr('Associations et limites de comparaison', 'Mappings and comparison limits'),
    `<p>${tr(
      'Choisissez le compte ou l’indexeur de référence pour chaque ligne. La limite fixe le nombre de comparaisons manuelles par indexeur sur les dernières 24 h. Elle ne limite ni les recherches de vos applications ni les téléchargements.',
      'Choose a reference account or indexer for each row. The limit applies to manual comparisons per indexer over the last 24 hours. It does not limit app searches or downloads.',
-   )}</p><div class="scroll mappings">${associations.length ? `
+   )}</p><div class="scroll mappings">${
+     associations.length
+       ? `
    <div class="mapping mapping-head" aria-hidden="true">
      <span>${tr('Indexeur ou domaine', 'Indexer or domain')}</span>
      <span>${tr('Compte ou indexeur de référence', 'Reference account or indexer')}</span>
      <span>${tr('Comparaisons max. / 24 h', 'Max. comparisons / 24 h')}</span>
-   </div>` : ''}${
+   </div>`
+       : ''
+   }${
      associations
        .map((x) => {
          const sourceName = x.source ? client(x.source).name : tr('Domaine', 'Domain');
@@ -978,9 +1388,12 @@
              .filter((c) => c.id !== x.key)
              .map((c) => opt(c.id, c.name, c.id === o.links[x.key]))
              .join('')}</select></label>
-           ${x.source ? `<label><span>Max. / 24 h</span>
+           ${
+             x.source
+               ? `<label><span>Max. / 24 h</span>
              <input name="limit" type="number" value="${esc(o.limits[x.key] || 5)}" min="1" max="10000" required></label>`
-             : `<small class="no-limit">${tr('Sans objet', 'Not applicable')}</small>`}
+               : `<small class="no-limit">${tr('Sans objet', 'Not applicable')}</small>`
+           }
            <button class="cta" aria-label="${tr('Enregistrer', 'Save')} · ${identity}">${tr('Enregistrer', 'Save')}</button></form>`;
        })
        .join('') || empty()
@@ -1030,6 +1443,7 @@
           id: edit,
           type: client(edit)?.type || b.type,
           enabled: f.has('enabled'),
+          clearSession: f.has('clearSession'),
         });
         edit = '';
       } else if (form.id === 'options')
@@ -1046,6 +1460,33 @@
     const a = b.dataset.action,
       v = b.dataset.value;
     try {
+      if (a === 'hook' || a === 'revoke') {
+        const c = client(v);
+        if (
+          c.hook &&
+          !confirm(
+            tr(
+              'Le jeton actuel cessera de fonctionner. Continuer ?',
+              'The current token will stop working. Continue?',
+            ),
+          )
+        )
+          return;
+        b.disabled = true;
+        const { token } = await api('hook', { id: v, revoke: a === 'revoke' });
+        c.hook = !!token;
+        if (!token) return load();
+        const box = b.closest('section').querySelector('output');
+        box.textContent =
+          tr('À copier maintenant, affiché une seule fois · ', 'Copy now, shown only once · ') +
+          'Bearer ' +
+          token;
+        b.textContent = tr('Masquer', 'Hide');
+        b.dataset.action = 'hideToken';
+        b.disabled = false;
+        return;
+      }
+      if (a === 'hideToken') return draw();
       if (a === 'custom') {
         $('#dates').hidden = !$('#dates').hidden;
         return;
@@ -1100,7 +1541,14 @@
         b.disabled = true;
         feedback(tr('En cours…', 'Working…'));
         const r = await api(a, { id: v });
-        return load('OK · ' + (r.version || '') + ' ' + num(r.count));
+        return load(
+          r.partial
+            ? tr(
+                'Relevé partiel, vérifiez la session ou la disponibilité des statistiques.',
+                'Partial snapshot, check session or statistics availability.',
+              )
+            : 'OK · ' + (r.version || '') + ' ' + num(r.count),
+        );
       }
       draw();
       if (a === 'edit') $('#source-form').scrollIntoView({ block: 'center' });
@@ -1140,11 +1588,16 @@
       load();
     }
     if (el.name === 'type') {
-      $('#source-form').elements.minutes.value = { jackett: 60, prowlarr: 5, qbit: 10, sab: 5, qui: 15 }[
-        el.value
-      ];
-      $('#qui-ids').hidden = el.value !== 'qui';
-      $('#source-form').elements.user.parentElement.style.display = el.value === 'qui' ? 'none' : '';
+      $('#source-form').elements.minutes.value = {
+        jackett: 60,
+        prowlarr: 5,
+        qbit: 10,
+        sab: 5,
+        qui: 15,
+        'cross-seed': 15,
+        enhanced: 15,
+      }[el.value];
+      sourceFields(el.value);
     }
   });
   for (const event of ['mouseover', 'focusin'])
