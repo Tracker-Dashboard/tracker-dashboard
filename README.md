@@ -42,7 +42,7 @@ Le projet est porté par l’organisation [Tracker-Dashboard](https://github.com
 
 | Domaine | Ce que propose Tracker Dashboard |
 | --- | --- |
-| **[Observabilité](docs/observabilite.md)** | Prowlarr, Jackett, qBittorrent, SABnzbd et qui, historique SQLite, matrice des applications, transferts et comparateur manuel |
+| **[Observabilité](docs/observabilite.md)** | Prowlarr, Jackett, qBittorrent, SABnzbd et qui, historique SQLite, matrice des applications, transferts et comparateur manuel avec limite par indexeur |
 | **Statistiques** | Cartes ou lignes, ratio, buffer, volumes UP/DL, bonus, classe de membre et MP non lus selon le tracker ; lecture des pages et API compatibles |
 | **Historique** | Stockage SQLite, courbes d’évolution, comparaisons multi-trackers et calendrier des lectures réussies ou en échec |
 | **Visites automatiques** | Planification globale ou individuelle, rafraîchissement manuel, cache et nouvelles tentatives après certains échecs |

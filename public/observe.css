@@ -322,3 +322,66 @@
     font-size: 17px;
   }
 }
+
+.obs .mappings {
+  container-type: inline-size;
+}
+.obs .mapping {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 175px 115px;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.obs .mapping-head {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  color: var(--dim);
+  font-size: 13px;
+  font-weight: 600;
+}
+.obs .mapping small {
+  display: block;
+}
+.obs .mapping label {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.obs .mapping :is(input, select, button) {
+  height: 40px;
+  width: 100%;
+  font-size: 14px;
+}
+.obs .mapping label span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@container (max-width: 720px) {
+  .obs .mapping-head,
+  .obs .mapping .no-limit {
+    display: none;
+  }
+  .obs form.mapping {
+    grid-template-columns: minmax(0, 1fr) 115px;
+    align-items: end;
+    gap: 10px;
+    padding: 14px 0;
+  }
+  .obs .mapping > div,
+  .obs .mapping label:first-of-type,
+  .obs .mapping .no-limit + button {
+    grid-column: 1 / -1;
+  }
+  .obs .mapping label span {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+}
