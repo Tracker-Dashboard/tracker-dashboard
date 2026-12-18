@@ -1,3 +1,4 @@
+import { qbitSession, forgetQbit, QbitError, type QbitResponse } from '../qbitSession.js';
 import { hydranosEndpoint } from '../hydranos.js';
 import http from 'node:http';
 import https from 'node:https';
@@ -54,6 +55,15 @@ export function endpoint(value: string) {
 export function lan(ip: string) {
   return /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip) && !ip.endsWith('.255');
 }
+export function forgetSourceSession(s: Source) {
+  if (s.type !== 'qbit') return;
+  try {
+    const configured = endpoint(s.url);
+    forgetQbit(hydranosEndpoint(configured)?.base ?? configured, s.user || '', s.secret ? open(s.secret) : '');
+  } catch {
+    // A missing decryption key must not prevent removing or repairing a collector.
+  }
+}
 export async function connect(s: Source, signal?: AbortSignal) {
   const configured = endpoint(s.url),
     engine = s.type === 'qbit' ? hydranosEndpoint(configured) : undefined,
@@ -63,13 +73,12 @@ export async function connect(s: Source, signal?: AbortSignal) {
   const { address } = await lookup(base.hostname, { family: 4 });
   requireValid(lan(address));
   const secret = s.secret ? open(s.secret) : '';
-  let cookie = '';
-  async function read(
+  async function request(
     path: string,
     params: Record<string, string> = {},
     body?: string,
-    xml = false,
-  ): Promise<any> {
+    cookie = '',
+  ): Promise<QbitResponse> {
     const u = new URL(url + path);
     if (s.type === 'jackett') params.apikey = secret;
     u.search = new URLSearchParams(params).toString();
@@ -85,7 +94,7 @@ export async function connect(s: Source, signal?: AbortSignal) {
     }
     if (cookie) headers.Cookie = cookie;
     if (body) headers['Content-Type'] = 'application/x-www-form-urlencoded';
-    const result = await new Promise<string>((resolve, reject) => {
+    return new Promise<QbitResponse>((resolve, reject) => {
       const req = (u.protocol === 'https:' ? https : http).request(
         u,
         {
@@ -98,22 +107,11 @@ export async function connect(s: Source, signal?: AbortSignal) {
         },
         (res) => {
           const status = res.statusCode || 0;
-          const login = s.type === 'qbit' && body && path === '/api/v2/auth/login';
-          if (status !== 200 && !(login && status === 204)) {
+          const cookies = res.headers['set-cookie'];
+          if (status !== 200) {
             res.destroy();
-            reject(Error('HTTP ' + status));
+            resolve({ status, cookies, data: '' });
             return;
-          }
-          if (login) {
-            const cookies = res.headers['set-cookie']?.map((v) => v.split(';')[0]) || [];
-            cookie = cookies.join('; ');
-            if (status === 204) {
-              res.resume();
-              // qBittorrent 5.3 returns no body on successful login.
-              if (!cookies.some((v) => /^(?:SID|QBT_SID_\d+)=[^\s;]+$/.test(v))) return reject(Error('invalid'));
-              resolve('Ok.');
-              return;
-            }
           }
           const chunks: Buffer[] = [];
           let size = 0;
@@ -123,28 +121,31 @@ export async function connect(s: Source, signal?: AbortSignal) {
             else chunks.push(b);
           });
           res.on('error', reject);
-          res.on('end', () => resolve(Buffer.concat(chunks).toString()));
+          res.on('end', () => resolve({ status, cookies, data: Buffer.concat(chunks).toString() }));
         },
       );
       req.on('error', reject);
       req.end(body);
     });
-    if (xml) return result;
-    const obj = JSON.parse(result);
-    requireValid(obj && obj.status !== false);
-    return obj;
   }
-  if (s.type === 'qbit' && s.user)
-    requireValid(
-      (
-        await read(
-          '/api/v2/auth/login',
-          {},
-          new URLSearchParams({ username: s.user, password: secret }).toString(),
-          true,
-        )
-      ).trim() === 'Ok.' && cookie,
-    );
+  const get = s.type === 'qbit'
+    ? await qbitSession(url, s.user || '', secret, (form) => request('/api/v2/auth/login', {}, form))
+    : undefined;
+  async function read(path: string, params: Record<string, string> = {}, body?: string, xml = false): Promise<any> {
+    const response = get
+      ? await get(path, (cookie) => request(path, params, undefined, cookie))
+      : await request(path, params, body);
+    if (response.status !== 200) throw Error('HTTP ' + response.status);
+    if (xml) return response.data;
+    try {
+      const obj = JSON.parse(String(response.data));
+      requireValid(obj && obj.status !== false);
+      return obj;
+    } catch (error) {
+      if (get) throw new QbitError('qBittorrent · ' + path + ' · réponse JSON invalide');
+      throw error;
+    }
+  }
   return {
     engine,
     read,

@@ -19,6 +19,10 @@ Ouvrir **Observabilité → Collecteurs** dans la session administrateur. Choisi
 | qui | `http://qui:7476` | `crossSeed` · `read` | 15 min |
 | SABnzbd | `http://sabnzbd:8080` | clé complète autorisant l’historique | 5 min |
 
+À adresse WebUI et identifiants identiques, Clients BitTorrent et Observabilité réutilisent une session en mémoire. Les moteurs Hydranos gardent chacun leur inventaire. Modifier les identifiants d’un client ne modifie pas sa copie importée.
+
+Si une lecture renvoie HTTP 401 ou 403 après une première lecture réussie, les deux modules coordonnent une seule reconnexion et réessaient la lecture une fois. En cas de refus persistant, les tentatives sont espacées de 30 secondes à 15 minutes. Un 403 à la connexion peut indiquer une restriction WebUI ou un bannissement IP. Vérifiez le journal de qBittorrent avant de réessayer.
+
 Les noms doivent résoudre vers une IPv4 privée RFC 1918. Les réseaux Docker doivent déjà communiquer. Les URL publiques, la boucle locale, le lien local, les redirections, les identifiants en URL et les paramètres de requête sont refusés à la connexion. Le client utilise l’adresse résolue pour la connexion et conserve le nom TLS. Utiliser uniquement des services internes de confiance et préférer HTTPS. Aucun changement de routage, de VPN ou de proxy. Les appels LAN ne passent pas par le proxy de scraping des trackers. Les recherches externes restent déléguées au service sélectionné.
 
 **Importer** reprend un client qBittorrent existant dans une fiche inactive indépendante. Une modification ultérieure du client initial ne modifie pas cette copie. Laisser les champs d’authentification vides pour conserver les valeurs. L’adresse et le type identifient la source. Pour changer de serveur, désactiver la fiche et en créer une autre. Ne pas enregistrer deux alias du même serveur.

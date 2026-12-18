@@ -260,6 +260,28 @@ try {
   const { receiveResults } = await import('../dist/observe/hook.js');
   app.post('/api/observe/cross-seed/:id', receiveResults);
   install(app, async () => {});
+  let logins = 0, rejectedCookies = 0, valid = '', refuse = false, blocked = 0;
+  app.post('/blocked/api/v2/auth/login', (_req, res) => {
+    blocked++;
+    res.status(403).send(secret);
+  });
+  app.post('/shared/api/v2/auth/login', express.urlencoded({ extended: false }), (req, res) => {
+    logins++;
+    if (req.body.password !== secret) return res.send('Fails.');
+    valid = 'QBT_SID_8081=synthetic' + logins;
+    res.set('Set-Cookie', valid + '; HttpOnly; Path=/').status(204).end();
+  });
+  app.use('/shared/api/v2', (req, res) => {
+    if (refuse || !valid || req.headers.cookie !== valid) {
+      rejectedCookies++;
+      return res.status(403).send(secret);
+    }
+    const torrent = { tracker: ann, name: 'Mock', state: 'stalledUP', hash };
+    if (req.path === '/app/version') return res.send('v5.3.1');
+    if (req.path === '/torrents/info') return res.json([torrent]);
+    if (req.path === '/sync/maindata') return res.json({ full_update: true, torrents: { [hash]: torrent } });
+    return res.sendStatus(404);
+  });
   let searches = 0;
   app.use((req, res) => {
     if (req.method === 'GET') {
@@ -367,7 +389,9 @@ try {
     const s = app.listen(0, '127.0.0.1', () => r(s));
   });
   const base = 'http://127.0.0.1:' + server.address().port;
-  http.request = (url, opts, cb) => original(new URL(url.pathname + url.search, base), opts, cb);
+  http.request = (url, opts, cb) => url instanceof URL
+    ? original(new URL(url.pathname + url.search, base), opts, cb)
+    : original({ ...url, hostname: '127.0.0.1', port: server.address().port }, opts);
   const api = async (action, b = {}) =>
     (
       await fetch(base + '/api/observe', {
@@ -482,6 +506,69 @@ try {
   assert.ok(!JSON.stringify(snap).includes(secret));
   await assert.rejects(collect(service, { read: async () => ({ runs: [{}] }) }, {}, cut));
   const qs = { ...q, url, user: 'demo', secret: seal(secret) };
+  // Drive both real adapters through one simulated WebUI, including a concurrent expiry.
+  const { fetchQbitClient } = await import('../dist/server.js');
+  const sharedUrl = url + '/shared';
+  const beta = { baseUrl: sharedUrl + '/', username: 'demo', password: secret, label: 'Mock' };
+  const sharedSource = { ...qs, url: sharedUrl };
+  const observe = async () => collect(sharedSource, await connect(sharedSource), {}, cut);
+  const together = () => Promise.all([fetchQbitClient(beta), observe(), observe()]);
+  await together();
+  assert.equal(logins, 1);
+  await together();
+  assert.equal(logins, 1);
+  valid = '';
+  await together();
+  assert.equal(logins, 2);
+  assert.equal(rejectedCookies >= 1, true);
+  await assert.rejects(connect({ ...sharedSource, secret: seal('wrong') }), /identifiants WebUI/);
+  await assert.rejects(fetchQbitClient({ ...beta, password: 'wrong' }), /réessayer dans/);
+  assert.equal(logins, 3);
+  await together();
+  assert.equal(logins, 3);
+  refuse = true;
+  await assert.rejects(observe(), /app\/version HTTP 403.*renouvellement/);
+  assert.equal(logins, 4);
+  await assert.rejects(fetchQbitClient(beta), /réessayer dans/);
+  assert.equal(logins, 4);
+  const banned = await api('source', {
+    type: 'qbit', url: url + '/blocked', name: 'Blocked', user: 'test', secret, minutes: 5, enabled: true,
+  });
+  const denied = await api('poll', { id: banned.id });
+  assert.match(denied.error, /connexion HTTP 403/);
+  assert.ok(!denied.error.includes(secret));
+  assert.equal((await api('test', { id: banned.id })).error.includes('réessayer'), true);
+  assert.equal(blocked, 1);
+  // Renew only a previously working session. Never replay a server error or an anonymous request.
+  const { qbitSession, forgetQbit } = await import('../dist/qbitSession.js');
+  let sessions = 0;
+  const legacy = async () => ({ status: 200, cookies: ['SID=test' + ++sessions], data: 'Ok.' });
+  const reader = await qbitSession(url, 'legacy', secret, legacy);
+  const info = '/api/v2/torrents/info';
+  const ok = async () => ({ status: 200, data: [] });
+  await reader(info, ok);
+  await assert.rejects(reader(info, async () => ({ status: 500, data: secret })), /torrents\/info HTTP 500/);
+  assert.equal(sessions, 1);
+  await reader(info, async cookie => cookie === 'SID=test1' ? { status: 401, data: '' } : ok());
+  assert.equal(sessions, 2);
+  forgetQbit(url, 'legacy', secret);
+  await assert.rejects(reader(info, ok), /session invalidée/);
+  const anonymous = await qbitSession(url, '', '', legacy);
+  await assert.rejects(anonymous(info, async () => ({ status: 403, data: '' })), /aucun identifiant/);
+  assert.equal(sessions, 2);
+  const clock = Date.now;
+  try {
+    let time = clock();
+    Date.now = () => time;
+    const failed = () => qbitSession(url, 'failed', secret, async () => ({ status: 401, data: secret }));
+    await assert.rejects(failed(), /identifiants/);
+    await assert.rejects(failed(), /30 s/);
+    time += 31000;
+    await assert.rejects(failed(), /identifiants/);
+    await assert.rejects(failed(), /60 s/);
+  } finally {
+    Date.now = clock;
+  }
   const modern = await connect({ ...qs, url: url + '/modern' });
   assert.equal(await modern.read('/api/v2/app/version', {}, undefined, true), 'v5.3.1');
   await assert.rejects(modern.read('/api/v2/sync/maindata'), /HTTP 204/);

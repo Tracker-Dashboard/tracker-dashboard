@@ -12,6 +12,7 @@ Suivez le ratio, le buffer, les points bonus et les torrents en seed de vos trac
 
 ## Dernières nouveautés
 
+- **18 décembre 2026 · qBittorrent** — Clients BitTorrent et Observabilité partagent la session WebUI et précisent à quelle étape un accès est refusé.
 - **18 décembre 2026 · Observabilité** — Connexion à qBittorrent 5.3.1 corrigée. Vous pouvez supprimer un collecteur et choisir de conserver ou d’effacer son historique.
 - **18 décembre 2026 · [Cross-seeding](docs/observabilite.md#cross-seeding)** — Par tracker, comparez les recherches de Prowlarr, les ajouts signalés par cross-seed ou qui et les torrents en seed dans qBittorrent ou Hydranos.
 - **17 décembre 2026 · [Observabilité BitTorrent et Usenet](docs/observabilite.md)** — Voyez quelles applications interrogent vos indexeurs, comparez leurs résultats et suivez les transferts.

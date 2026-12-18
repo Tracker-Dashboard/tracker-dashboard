@@ -19,6 +19,10 @@ Open **Observability → Collectors** as administrator. Enter a label, service t
 | qui | `http://qui:7476` | `crossSeed` · `read` | 15 min |
 | SABnzbd | `http://sabnzbd:8080` | full API key | 5 minutes |
 
+BitTorrent clients and Observability reuse an in-memory session when the WebUI address and credentials match. Hydranos engine inventories stay separate. Editing credentials in a client does not update its imported copy.
+
+If a read returns HTTP 401 or 403 after a successful read, both modules coordinate a single login and retry the read once. Continuing failures trigger a cooldown from 30 seconds to 15 minutes. A 403 at login may indicate a WebUI restriction or IP ban. Check the qBittorrent logs before retrying.
+
 The dashboard must already reach the service over a trusted private IPv4 network. Names must resolve to RFC 1918 addresses. HTTP and HTTPS are supported. Prefer HTTPS. The collector pins the resolved address for each connection, retains the TLS hostname and rejects redirects, loopback, public and link-local destinations, embedded credentials and query parameters. LAN requests are direct. External searches use the selected service's own networking. No routing changes are made.
 
 **Import** creates an independent, disabled copy of a configured qBittorrent client. Leave credential fields empty to retain values. Disable the old source and create a new one when changing servers. Avoid multiple aliases for a single instance. Use the mapping controls to associate indexers and announce domains with accounts or a reference indexer.

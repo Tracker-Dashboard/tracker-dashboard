@@ -1,3 +1,4 @@
+import { forgetQbit, qbitSession, QbitAuthError } from './qbitSession.js';
 import { hydranosEndpoint, engineHashes } from './hydranos.js';
 import { trackerHost, announceAccountKey } from './observe/announce.js';
 import { receiveResults } from './observe/hook.js';
@@ -2111,6 +2112,15 @@ function saveBetaSettingsPayload(raw: unknown): BetaSettings {
   };
 
   const next = { qbitClients, crossSeedInstances, announceMappings, accountAnnounceMappings, notificationTargets, features, schedule, scheduleOverrides, notificationPreferences, trackerAlerts, globalAlerts, defaults };
+  for (const old of current.qbitClients) {
+    if (old.type === 'rutorrent') continue;
+    const updated = qbitClients.find(c => c.id === old.id);
+    if (!updated || updated.type !== old.type || updated.username !== old.username ||
+        updated.password !== old.password || updated.baseUrl !== old.baseUrl) {
+      const base = cleanClientBaseUrl(old.baseUrl);
+      forgetQbit(hydranosEndpoint(base)?.base ?? base, old.username, old.password);
+    }
+  }
   setJsonSetting(BETA_SETTINGS_KEY, next);
   return next;
 }
@@ -2293,108 +2303,56 @@ function finiteSeconds(value: unknown): number | null {
   return Number.isFinite(seconds) && seconds >= 0 ? seconds : null;
 }
 
-function qbitHttpError(endpoint: string, status: number, data: unknown, authState: 'none' | 'attempted' | 'authenticated'): Error {
-  const preview = responsePreview(data);
-  const authHint = authState === 'authenticated'
-    ? 'auth effectuée, vérifier droits WebUI, Host header / reverse proxy ou IP bannie'
-    : (authState === 'attempted'
-      ? 'identifiants envoyés mais refusés par qBittorrent, vérifier username/password WebUI ou IP bannie'
-      : 'aucun identifiant envoyé, renseigner utilisateur/mot de passe WebUI qBittorrent');
-  return new Error(`qBittorrent ${endpoint} HTTP ${status}${preview ? ` - ${preview}` : ''} (${authHint})`);
-}
-
-async function fetchQbitClient(client: BetaQbitClient): Promise<QbitTrackerAggregate[]> {
-  const jar: string[] = [];
+export async function fetchQbitClient(client: BetaQbitClient): Promise<QbitTrackerAggregate[]> {
   const configured = cleanClientBaseUrl(client.baseUrl);
   const engine = hydranosEndpoint(configured);
   const baseUrl = engine?.base ?? configured;
   const crossSeedInstances = loadBetaSettings().crossSeedInstances;
-  const directRequest = { proxy: false as const, ...(engine ? { maxRedirects: 0 } : {}) };
-  let authenticated = false;
-  betaLog(`${betaClientLogName(client)}: scan qBittorrent sur ${baseUrl}`);
-  if (!client.username && !client.password) {
-    betaWarn(`${betaClientLogName(client)}: aucun identifiant qBittorrent configuré; l'API peut répondre 403 même si VueTorrent est connecté dans le navigateur`);
-  }
-  if (client.username || client.password) {
-    betaLog(`${betaClientLogName(client)}: authentification qBittorrent`);
-    const login = await axios.post(
-      `${baseUrl}/api/v2/auth/login`,
-      new URLSearchParams({ username: client.username ?? '', password: client.password ?? '' }).toString(),
-      {
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        timeout: 8000,
-        validateStatus: () => true,
-        ...directRequest,
-      },
-    );
-    const cookie = login.headers['set-cookie'];
-    if (Array.isArray(cookie)) jar.push(...cookie.map(item => item.split(';')[0]));
-    betaLog(`${betaClientLogName(client)}: auth HTTP ${login.status}, cookie(s) ${jar.length}, réponse "${String(login.data).trim().slice(0, 40)}"`);
-    const loginBody = String(login.data || '').trim();
-    const loginOk = (login.status === 200 && loginBody === 'Ok.') || (login.status === 204 && jar.length > 0);
-    if (!loginOk) {
-      throw qbitHttpError('/api/v2/auth/login', login.status, login.data, 'attempted');
-    }
-    authenticated = true;
-  }
-
-  try {
-    const versionResponse = await axios.get(`${baseUrl}/api/v2/app/version`, {
-      timeout: 6000,
-      headers: jar.length ? { Cookie: jar.join('; ') } : undefined,
-      validateStatus: () => true,
-      ...directRequest,
+  const direct = { proxy: false as const, maxRedirects: 0, validateStatus: () => true };
+  const get = await qbitSession(baseUrl, client.username || '', client.password || '', async (form) => {
+    const result = await axios.post(baseUrl + '/api/v2/auth/login', form, {
+      ...direct, timeout: 8000, headers: { 'Content-Type': 'application/x-www-form-urlencoded', Referer: baseUrl + '/' },
     });
-    betaLog(`${betaClientLogName(client)}: app/version HTTP ${versionResponse.status}, version "${responsePreview(versionResponse.data)}"`);
-  } catch (err: unknown) {
-    betaWarn(`${betaClientLogName(client)}: app/version KO - ${err instanceof Error ? err.message : String(err)}`);
-  }
-
-  const response = await axios.get(`${baseUrl}/api/v2/torrents/info`, {
-    timeout: 12000,
-    headers: jar.length ? { Cookie: jar.join('; ') } : undefined,
-    params: { filter: 'all' },
-    validateStatus: () => true,
-    ...directRequest,
+    return { status: result.status, data: result.data, cookies: result.headers['set-cookie'] };
   });
-  if (response.status >= 400) {
-    throw qbitHttpError('/api/v2/torrents/info', response.status, response.data, authenticated ? 'authenticated' : 'none');
+  const read = (path: string, params = {}, timeout = 12000) =>
+    get(path, (cookie) => axios.get(baseUrl + path, {
+      ...direct, timeout, params, headers: { Referer: baseUrl + '/', ...(cookie ? { Cookie: cookie } : {}) },
+    }));
+  try {
+    const version = await read('/api/v2/app/version', {}, 6000);
+    betaLog(`${betaClientLogName(client)}: app/version HTTP ${version.status}`);
+  } catch (error) {
+    if (error instanceof QbitAuthError) throw error;
+    betaWarn(`${betaClientLogName(client)}: version WebUI indisponible`);
   }
+  const response = await read('/api/v2/torrents/info', { filter: 'all' });
   if (!Array.isArray(response.data)) {
-    betaWarn(`${betaClientLogName(client)}: /torrents/info réponse non attendue: ${responsePreview(response.data)}`);
+    betaWarn(`${betaClientLogName(client)}: /torrents/info réponse non attendue`);
   }
   let torrents = Array.isArray(response.data) ? response.data as Array<Record<string, unknown>> : [];
   betaLog(`${betaClientLogName(client)}: /torrents/info HTTP ${response.status}, ${torrents.length} torrent(s), type réponse ${Array.isArray(response.data) ? 'array' : typeof response.data}`);
   if (!torrents.length) {
     try {
       betaLog(`${betaClientLogName(client)}: /torrents/info vide, essai fallback /sync/maindata`);
-      const syncResponse = await axios.get(`${baseUrl}/api/v2/sync/maindata`, {
-        timeout: 12000,
-        headers: jar.length ? { Cookie: jar.join('; ') } : undefined,
-        params: { rid: 0 },
-        validateStatus: () => true,
-        ...directRequest,
-      });
-      if (syncResponse.status >= 400) {
-        betaWarn(`${betaClientLogName(client)}: /sync/maindata HTTP ${syncResponse.status}`);
-      }
+      const syncResponse = await read('/api/v2/sync/maindata', { rid: 0 });
       const syncTorrents = (syncResponse.data as { torrents?: Record<string, Record<string, unknown>> })?.torrents;
       if (!syncTorrents || typeof syncTorrents !== 'object') {
-        betaWarn(`${betaClientLogName(client)}: /sync/maindata sans objet torrents, aperçu: ${responsePreview(syncResponse.data)}`);
+        betaWarn(`${betaClientLogName(client)}: /sync/maindata sans objet torrents`);
       }
       torrents = syncTorrents && typeof syncTorrents === 'object'
         ? Object.entries(syncTorrents).map(([hash, torrent]) => ({ hash, ...torrent }))
         : torrents;
       betaLog(`${betaClientLogName(client)}: /sync/maindata HTTP ${syncResponse.status}, ${torrents.length} torrent(s)`);
     } catch (err: unknown) {
+      if (err instanceof QbitAuthError) throw err;
       betaWarn(`${betaClientLogName(client)}: fallback /sync/maindata KO - ${err instanceof Error ? err.message : String(err)}`);
       // Keep the regular torrents/info result when sync/maindata is unavailable.
     }
   }
   const groups = new Map<string, QbitTrackerAggregate>();
-  const headers = jar.length ? { Cookie: jar.join('; ') } : undefined;
   if (engine) {
-    const native = await axios.get(baseUrl + engine.path, { ...directRequest, headers, timeout: 12000 });
+    const native = await read(engine.path);
     const hashes = engineHashes(native.data);
     torrents = torrents.filter(row => hashes.has(String(row.hash).toLowerCase()));
     if (torrents.length !== hashes.size) throw Error('Incomplete Hydranos inventory');
@@ -2410,17 +2368,7 @@ async function fetchQbitClient(client: BetaQbitClient): Promise<QbitTrackerAggre
       if (hash) {
         try {
           trackerDetailCalls += 1;
-          const trackersResponse = await axios.get(`${baseUrl}/api/v2/torrents/trackers`, {
-            timeout: 6000,
-            headers,
-            params: { hash },
-            validateStatus: () => true,
-            ...directRequest,
-          });
-          if (trackersResponse.status >= 400) {
-            betaWarn(`${betaClientLogName(client)}: trackers detail HTTP ${trackersResponse.status} pour ${String(torrent.name || hash).slice(0, 80)}`);
-            continue;
-          }
+          const trackersResponse = await read('/api/v2/torrents/trackers', { hash }, 6000);
           const trackers = Array.isArray(trackersResponse.data) ? trackersResponse.data as Array<Record<string, unknown>> : [];
           const preferred = trackers.find(item => {
             const url = String(item.url || '');
@@ -2428,7 +2376,8 @@ async function fetchQbitClient(client: BetaQbitClient): Promise<QbitTrackerAggre
           });
           announce = String(preferred?.url || trackers[0]?.url || '');
         } catch (err: unknown) {
-          betaWarn(`${betaClientLogName(client)}: trackers detail KO pour ${String(torrent.name || hash).slice(0, 80)} - ${err instanceof Error ? err.message : String(err)}`);
+          if (err instanceof QbitAuthError) throw err;
+          betaWarn(`${betaClientLogName(client)}: trackers detail KO - ${err instanceof Error ? err.message : String(err)}`);
           // Best effort: qBittorrent peut refuser le detail trackers selon permissions/version.
         }
       }

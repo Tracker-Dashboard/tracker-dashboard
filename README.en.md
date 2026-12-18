@@ -12,6 +12,7 @@ Track your ratio, buffer, bonus points and seeding torrents across BitTorrent tr
 
 ## Recent updates
 
+- **December 18, 2026 · qBittorrent** — BitTorrent clients and Observability share WebUI sessions and identify which request was denied.
 - **December 18, 2026 · Observability** — Fixed login with qBittorrent 5.3.1. You can now delete a collector and choose whether to keep or erase its history.
 - **December 18, 2026 · [Cross-seeding](docs/observability.md#cross-seeding)** — Compare Prowlarr searches, additions from cross-seed and qui, and torrents actually seeding in qBittorrent or Hydranos.
 - **December 17, 2026 · [BitTorrent and Usenet observability](docs/observability.md)** — See which apps query your indexers, compare results and track transfers.
