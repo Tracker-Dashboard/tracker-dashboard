@@ -1,3 +1,4 @@
+import { QbitError } from '../qbitSession.js';
 import { cleanCrossSeedBaseUrl } from '../crossSeed.js';
 import { randomUUID, randomBytes, createHash } from 'node:crypto';
 import type { Express } from 'express';
@@ -17,7 +18,7 @@ import {
   sql,
   status,
 } from './store.js';
-import { connect, digest, endpoint, requireValid, seal, type Source } from './transport.js';
+import { connect, forgetSourceSession, digest, endpoint, requireValid, seal, type Source } from './transport.js';
 import { group, safe, search, type Release } from './compare.js';
 
 function integer(x: unknown, min: number, max: number) {
@@ -46,7 +47,7 @@ async function poll(s: Source, test = false) {
       version: sample.version,
     };
   } catch (e) {
-    const error = e instanceof Error && /^HTTP \d{3}$/.test(e.message) ? e.message : 'API';
+    const error = e instanceof QbitError ? e.message : e instanceof Error && /^HTTP \d{3}$/.test(e.message) ? e.message : 'API';
     if (!test) {
       const old = status(s.id),
         failures = (old.failures || 0) + 1;
@@ -112,6 +113,7 @@ function configure(b: any) {
     minutes: integer(b.minutes, 2, 1440),
     enabled: b.enabled === true,
   };
+  if (old && (old.secret !== item.secret || old.user !== item.user)) forgetSourceSession(old);
   setJsonSetting('observe.sources', [...list.filter((s) => s !== old), item]);
   const changedScope = b.type === 'qui' && String(old?.instanceIds) !== String(instanceIds);
   setJsonSetting('observe.status.' + item.id, changedScope ? { next: 0 } : { ...status(item.id), next: 0 });
@@ -300,6 +302,7 @@ export function install(app: Express, notify: (count: number) => Promise<void>) 
           const s = sources().find((x) => x.id === b.id);
           requireValid(s && b.confirm === true && typeof b.erase === 'boolean');
           if (busy.has(s.id) || active) return res.status(409).json({ ok: false, error: 'busy' });
+          forgetSourceSession(s);
           removeSource(s, b.erase);
           return res.json({ ok: true });
         }
