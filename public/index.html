@@ -988,6 +988,9 @@
       border-top: 1px solid var(--border);
     }
     .beta-form-row:first-child { border-top: 0; padding-top: 0; }
+    .beta-form-row[data-beta-cross-seed] { grid-template-columns: 152px minmax(120px,1fr) minmax(180px,2fr) minmax(145px,1.3fr) minmax(135px,1.3fr) 82px; }
+    .beta-form-row[data-beta-cross-seed] > :last-child { grid-column: 1/-1; justify-content: flex-end; }
+    @media (max-width: 1260px) { .beta-form-row[data-beta-cross-seed] { grid-template-columns: repeat(auto-fit,minmax(min(210px,100%),1fr)); } }
     .cross-seed-client-list {
       min-height: 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 5px;
       padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg);
@@ -2750,7 +2753,9 @@
         <section class="beta-panel">
           <h3>Instances cross-seed</h3>
           <p class="beta-note" style="margin-bottom:10px">Reliez chaque instance cross-seed à tous les clients BitTorrent qu'elle alimente. Les marqueurs correspondent au <code>linkCategory</code>, à une catégorie se terminant par <code>.cross-seed</code>, ou à un tag appliqué aux torrents injectés.</p>
-          <div id="beta-cross-seed-instances"></div>
+          <p class="beta-note">Pour qui, indiquez la racine de la WebUI et le tag configuré dans qui. Les statistiques API sont facultatives et se règlent dans Observabilité.</p>
+          <div id="beta-cross-seed-instances" oninput="checkCrossSeedMarkers()" onchange="checkCrossSeedMarkers()"></div>
+          <p id="cross-seed-warning" role="alert" style="color:var(--orange)" hidden>Marqueurs communs sur un même client. Utilisez des tags distincts. Les torrents reconnus par plusieurs instances restent sans attribution.</p>
           <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap">
             <button class="beta-icon-btn" onclick="addBetaCrossSeedInstance()" type="button">Ajouter une instance</button>
             <button class="beta-icon-btn primary" onclick="saveBetaSettings()" type="button">Enregistrer</button>
@@ -3390,6 +3395,19 @@
     return new Map((tracker?.instances || []).map(instance => [instance.id, instance.count]));
   }
 
+  function crossSeedIcon(instance) {
+    return '/' + (instance.provider === 'qui' ? 'qui.png' : 'cross-seed.svg');
+  }
+
+  function crossSeedLink(instance) {
+    let url;
+    try { url = new URL(instance.baseUrl); } catch { return ''; }
+    if (url.username || url.password || !['https:', 'http:'].includes(url.protocol)) return '';
+    url.search = url.hash = '';
+    if (instance.provider === 'qui') url.pathname = url.pathname.replace(/(?:\/cross-seed)?\/*$/, '') + '/cross-seed';
+    return url.href;
+  }
+
   function crossSeedMarks(instanceIds, options = {}) {
     const ids = [...new Set(instanceIds || [])];
     const counts = options.counts || new Map();
@@ -3398,9 +3416,9 @@
     return `<span class="cross-seed-marks">${instances.map(instance => {
       const count = counts.get(instance.id);
       const title = `${instance.label || 'cross-seed'}${count ? ` · ${count} torrent(s)` : ''}`;
-      const inner = `<img src="/cross-seed.svg" alt="" loading="lazy">`;
+      const inner = `<img src="${crossSeedIcon(instance)}" alt="" loading="lazy">`;
       return options.linked && instance.baseUrl
-        ? `<a class="cross-seed-mark" href="${escapeHtml(instance.baseUrl)}" target="_blank" rel="noreferrer noopener" title="${escapeHtml(title)}" aria-label="Ouvrir ${escapeHtml(instance.label || 'cross-seed')}" onclick="event.stopPropagation()">${inner}</a>`
+        ? `<a class="cross-seed-mark" href="${escapeHtml(crossSeedLink(instance))}" target="_blank" rel="noreferrer noopener" title="${escapeHtml(title)}" aria-label="Ouvrir ${escapeHtml(instance.label || 'cross-seed')}" onclick="event.stopPropagation()">${inner}</a>`
         : `<span class="cross-seed-mark" title="${escapeHtml(title)}">${inner}</span>`;
     }).join('')}</span>`;
   }
@@ -4843,7 +4861,7 @@
         ${trackerUrl ? `<a class="beta-icon-btn" href="${escapeHtml(trackerUrl)}" target="_blank" rel="noreferrer noopener">Ouvrir le tracker</a>` : ''}
         <button class="beta-icon-btn" onclick="openTrackerConfig('${escapeHtml(stat.id)}')" type="button">Configurer ce tracker</button>
         ${qbits.map(item => `<a class="beta-icon-btn" href="${escapeHtml(item.clientBaseUrl)}" target="_blank" rel="noreferrer noopener">Ouvrir ${escapeHtml(item.clientLabel)}</a>`).join('')}
-        ${trackerCrossSeedIds.map(id => (betaSettings.crossSeedInstances || []).find(instance => instance.id === id)).filter(Boolean).map(instance => `<a class="beta-icon-btn" href="${escapeHtml(instance.baseUrl)}" target="_blank" rel="noreferrer noopener"><img src="/cross-seed.svg" alt="" style="width:14px;height:14px;border-radius:4px;vertical-align:-3px;margin-right:5px">Ouvrir ${escapeHtml(instance.label)}</a>`).join('')}
+        ${trackerCrossSeedIds.map(id => (betaSettings.crossSeedInstances || []).find(instance => instance.id === id)).filter(Boolean).map(instance => `<a class="beta-icon-btn" href="${escapeHtml(crossSeedLink(instance))}" target="_blank" rel="noreferrer noopener"><img src="${crossSeedIcon(instance)}" alt="" style="width:14px;height:14px;border-radius:4px;vertical-align:-3px;margin-right:5px">Ouvrir ${escapeHtml(instance.label)}</a>`).join('')}
         <button class="beta-icon-btn" onclick="testTrackerProxy('${escapeHtml(stat.id)}')" type="button">Tester si le site est en ligne</button>
         <span id="beta-proxy-check-${escapeHtml(stat.id)}" class="beta-note"></span>
       </div>
@@ -5604,13 +5622,51 @@
     `).join('') || '<p class="beta-note">Ajouter un ou plusieurs clients qBittorrent ou ruTorrent/rTorrent pour comparer les stats locales aux stats des sites.</p>';
   }
 
+  function checkCrossSeedMarkers() {
+    const container = document.getElementById('beta-cross-seed-instances');
+    const seen = new Map();
+    let conflict = false;
+    for (const row of container.querySelectorAll('[data-beta-cross-seed]')) {
+      const field = key => row.querySelector(`[data-field="${key}"]`);
+      const qui = field('provider').value === 'qui';
+      row.querySelector('img').src = crossSeedIcon({ provider: field('provider').value });
+      field('baseUrl').placeholder = qui ? 'http://qui:7476' : 'http://cross-seed:2468';
+      const link = row.querySelector('a');
+      if (link) {
+        const href = crossSeedLink({baseUrl:field('baseUrl').value, provider:field('provider').value});
+        link.hidden = !href;
+        if (href) link.href = href;
+        else link.removeAttribute('href');
+      }
+      if (field('enabled').value !== 'true') continue;
+      const tags = field('markers').value.toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
+      if (!tags.length) tags.push(...(qui ? ['cross-seed'] : ['cross-seed-link', 'cross-seed']));
+      for (const input of row.querySelectorAll('[data-field="clientIds"]:checked')) {
+        const previous = seen.get(input.value) || [];
+        if (tags.some(t => previous.some(p => t === p || t.endsWith('.' + p) || p.endsWith('.' + t)))) conflict = true;
+        seen.set(input.value, previous.concat(tags));
+      }
+    }
+    document.getElementById('cross-seed-warning').hidden = !conflict;
+  }
+
+  function changeCrossSeedProvider(select) {
+    const row = select.closest('[data-beta-cross-seed]');
+    const label = row.querySelector('[data-field="label"]');
+    const markers = row.querySelector('[data-field="markers"]');
+    if (['', 'qui', 'cross-seed'].includes(label.value.trim())) label.value = select.value;
+    if (select.value === 'qui' && markers.value === 'cross-seed-link, cross-seed') markers.value = 'cross-seed';
+    checkCrossSeedMarkers();
+  }
+
   function renderBetaCrossSeedInstances() {
     const container = document.getElementById('beta-cross-seed-instances');
     if (!container) return;
     const instances = betaSettings.crossSeedInstances || [];
     const clients = betaSettings.qbitClients || [];
     container.innerHTML = instances.map((instance, idx) => `
-      <div class="beta-form-row" data-beta-cross-seed="${idx}" style="grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,2fr) minmax(0,1.5fr) 80px auto">
+      <div class="beta-form-row" data-beta-cross-seed="${idx}">
+        <div class="beta-field"><label>Service</label><div style="display:flex;align-items:center;gap:6px"><img width="22" height="22" alt="" src="${crossSeedIcon(instance)}"><select data-field="provider" onchange="changeCrossSeedProvider(this)"><option value="cross-seed">cross-seed</option><option value="qui" ${instance.provider === 'qui' ? 'selected' : ''}>qui</option></select></div></div>
         <div class="beta-field"><label>Nom</label><input data-field="label" value="${escapeHtml(instance.label || '')}" placeholder="cross-seed principal"></div>
         <div class="beta-field"><label>URL WebUI</label><input data-field="baseUrl" value="${escapeHtml(instance.baseUrl || '')}" placeholder="http://cross-seed:2468"></div>
         <div class="beta-field"><label>Clients liés</label><div class="cross-seed-client-list">${clients.map(client => {
@@ -5619,9 +5675,10 @@
         }).join('') || '<span class="beta-note">Ajoutez d’abord un client BitTorrent.</span>'}</div></div>
         <div class="beta-field"><label title="Catégories ou tags séparés par des virgules">Marqueurs</label><input data-field="markers" value="${escapeHtml((instance.markers || ['cross-seed-link', 'cross-seed']).join(', '))}" placeholder="cross-seed-link, cross-seed"></div>
         <div class="beta-field"><label>Actif</label><select data-field="enabled"><option value="true" ${instance.enabled !== false ? 'selected' : ''}>Oui</option><option value="false" ${instance.enabled === false ? 'selected' : ''}>Non</option></select></div>
-        <div style="display:flex; gap:6px; align-items:flex-end">${instance.baseUrl ? `<a class="beta-icon-btn" href="${escapeHtml(instance.baseUrl)}" target="_blank" rel="noreferrer noopener">Ouvrir</a>` : ''}<button class="beta-icon-btn" onclick="testBetaCrossSeedInstance(${idx})" type="button">Tester</button><button class="beta-icon-btn" onclick="removeBetaCrossSeedInstance(${idx})" type="button">X</button></div>
+        <div style="display:flex; gap:6px; align-items:flex-end">${instance.baseUrl ? `<a class="beta-icon-btn" href="${escapeHtml(crossSeedLink(instance))}" target="_blank" rel="noreferrer noopener">Ouvrir</a>` : ''}<button class="beta-icon-btn" onclick="testBetaCrossSeedInstance(${idx})" type="button">Tester</button><button class="beta-icon-btn" onclick="removeBetaCrossSeedInstance(${idx})" type="button">X</button></div>
       </div>
     `).join('') || '<p class="beta-note">Ajoutez une instance pour signaler discrètement ses torrents dans les listes et les fiches trackers.</p>';
+    checkCrossSeedMarkers();
   }
 
   function renderBetaAnnounceMappings() {
@@ -5980,6 +6037,7 @@
     })).filter(client => client.baseUrl);
     const crossSeedInstances = Array.from(document.querySelectorAll('[data-beta-cross-seed]')).map((row, idx) => ({
       id: betaSettings.crossSeedInstances?.[idx]?.id || genId(),
+      provider: row.querySelector('[data-field="provider"]').value,
       label: row.querySelector('[data-field="label"]').value.trim(),
       baseUrl: row.querySelector('[data-field="baseUrl"]').value.trim(),
       clientIds: Array.from(row.querySelectorAll('[data-field="clientIds"]:checked')).map(input => input.value),
@@ -6243,13 +6301,13 @@
   }
 
   async function testBetaCrossSeedInstance(index) {
-    const settings = collectBetaSettingsFromDom();
-    const instance = settings.crossSeedInstances[index];
-    if (!instance) return;
+    const row = document.querySelectorAll('[data-beta-cross-seed]')[index];
+    if (!row) return;
+    const instance = Object.fromEntries(['label', 'baseUrl', 'provider'].map(k => [k, row.querySelector(`[data-field="${k}"]`).value]));
     const r = await fetch('/api/beta/cross-seed/test', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ baseUrl: instance.baseUrl }),
+      body: JSON.stringify(instance),
     });
     const data = await r.json();
     alert(data.ok ? `${instance.label} répond correctement.` : `${instance.label} est indisponible : ${data.error}`);

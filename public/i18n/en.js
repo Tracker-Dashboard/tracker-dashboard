@@ -3,6 +3,8 @@
 // reprise dans la traduction par {1}, {2}… dans l'ordre d'apparition.
 (window.TD_I18N = window.TD_I18N || {}).en = {
   exact: {
+    "Pour qui, indiquez la racine de la WebUI et le tag configuré dans qui. Les statistiques API sont facultatives et se règlent dans Observabilité.": "For qui, enter the WebUI root and the tag configured in qui. Optional API statistics are configured under Observability.",
+    "Marqueurs communs sur un même client. Utilisez des tags distincts. Les torrents reconnus par plusieurs instances restent sans attribution.": "Shared markers on the same client. Use distinct tags. Torrents matching multiple services remain unattributed.",
     "Observabilité": "Observability",
     "Afficher ou masquer le menu": "Show or hide the menu",
     "Basculer entre vue cartes et vue lignes": "Switch between card view and list view",

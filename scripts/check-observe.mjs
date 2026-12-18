@@ -248,6 +248,44 @@ try {
   install(app, async () => {});
   let searches = 0;
   app.use((req, res) => {
+    if (req.path.startsWith('/sub/api/cross-seed/')) {
+      if (req.method !== 'GET' || req.headers['x-api-key'] !== secret || req.query.limit !== '100')
+        return res.sendStatus(403);
+      const common = {
+        startedAt: new Date(now).toISOString(),
+        status: 'success',
+        crossSeedsAdded: 3,
+        message: secret,
+      };
+      if (req.path === '/sub/api/cross-seed/runs')
+        return res.json({
+          runs: [
+            {
+              ...common,
+              dryRun: true,
+              totalFeedItems: 20,
+              candidatesFound: 8,
+              candidatesFailed: 0,
+              candidatesSkipped: 5,
+            },
+          ],
+          hasOlder: true,
+        });
+      if (req.path === '/sub/api/cross-seed/search/runs' && req.query.instanceId === '2')
+        return res.json({
+          runs: [
+            {
+              ...common,
+              instanceId: 2,
+              processed: 10,
+              torrentsWithCrossSeeds: 4,
+              torrentsFailed: 1,
+              torrentsSkipped: 5,
+            },
+          ],
+        });
+      return res.sendStatus(404);
+    }
     if (req.path === '/api/v2/auth/login') return res.cookie('SID', 'synthetic').send('Ok.');
     if (req.path === '/api/v2/app/version')
       return req.headers.cookie === 'SID=synthetic' ? res.send('v5.3') : res.sendStatus(401);
@@ -281,6 +319,30 @@ try {
       })
     ).json();
   const url = 'http://10.100.100.100';
+  const service = {
+    type: 'qui',
+    name: 'Lab',
+    url: url + '/sub/cross-seed',
+    secret,
+    minutes: 15,
+    enabled: true,
+    instanceIds: '2, 2',
+  };
+  assert.equal((await api('source', { ...service, instanceIds: '1, -3' })).ok, false);
+  const addedQui = await api('source', service);
+  assert.ok(addedQui.id);
+  for (const action of ['test', 'poll', 'poll']) {
+    const result = await api(action, { id: addedQui.id });
+    assert.equal(result.count, 2);
+  }
+  const snap = report(now - day, now + hour, 0, '').clients.find((c) => c.id === addedQui.id);
+  assert.deepEqual(snap.instanceIds, [2]);
+  assert.equal(snap.qui.runs.length, 2);
+  assert.equal(snap.qui.runs.find((r) => r.instance === 2).added, 3);
+  assert.equal(snap.qui.runs.find((r) => !r.instance).added, 0);
+  assert.ok(snap.qui.truncated);
+  assert.ok(!JSON.stringify(snap).includes(secret));
+  await assert.rejects(collect(service, { read: async () => ({ runs: [{}] }) }, {}, cut));
   const qs = { ...q, url, user: 'demo', secret: seal(secret) };
   const qc = await connect(qs);
   assert.equal((await collect(q, qc, {}, cut)).live.length, 2);

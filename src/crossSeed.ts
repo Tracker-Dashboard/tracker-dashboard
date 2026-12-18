@@ -1,6 +1,7 @@
 export interface CrossSeedInstanceConfig {
   id: string;
   label: string;
+  provider?: 'cross-seed' | 'qui';
   baseUrl: string;
   clientIds: string[];
   clientId?: string;
@@ -10,11 +11,12 @@ export interface CrossSeedInstanceConfig {
 
 export const DEFAULT_CROSS_SEED_MARKERS = ['cross-seed-link', 'cross-seed'];
 
-export function normalizeCrossSeedMarkers(value: unknown): string[] {
+export function normalizeCrossSeedMarkers(value: unknown, provider?: CrossSeedInstanceConfig['provider']): string[] {
   const raw = Array.isArray(value) ? value : String(value ?? '').split(',');
   const markers = raw
     .map(marker => String(marker).trim().toLowerCase())
     .filter(Boolean);
+  if (!markers.length && provider === 'qui') return ['cross-seed'];
   return [...new Set(markers.length ? markers : DEFAULT_CROSS_SEED_MARKERS)];
 }
 
@@ -40,24 +42,27 @@ export function detectCrossSeedInstanceIds(
     .map(tag => String(tag).trim().toLowerCase())
     .filter(Boolean);
 
-  return instances
+  const ids = instances
     .filter(instance => instance.enabled && normalizeCrossSeedClientIds(instance).includes(clientId))
-    .filter(instance => normalizeCrossSeedMarkers(instance.markers).some(marker => (
+    .filter(instance => normalizeCrossSeedMarkers(instance.markers, instance.provider).some(marker => (
       matchesMarker(normalizedCategory, marker)
       || normalizedTags.some(tag => matchesMarker(tag, marker))
     )))
     .map(instance => instance.id);
+  // A shared tag is evidence of cross-seeding, not of which service injected it.
+  return ids.length === 1 ? ids : [];
 }
 
-export function cleanCrossSeedBaseUrl(value: unknown): string {
+export function cleanCrossSeedBaseUrl(value: unknown, qui = false): string {
   const raw = String(value ?? '').trim();
   if (!raw) return '';
   try {
     const url = new URL(raw);
-    if (!['http:', 'https:'].includes(url.protocol)) return '';
+    if (url.username || url.password || !['http:', 'https:'].includes(url.protocol)) return '';
     url.hash = '';
     url.search = '';
     url.pathname = url.pathname.replace(/\/+$/, '') || '/';
+    if (qui) url.pathname = url.pathname.replace(/\/cross-seed$/, '');
     return url.toString().replace(/\/+$/, '');
   } catch {
     return '';

@@ -1881,10 +1881,11 @@ function saveBetaSettingsPayload(raw: unknown): BetaSettings {
       const clientIds = normalizeCrossSeedClientIds(instance).filter(clientId => validClientIds.has(clientId));
       return {
         id: typeof instance.id === 'string' && instance.id ? instance.id : crypto.randomUUID(),
-        label: String(instance.label || 'cross-seed').trim().slice(0, 80),
-        baseUrl: cleanCrossSeedBaseUrl(instance.baseUrl),
+        provider: instance.provider === 'qui' ? 'qui' as const : 'cross-seed' as const,
+        label: String(instance.label || (instance.provider === 'qui' ? 'qui' : 'cross-seed')).trim().slice(0, 80),
+        baseUrl: cleanCrossSeedBaseUrl(instance.baseUrl, instance.provider === 'qui'),
         clientIds,
-        markers: normalizeCrossSeedMarkers(instance.markers),
+        markers: normalizeCrossSeedMarkers(instance.markers, instance.provider),
         enabled: instance.enabled !== false,
       };
     }).filter(instance => instance.baseUrl && instance.clientIds.length > 0)
@@ -3055,19 +3056,23 @@ export async function start(): Promise<void> {
   });
 
   app.post('/api/beta/cross-seed/test', async (req, res) => {
-    const baseUrl = cleanCrossSeedBaseUrl(req.body?.baseUrl);
+    const qui = req.body?.provider === 'qui';
+    const baseUrl = cleanCrossSeedBaseUrl(req.body?.baseUrl, qui);
+    const path = qui ? '/health' : '/api/ping';
     if (!baseUrl) return res.status(400).json({ ok: false, error: 'URL cross-seed invalide' });
     try {
-      const response = await axios.get(`${baseUrl}/api/ping`, {
+      const response = await axios.get(`${baseUrl}${path}`, {
+        maxRedirects: 0,
+        maxContentLength: 65536,
         timeout: 8000,
         proxy: false,
         validateStatus: () => true,
       });
-      const ok = response.status === 200 && String(response.data || '').trim().toUpperCase() === 'OK';
+      const ok = response.status === 200 && (qui ? response.data?.status === 'ok' : String(response.data || '').trim().toUpperCase() === 'OK');
       res.status(ok ? 200 : 502).json({
         ok,
         status: response.status,
-        error: ok ? undefined : `cross-seed /api/ping HTTP ${response.status}`,
+        error: ok ? undefined : `${qui ? 'qui' : 'cross-seed'} ${path} HTTP ${response.status}`,
       });
     } catch (err: unknown) {
       res.status(502).json({ ok: false, error: err instanceof Error ? err.message : String(err) });

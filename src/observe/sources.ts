@@ -41,6 +41,7 @@ export type State = {
   statsAt?: number;
 };
 export type Sample = {
+  qui?: { runs: QuiRun[]; truncated: boolean };
   events: Event[];
   catalog: Entry[];
   state: State;
@@ -372,6 +373,8 @@ async function sabnzbd(c: Client, old: State, cut: number, test: boolean): Promi
 }
 export async function collect(s: Source, c: Client, old: State, cut: number, test = false): Promise<Sample> {
   switch (s.type) {
+    case 'qui':
+      return qui(s, c);
     case 'jackett':
       return jackett(c);
     case 'prowlarr':
@@ -401,4 +404,52 @@ export async function collect(s: Source, c: Client, old: State, cut: number, tes
       };
     }
   }
+}
+
+// A bounded snapshot replaces the previous one: active runs can change between polls.
+type QuiRun = {
+  instance: number;
+  at: number;
+  status: string;
+  dry: boolean;
+  examined: number;
+  matches: number;
+  added: number;
+  failed: number;
+  skipped: number;
+};
+async function qui(s: Source, c: Client): Promise<Sample> {
+  const runs: QuiRun[] = [];
+  let truncated = false;
+  const count = (value: unknown) => {
+    requireValid(typeof value === 'number' && Number.isSafeInteger(value) && value >= 0);
+    return value;
+  };
+  for (const instance of [0, ...(s.instanceIds || [])]) {
+    const params: Record<string, string> = { limit: '100' };
+    if (instance) params.instanceId = String(instance);
+    const page = await c.read(instance ? '/api/cross-seed/search/runs' : '/api/cross-seed/runs', params);
+    requireValid(Array.isArray(page?.runs) && page.runs.length <= 100);
+    truncated ||= page.hasOlder === true;
+    for (const r of page.runs) {
+      const at = Date.parse(r.startedAt);
+      requireValid(Number.isFinite(at) && (!instance || r.instanceId === instance));
+      requireValid(instance || typeof r.dryRun === 'boolean');
+      const dry = r.dryRun === true;
+      runs.push({
+        instance,
+        at,
+        dry,
+        status: ['pending', 'running', 'success', 'partial', 'failed', 'canceled'].includes(r.status)
+          ? r.status
+          : 'unknown',
+        examined: count(instance ? r.processed : r.totalFeedItems),
+        matches: count(instance ? r.torrentsWithCrossSeeds : r.candidatesFound),
+        added: dry ? 0 : count(r.crossSeedsAdded),
+        failed: count(instance ? r.torrentsFailed : r.candidatesFailed),
+        skipped: count(instance ? r.torrentsSkipped : r.candidatesSkipped),
+      });
+    }
+  }
+  return { events: [], catalog: [], state: {}, qui: { runs: runs.sort((a, b) => b.at - a.at), truncated } };
 }
