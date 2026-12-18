@@ -42,7 +42,7 @@ The project is maintained by the [Tracker-Dashboard](https://github.com/Tracker-
 
 | Area | What Tracker Dashboard provides |
 | --- | --- |
-| **[Observability](docs/observability.md)** | Prowlarr, Jackett, qBittorrent, SABnzbd and qui, SQLite history, application heatmap, transfers and manual comparison with per-indexer limits |
+| **[Observability](docs/observability.md)** | Prowlarr, Jackett, qBittorrent, Hydranos, SABnzbd, cross-seed, qui and Cross-Seed-Enhanced, SQLite history, application heatmap, transfers and manual comparison with per-indexer limits |
 | **Statistics** | Cards or rows, ratio, buffer, UP/DL volumes, bonus points, member class and unread messages where supported; page scraping and compatible APIs |
 | **History** | SQLite storage, trend charts, comparisons across trackers and a calendar of successful or failed fetches |
 | **Automatic visits** | Global or individual schedules, manual refreshes, caching and retries after certain failures |
@@ -61,6 +61,10 @@ Open **Observability → Collectors** to add and test a source before enabling i
 For Hydranos, create one qBittorrent entry per engine by appending `/api/engines/<id>` to the URL. BitTorrent clients and collectors use the same format.
 
 **Applications** lists searches, RSS requests and successful grabs separately. "Unidentified application" groups calls reported as "Other" by Prowlarr. "Missing source" means no name was available. An addon may fetch .torrent files for search results before you select anything.
+
+**Cross-seeding** brings together Prowlarr requests, [cross-seed](https://github.com/cross-seed/cross-seed) injections, [qui](https://github.com/autobrr/qui) results and seeding observed in qBittorrent or [Hydranos](https://github.com/Kheopsian/Hydranos). Compare trackers and engines, track traffic and inspect shared file groups. Optionally connect [Cross-Seed-Enhanced](https://github.com/Gusdezup/Cross-Seed-Enhanced) to monitor its queue. [Set up monitoring](docs/observability.md#cross-seeding).
+
+![Cross-seeding with sample data](screens/qui/qui-en.png)
 
 ![BitTorrent and Usenet observability](screens/observability/overview-en.png)
 
@@ -90,6 +94,7 @@ Changes merged into the main branch, from newest to oldest. Availability on your
 
 ### December 2026
 
+- **18 December — Cross-seeding** · Combined cross-seed and qui tracking, Hydranos storage and optional Cross-Seed-Enhanced queue.
 - **18 December — [qui and cross-seed](#bittorrent-clients)** · Service badges, shared marker warnings, RSS automation history and library searches in qui. [Request #272](https://github.com/Tracker-Dashboard/tracker-dashboard/issues/272)
 
 - **17 December — Observability** · Multiple service instances, search and grab history, manual comparisons and transfer tracking.
@@ -387,12 +392,12 @@ In **BitTorrent clients → Cross-seed instances**, select [cross-seed](https://
 
 ![Cross-seed and qui settings for a demo client](screens/qui/settings-en.png)
 
-To track additions, matches and failures, configure the [read-only qui collector](docs/observability.md#qui) separately. Open **Observability → qui** to view the results.
+To track additions, matches and failures, configure the [read-only qui collector](docs/observability.md#qui) separately. Open **Observability → Cross-seeding** to view the results.
 
 <details>
-<summary>View RSS and library run history in qui</summary>
+<summary>View detailed results for cross-seed and qui</summary>
 
-![Sample cross-seed statistics in qui](screens/qui/qui-en.png)
+![Demo injections, engines and storage](screens/qui/cross-seeding-en.png)
 
 </details>
 

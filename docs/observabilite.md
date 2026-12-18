@@ -11,6 +11,8 @@ Ouvrir **Observabilité → Collecteurs** dans la session administrateur. Choisi
 | Prowlarr | `http://prowlarr:9696` | clé API | 5 min |
 | Jackett | `http://jackett:9117` | clé API | 60 min |
 | qBittorrent | `http://qbittorrent:8080` | compte WebUI | 10 min |
+| cross-seed | `http://cross-seed:2468` | session v7 facultative | 15 min |
+| Cross-Seed-Enhanced | `http://enhanced:2469` | service privé facultatif | 15 min |
 | qui | `http://qui:7476` | `crossSeed` · `read` | 15 min |
 | SABnzbd | `http://sabnzbd:8080` | clé complète autorisant l’historique | 5 min |
 
@@ -72,10 +74,28 @@ Les alertes sont facultatives. Erreurs et latence nécessitent 20 appels sur la 
 
 Le [comparateur de TrackerTools](https://github.com/MrDDream/TrackerTools/blob/main/js/compare.js) a inspiré cette fonctionnalité. Son README indique MIT. Ce module a été écrit indépendamment, sans reprise de code ni de ressources.
 
+## Cross-seeding
+
+Le tableau distingue trois mesures. Prowlarr compte les recherches, les consultations RSS et les grabs attribués à cross-seed ou qui. Les services signalent leurs ajouts. Les clients confirment les torrents actuellement en seed. Les ajouts sont des opérations, pas un nombre de fichiers uniques. Un tiret signifie que la valeur manque. Les noms d’indexeurs sont rapprochés uniquement si le nom correspond à une référence unique. Utilisez les associations pour relier les domaines aux comptes.
+
+Pour qBittorrent et Hydranos, les tags ou catégories `cross-seed`, `cross-seed-link` et leurs suffixes identifient les torrents. Indiquez des marqueurs distincts par service, séparés par des virgules, dans la fiche du collecteur ou dans Clients BitTorrent avec la même URL. Une correspondance ambiguë reste sans attribution. Les octets envoyés et reçus sont les écarts mesurés entre relevés successifs, après activation. Aucun rattrapage des transferts passés. Le volume en seed additionne les tailles logiques. Hydranos fournit les groupes de fichiers partagés, distincts et non mesurés via `GET /api/dedup/stats` pour tout le serveur. Ces compteurs ne permettent pas de chiffrer une économie de disque.
+
+### cross-seed
+
+1. Créez puis activez un collecteur cross-seed. L’URL seule suffit pour `GET /api/ping`. En v7, la valeur du cookie `cross-seed-session` donne accès aux statistiques internes, aux tâches et aux indexeurs via tRPC. Cette session facultative est privilégiée et peut expirer. Réservez-la à un réseau privé de confiance avec HTTPS. Le nombre de requêtes affiché par v7 est une estimation globale.
+2. Dans Collecteurs, créez un jeton pour cette instance. Copiez-le immédiatement. Configurez les notifications JSON de cross-seed vers le chemin affiché `/api/observe/cross-seed/<id>` sur l’adresse privée de Tracker Dashboard. Utilisez l’en-tête `Authorization: Bearer <jeton>`. En v7, utilisez le champ des en-têtes du webhook. En v6 ou si votre version ne permet pas les en-têtes, passez par un relais privé qui ajoute cet en-tête. Ne mettez jamais le jeton dans l’URL. Rotation et révocation sont immédiates.
+3. Envoyez une notification de test depuis cross-seed. `TEST` répond 204 sans enregistrer de résultat. Seules les notifications `RESULTS` comptent, à réception. `INJECTED`, `SAVED` et `FAILURE` sont distincts. Un même résultat par empreinte, tracker et source est compté une seule fois pendant la conservation des agrégats. Les titres, chemins et empreintes brutes du webhook sont écartés. Aucun historique antérieur au raccordement.
+
+En option, ajoutez Cross-Seed-Enhanced pour suivre la file, le délai estimé et les pauses d’indexeurs via `/api/queue`, `/api/scan` et `/api/indexers`. L’interface doit être joignable sur le réseau privé. Aucune commande de file ou de recherche.
+
+Les alertes locales couvrent aussi les transferts entrants sur un torrent marqué, les torrents hors seed plus de 24 h après ajout, au moins trois échecs en 24 h et 100 recherches sans résultat mesuré en 24 h. Vérifiez les pauses volontaires et la couverture des sources avant de conclure à une anomalie.
+
 ## qui
 
 Dans **Observabilité → Collecteurs**, choisissez **qui** et indiquez son URL interne, préfixe éventuel compris. Créez dans qui une clé API dédiée avec la permission **Cross-seed → Read**, sans restriction à une instance. Les historiques exigent cet accès global. Laissez les droits d’écriture et d’exécution désactivés. Testez avant d’activer la collecte.
 
 Sans identifiant, le collecteur lit les automatisations RSS. Pour les recherches en bibliothèque, renseignez aussi les identifiants numériques des instances qBittorrent dans qui, par exemple `1, 2` (8 maximum). Le bouton de test du collecteur vérifie la clé et les routes, celui de la WebUI vérifie seulement `/health`.
 
-Chaque relevé remplace le précédent. Le collecteur lit les 100 dernières exécutions disponibles par liste via `GET /api/cross-seed/runs` et `GET /api/cross-seed/search/runs?instanceId=…`. Le filtre porte sur leur date de début UTC. Une alerte signale un historique tronqué. Seuls les dates, états et compteurs sont conservés. Les candidats RSS et les torrents ayant des correspondances sont deux mesures distinctes. Les simulations sont exclues des totaux. Aucun appel de recherche ou d’injection n’est envoyé. Testé avec qui v1.39.0.
+Chaque relevé remplace le précédent. Le collecteur lit les 100 dernières exécutions disponibles par liste via `GET /api/cross-seed/runs` et `GET /api/cross-seed/search/runs?instanceId=…`. Le filtre porte sur leur date de début UTC. Une alerte signale un historique tronqué. Les candidats RSS et les torrents ayant des correspondances sont deux mesures distinctes. Les simulations sont exclues des totaux. Aucun appel de recherche ou d’injection n’est envoyé. Testé avec qui v1.39.0.
+
+Les routes `/results` complètent les résumés avec le tracker, le motif, la vérification et les octets manquants si disponibles. Le relevé détaille jusqu’à 12 exécutions hors simulation, en privilégiant la plus récente de chaque liste, avec 200 lignes maximum par exécution. Le détail peut être partiel ou avoir expiré. Les totaux utilisent les résumés, sans additionner les détails.

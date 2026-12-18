@@ -11,6 +11,8 @@ Open **Observability → Collectors** as administrator. Enter a label, service t
 | Prowlarr | `http://prowlarr:9696` | API key | 5 minutes |
 | Jackett | `http://jackett:9117` | API key | 60 minutes |
 | qBittorrent | `http://qbittorrent:8080` | WebUI credentials | 10 minutes |
+| cross-seed | `http://cross-seed:2468` | optional v7 session | 15 min |
+| Cross-Seed-Enhanced | `http://enhanced:2469` | optional private service | 15 min |
 | qui | `http://qui:7476` | `crossSeed` · `read` | 15 min |
 | SABnzbd | `http://sabnzbd:8080` | full API key | 5 minutes |
 
@@ -68,10 +70,28 @@ Alerts are optional. Latency and errors require 20 calls over the past day. Othe
 
 [TrackerTools](https://github.com/MrDDream/TrackerTools/blob/main/js/compare.js) inspired the comparison view. Its README lists MIT. This implementation was written independently, with no copied code or assets. See the [API references](observabilite.md#références).
 
+## Cross-seeding
+
+Prowlarr counts searches, RSS requests and grabs attributed to cross-seed or qui. Services report adds. Clients report which torrents are currently seeding. Adds count operations, not unique files. A dash means unavailable. Indexer names are linked only when they identify a unique reference. Use mappings to associate domains with accounts.
+
+For qBittorrent and Hydranos, tags or categories named `cross-seed`, `cross-seed-link` and their dotted suffixes identify torrents. Enter separate comma-separated markers per service in the collector or in BitTorrent clients with the same URL. Ambiguous matches remain unattributed. Traffic uses differences between consecutive samples after activation, without backfill. Seeding size sums logical sizes. Hydranos exposes server-wide groups of shared, distinct and unmeasured files through `GET /api/dedup/stats`. These counts cannot establish bytes saved.
+
+### cross-seed
+
+1. Create and enable a cross-seed collector. The URL alone supports `GET /api/ping`. On v7 the optional `cross-seed-session` cookie value unlocks internal tRPC statistics, jobs and indexers. This privileged session may expire. Only use it over HTTPS on a trusted private network. The v7 query count is a global estimate.
+2. Create and immediately copy the instance token in Collectors. Send cross-seed JSON notifications to the displayed path `/api/observe/cross-seed/<id>` on the private Tracker Dashboard address with the header `Authorization: Bearer <token>`. Use the webhook headers field on v7. For v6 and other versions without header support, use a private relay to add this header. Never put the token in a URL. Rotation and revocation take effect immediately.
+3. Send a test notification from cross-seed. `TEST` returns 204 without recording data. Only `RESULTS` notifications count, at receipt. `INJECTED`, `SAVED` and `FAILURE` remain distinct. Identical results per hash, tracker and source count once during aggregate retention. Titles, paths and raw hashes from webhooks are discarded. No backfill.
+
+Optionally connect Cross-Seed-Enhanced to monitor the queue, ETA and paused indexers using `/api/queue`, `/api/scan` and `/api/indexers` on the private network. No queue commands or searches are sent.
+
+Local alerts also cover inbound traffic on marked torrents, torrents not seeding more than 24 hours after addition, at least three failures in 24 hours and 100 searches without measured results in 24 hours. Check intentional pauses and data coverage before interpreting alerts.
+
 ## qui
 
 In **Observability → Collectors**, select **qui** and enter its internal URL including any base path. Create a dedicated API key with **Cross-seed → Read** and no instance restriction. The history endpoints require access across instances. Leave run and write permissions disabled. Test before enabling collection.
 
 Leave instance IDs blank for RSS automation only. To include library searches, enter up to eight numeric qBittorrent instance IDs from qui, e.g. `1, 2`. The collector test checks credentials and history endpoints. The WebUI test only checks `/health`.
 
-Each snapshot replaces the previous one. The collector reads up to 100 recent runs per list through `GET /api/cross-seed/runs` and `GET /api/cross-seed/search/runs?instanceId=…`. Dates filter run start times in UTC. A warning indicates truncated history. Only timestamps, statuses and counters are retained. RSS candidates and torrents with matches are separate metrics. Totals exclude dry runs. No search or injection requests are sent. Tested with qui v1.39.0.
+Each snapshot replaces the previous one. The collector reads up to 100 recent runs per list through `GET /api/cross-seed/runs` and `GET /api/cross-seed/search/runs?instanceId=…`. Dates filter run start times in UTC. A warning indicates truncated history. RSS candidates and torrents with matches are separate metrics. Totals exclude dry runs. No search or injection requests are sent. Tested with qui v1.39.0.
+
+The `/results` routes add the tracker, reason, recheck and missing bytes where available. Each snapshot details up to 12 non-simulated runs, prioritizing the latest per list, with up to 200 rows per run. Details may be partial or expired. Totals use summaries without adding detail counts again.

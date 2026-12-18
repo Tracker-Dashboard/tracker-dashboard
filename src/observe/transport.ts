@@ -8,7 +8,9 @@ import fs from 'node:fs';
 export type Source = {
   id: string;
   name: string;
-  type: 'prowlarr' | 'jackett' | 'qbit' | 'sab' | 'qui';
+  type: 'prowlarr' | 'jackett' | 'qbit' | 'sab' | 'qui' | 'cross-seed' | 'enhanced';
+  crossMarkers?: string;
+  quiMarkers?: string;
   instanceIds?: number[];
   url: string;
   user: string;
@@ -77,6 +79,10 @@ export async function connect(s: Source, signal?: AbortSignal) {
       Referer: url + '/',
     };
     if (s.type === 'prowlarr' || s.type === 'qui') headers['X-Api-Key'] = secret;
+    if (s.type === 'cross-seed' && path.startsWith('/trpc/') && secret) {
+      requireValid(/^[A-Za-z0-9._%~-]+$/.test(secret));
+      headers.Cookie = 'cross-seed-session=' + secret;
+    }
     if (cookie) headers.Cookie = cookie;
     if (body) headers['Content-Type'] = 'application/x-www-form-urlencoded';
     const result = await new Promise<string>((resolve, reject) => {

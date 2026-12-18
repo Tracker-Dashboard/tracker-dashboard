@@ -1,5 +1,5 @@
 import { cleanCrossSeedBaseUrl } from '../crossSeed.js';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, randomBytes, createHash } from 'node:crypto';
 import type { Express } from 'express';
 import { getJsonSetting, setJsonSetting } from '../db.js';
 import { collect, day, hour } from './sources.js';
@@ -40,6 +40,7 @@ async function poll(s: Source, test = false) {
     if (!test) save(s, sample);
     return {
       ok: true,
+      partial: sample.xs?.partial || sample.dedup?.unavailable || false,
       count: sample.qui?.runs.length || sample.catalog.length || sample.live?.length || 0,
       version: sample.version,
     };
@@ -67,7 +68,7 @@ function configure(b: any) {
     (!b.id || old) &&
       !busy.has(b.id) &&
       !active &&
-      ['qbit', 'prowlarr', 'jackett', 'sab', 'qui'].includes(b.type),
+      ['qbit', 'prowlarr', 'jackett', 'sab', 'qui', 'cross-seed', 'enhanced'].includes(b.type),
   );
   const url = b.type === 'qui' ? cleanCrossSeedBaseUrl(endpoint(b.url), true) : endpoint(b.url),
     name = safe(b.name).trim();
@@ -77,9 +78,14 @@ function configure(b: any) {
       !list.some((s) => s.id !== b.id && s.url === url && s.type === b.type),
   );
   requireValid(!b.secret || (typeof b.secret === 'string' && b.secret.length <= 1024));
-  const secret = b.secret ? seal(String(b.secret)) : old?.secret || '';
+  const secret =
+    b.type === 'enhanced' || (b.type === 'cross-seed' && b.clearSession === true)
+      ? ''
+      : b.secret
+        ? seal(String(b.secret))
+        : old?.secret || '';
   const user = b.user ? String(b.user) : old?.user || '';
-  requireValid(secret || (b.type === 'qbit' && !user));
+  requireValid(['cross-seed', 'enhanced'].includes(b.type) || secret || (b.type === 'qbit' && !user));
   let instanceIds: number[] | undefined;
   if (b.type === 'qui') {
     const raw = String(b.instanceIds ?? old?.instanceIds ?? '').trim();
@@ -87,8 +93,15 @@ function configure(b: any) {
     instanceIds = raw ? [...new Set(raw.split(',').map((id) => integer(id, 1, 2147483647)))] : [];
     requireValid(instanceIds.length <= 8);
   }
+  const marker = (value: unknown) => {
+    const text = String(value ?? '').trim();
+    requireValid(text.length <= 256 && !/[:/\\]/.test(text));
+    return text;
+  };
   const item: Source = {
     instanceIds,
+    crossMarkers: b.type === 'qbit' ? marker(b.crossMarkers ?? old?.crossMarkers) : undefined,
+    quiMarkers: b.type === 'qbit' ? marker(b.quiMarkers ?? old?.quiMarkers) : undefined,
     id: old?.id || randomUUID(),
     type: b.type,
     url,
@@ -188,13 +201,7 @@ function compare(b: any) {
       for (const t of targets) {
         controller.signal.throwIfAborted();
         const start = Date.now(),
-          found = await search(
-            list.find((s) => s.id === t.source)!,
-            t.id,
-            query,
-            cat,
-            controller.signal,
-          );
+          found = await search(list.find((s) => s.id === t.source)!, t.id, query, cat, controller.signal);
         times[t.key] = Date.now() - start;
         items.push(...found);
       }
@@ -277,6 +284,16 @@ export function install(app: Express, notify: (count: number) => Promise<void>) 
               minutes: 10,
             }),
           );
+        }
+        case 'hook': {
+          const s = sources().find((x) => x.id === b.id && x.type === 'cross-seed');
+          requireValid(s);
+          const token = b.revoke ? '' : randomBytes(32).toString('hex');
+          setJsonSetting(
+            'observe.hook.' + s.id,
+            token ? createHash('sha256').update(token).digest('hex') : '',
+          );
+          return res.json({ ok: true, token });
         }
         case 'source':
           return res.json(configure(b));

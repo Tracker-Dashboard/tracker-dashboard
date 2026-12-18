@@ -1,5 +1,6 @@
 import { hydranosEndpoint, engineHashes } from './hydranos.js';
 import { trackerHost, announceAccountKey } from './observe/announce.js';
+import { receiveResults } from './observe/hook.js';
 import { install as installObservability } from './observe/api.js';
 import express from 'express';
 import { migrateLegacyBaseUrl, migrateLegacyTrackerName } from './catalogMigrations.js';
@@ -2776,6 +2777,11 @@ export async function start(): Promise<void> {
   app.use('/api/observe', ((_err, _req, res, _next) => {
     res.status(400).json({ ok: false, error: 'invalid' });
   }) as express.ErrorRequestHandler);
+
+  app.post('/api/observe/cross-seed/:id', (req, res, next) => {
+    if (!isAuthConfigured()) return res.sendStatus(401);
+    return receiveResults(req, res, next);
+  });
 
   app.get('/login.html', (_req, res) => {
     res.sendFile(path.join(PUBLIC_DIR, 'login.html'));

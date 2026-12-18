@@ -41,6 +41,9 @@ export type Status = {
   catalog?: Sample['catalog'];
   live?: Sample['live'];
   providers?: Sample['providers'];
+  xs?: Sample['xs'];
+  dedup?: Sample['dedup'];
+  enhanced?: Sample['enhanced'];
   qui?: Sample['qui'];
   speed?: number;
   page?: number;
@@ -53,6 +56,9 @@ export const cursor = (id: string) => getJsonSetting<State>('observe.cursor.' + 
 export const sql = (q: string) => getDb().prepare(q);
 export function migrate() {
   getDb().exec(`
+ CREATE TABLE IF NOT EXISTS obs_cross(source TEXT,uid TEXT,at INTEGER,tracker TEXT,result TEXT,paused INTEGER,decision TEXT, PRIMARY KEY(source,uid)) WITHOUT ROWID;
+ CREATE INDEX IF NOT EXISTS obs_cross_time ON obs_cross(at);
+ CREATE TABLE IF NOT EXISTS obs_cross_bytes(bucket INTEGER,source TEXT,idx TEXT,origin TEXT,down INTEGER,up INTEGER,PRIMARY KEY(bucket,source,idx,origin)) WITHOUT ROWID;
  CREATE TABLE IF NOT EXISTS obs_events(
  source TEXT,uid TEXT,at INTEGER,idx TEXT,kind TEXT,ref TEXT,title TEXT,details TEXT,
  PRIMARY KEY(source,uid)) WITHOUT ROWID;
@@ -93,6 +99,9 @@ export function save(s: Source, r: Sample, now = Date.now()) {
   const agg = sql(
     `INSERT INTO obs_hours VALUES(?,?,?, ?,${fields.map(() => '?')}) ON CONFLICT DO UPDATE SET ${fields.map((k) => k + '=CASE WHEN excluded.' + k + ' IS NULL THEN ' + k + ' ELSE coalesce(' + k + ',0)+excluded.' + k + ' END')}`,
   );
+  const traffic = sql(`INSERT INTO obs_cross_bytes VALUES(?,?,?,?,?,?) ON CONFLICT DO UPDATE SET
+ down=CASE WHEN excluded.down IS NULL THEN down ELSE coalesce(down,0)+excluded.down END,
+ up=CASE WHEN excluded.up IS NULL THEN up ELSE coalesce(up,0)+excluded.up END`);
   const rawCut = now - options().raw * day;
   db.exec('BEGIN IMMEDIATE');
   try {
@@ -109,6 +118,8 @@ export function save(s: Source, r: Sample, now = Date.now()) {
         at >= rawCut ? JSON.stringify(detail) : null,
       ) as { changes: number };
       if (!change.changes || /^TDCompare$/i.test(e.app || '')) continue;
+      if (kind === 'transfer' && e.origin)
+        traffic.run(Math.floor(at / hour) * hour, s.id, idx, e.origin, e.down ?? null, e.up ?? null);
       const p = s.type === 'prowlarr',
         query = kind === 'search' || kind === 'rss',
         timed = query && e.ms != null;
@@ -158,6 +169,8 @@ export function purge(now = Date.now()) {
   const o = options();
   // Retain compact identities through the aggregate window to prevent replays.
   const cut = now - o.summary * day;
+  sql('DELETE FROM obs_cross WHERE at<?').run(cut);
+  sql('DELETE FROM obs_cross_bytes WHERE bucket<?').run(cut);
   sql('DELETE FROM obs_events WHERE at<?').run(cut);
   if (o.raw < o.summary)
     sql('UPDATE obs_events SET title=NULL,details=NULL,ref=NULL WHERE at<? AND details IS NOT NULL').run(
@@ -273,24 +286,41 @@ export function report(from: number, to: number, offset: number, filter: string)
     const { live, ...state } = status(s.id);
     const groups = new Map<string, any>();
     for (const x of live || []) {
-      const key = JSON.stringify([x.idx, x.category, x.tags]),
+      const key = JSON.stringify([x.idx, x.category, x.tags, x.origin]),
         g = groups.get(key) || {
           idx: x.idx || '',
           category: x.category,
           tags: x.tags,
+          origin: x.origin,
           count: 0,
           source: s.id,
         };
       g.count++;
+      if (x.origin && x.seed && x.storage != null) g.seedBytes = (g.seedBytes || 0) + x.storage;
+
       for (const k of ['active', 'seed', 'error', 'loading', 'down', 'up', 'ds', 'us', 'storage', 'seconds'])
         if (x[k] != null) g[k] = (g[k] || 0) + Number(x[k]);
       groups.set(key, g);
     }
-    return { ...s, secured: !!secret, ...state, live: [...groups.values()].map(decorate) };
+    return {
+      ...s,
+      hook: s.type === 'cross-seed' && !!getJsonSetting('observe.hook.' + s.id, ''),
+      secured: !!secret,
+      ...state,
+      live: [...groups.values()].map(decorate),
+    };
   });
   return {
     from,
     to,
+    cross: sql(
+      'SELECT source,tracker,result,paused,decision,max(at) at,count(*) n FROM obs_cross WHERE at>=? AND at<? GROUP BY source,tracker,result,paused,decision ORDER BY at DESC',
+    ).all(from, to),
+    traffic: sql(
+      'SELECT source,idx,origin,sum(up) up,sum(down) down FROM obs_cross_bytes WHERE bucket>=? AND bucket<? GROUP BY source,idx,origin',
+    )
+      .all(from, to)
+      .map(decorate),
     origins,
     clients,
     candidates,
@@ -322,6 +352,14 @@ export function alerts() {
     const st = status(s.id);
     if ((st.failures || 0) >= 3 || (st.last && now - st.last > Math.max(hour, s.minutes * 180000)))
       out.push(s.name + ' · stale');
+    if (st.live?.some((x) => x.origin && !x.seed && x.added && x.added < now - day))
+      out.push(s.name + ' · delayed');
+    if (st.xs?.partial) out.push(s.name + ' · partial');
+    if (st.enhanced?.pausedIndexers?.length) out.push(s.name + ' · offline');
+    if (
+      (st.qui?.runs || []).filter((r) => r.at >= now - day && !r.dry).reduce((n, r) => n + r.failed, 0) >= 3
+    )
+      out.push(s.name + ' · failures');
     for (const x of st.catalog || [])
       if (x.until && x.until > now) out.push(s.name + ' · ' + x.name + ' · offline');
   }
@@ -337,6 +375,28 @@ export function alerts() {
     "SELECT app,sum(calls) n FROM obs_hours WHERE bucket>=? AND app<>'' GROUP BY app HAVING n>=?",
   ).all(now - hour, o.burst))
     out.push(r.app + ' · burst');
+  for (const row of sql(
+    "SELECT source FROM obs_cross WHERE at>=? AND result='FAILURE' GROUP BY source HAVING count(*)>=3",
+  ).all(now - day)) {
+    const s = sources().find((x) => x.enabled && x.id === row.source);
+    if (s) out.push(s.name + ' · failures');
+  }
+  for (const row of sql(
+    'SELECT source FROM obs_cross_bytes WHERE bucket>=? GROUP BY source HAVING sum(down)>0',
+  ).all(now - day)) {
+    const s = sources().find((x) => x.enabled && x.id === row.source);
+    if (s) out.push(s.name + ' · downloaded');
+  }
+  for (const row of sql(`SELECT source,idx FROM obs_events WHERE at>=? AND kind='search'
+    AND lower(replace(json_extract(details,'$.app'),'-','')) IN (?,?)
+    GROUP BY source,idx HAVING count(*)>=100 AND count(json_extract(details,'$.results'))=count(*)
+    AND sum(json_extract(details,'$.results'))=0`).all(now - day, 'crossseed', 'qui')) {
+    if (enabled.has(String(row.source)))
+      out.push(
+        (status(String(row.source)).catalog?.find((x) => x.id === row.idx)?.name || '#' + row.idx) +
+          ' · emptysearch',
+      );
+  }
   const monthly = sql(
     'SELECT source,idx,sum(calls) n,count(distinct bucket/86400000) days FROM obs_hours WHERE bucket>=? GROUP BY source,idx',
   ).all(now - 30 * day);
