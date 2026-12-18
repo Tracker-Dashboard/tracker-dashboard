@@ -8,7 +8,8 @@ import fs from 'node:fs';
 export type Source = {
   id: string;
   name: string;
-  type: 'prowlarr' | 'jackett' | 'qbit' | 'sab';
+  type: 'prowlarr' | 'jackett' | 'qbit' | 'sab' | 'qui';
+  instanceIds?: number[];
   url: string;
   user: string;
   secret: string;
@@ -75,7 +76,7 @@ export async function connect(s: Source, signal?: AbortSignal) {
       Host: base.host,
       Referer: url + '/',
     };
-    if (s.type === 'prowlarr') headers['X-Api-Key'] = secret;
+    if (s.type === 'prowlarr' || s.type === 'qui') headers['X-Api-Key'] = secret;
     if (cookie) headers.Cookie = cookie;
     if (body) headers['Content-Type'] = 'application/x-www-form-urlencoded';
     const result = await new Promise<string>((resolve, reject) => {

@@ -11,6 +11,7 @@ Open **Observability → Collectors** as administrator. Enter a label, service t
 | Prowlarr | `http://prowlarr:9696` | API key | 5 minutes |
 | Jackett | `http://jackett:9117` | API key | 60 minutes |
 | qBittorrent | `http://qbittorrent:8080` | WebUI credentials | 10 minutes |
+| qui | `http://qui:7476` | `crossSeed` · `read` | 15 min |
 | SABnzbd | `http://sabnzbd:8080` | full API key | 5 minutes |
 
 The dashboard must already reach the service over a trusted private IPv4 network. Names must resolve to RFC 1918 addresses. HTTP and HTTPS are supported. Prefer HTTPS. The collector pins the resolved address for each connection, retains the TLS hostname and rejects redirects, loopback, public and link-local destinations, embedded credentials and query parameters. LAN requests are direct. External searches use the selected service's own networking. No routing changes are made.
@@ -66,3 +67,11 @@ An hourly purge defaults to 365 days for both windows. Compact event identities 
 Alerts are optional. Latency and errors require 20 calls over the past day. Other signals include blocks, stale collectors, repeated failures, traffic bursts, rare usage, 80% of comparison budget and redundancy across three samples of at least ten entries. Existing notification channels can receive a count when alerts change, at most hourly. Apprise can relay notifications to other destinations.
 
 [TrackerTools](https://github.com/MrDDream/TrackerTools/blob/main/js/compare.js) inspired the comparison view. Its README lists MIT. This implementation was written independently, with no copied code or assets. See the [API references](observabilite.md#références).
+
+## qui
+
+In **Observability → Collectors**, select **qui** and enter its internal URL including any base path. Create a dedicated API key with **Cross-seed → Read** and no instance restriction. The history endpoints require access across instances. Leave run and write permissions disabled. Test before enabling collection.
+
+Leave instance IDs blank for RSS automation only. To include library searches, enter up to eight numeric qBittorrent instance IDs from qui, e.g. `1, 2`. The collector test checks credentials and history endpoints. The WebUI test only checks `/health`.
+
+Each snapshot replaces the previous one. The collector reads up to 100 recent runs per list through `GET /api/cross-seed/runs` and `GET /api/cross-seed/search/runs?instanceId=…`. Dates filter run start times in UTC. A warning indicates truncated history. Only timestamps, statuses and counters are retained. RSS candidates and torrents with matches are separate metrics. Totals exclude dry runs. No search or injection requests are sent. Tested with qui v1.39.0.

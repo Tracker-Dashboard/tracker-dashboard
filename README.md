@@ -42,12 +42,12 @@ Le projet est porté par l’organisation [Tracker-Dashboard](https://github.com
 
 | Domaine | Ce que propose Tracker Dashboard |
 | --- | --- |
-| **[Observabilité](docs/observabilite.md)** | Prowlarr, Jackett, qBittorrent et SABnzbd, historique SQLite, matrice des applications, transferts et comparateur manuel |
+| **[Observabilité](docs/observabilite.md)** | Prowlarr, Jackett, qBittorrent, SABnzbd et qui, historique SQLite, matrice des applications, transferts et comparateur manuel |
 | **Statistiques** | Cartes ou lignes, ratio, buffer, volumes UP/DL, bonus, classe de membre et MP non lus selon le tracker ; lecture des pages et API compatibles |
 | **Historique** | Stockage SQLite, courbes d’évolution, comparaisons multi-trackers et calendrier des lectures réussies ou en échec |
 | **Visites automatiques** | Planification globale ou individuelle, rafraîchissement manuel, cache et nouvelles tentatives après certains échecs |
 | **Comptes multiples** | Duplication d’un tracker, identifiants et historique indépendants, noms personnalisables et attribution des torrents par passkey |
-| **Clients BitTorrent** | qBittorrent et ruTorrent/rTorrent, rapprochement des annonces, comparaison du seeding et liens vers plusieurs instances cross-seed |
+| **Clients BitTorrent** | qBittorrent et ruTorrent/rTorrent, rapprochement des annonces, comparaison du seeding et liens vers cross-seed et qui |
 | **Authentification des trackers** | Identifiants, cookies de session, TOTP et clés API selon les méthodes prises en charge par chaque site |
 | **Réseau et navigateurs** | Proxies HTTP/HTTPS/SOCKS/SSH, curl-impersonate, runtime Chromium séparé, CloakBrowser facultatif et replis FlareSolverr/TRAWL |
 | **Notifications** | Discord, Apprise, e-mail et ntfy ; réglages globaux ou par tracker, erreurs, rétablissements, statistiques et seuils |
@@ -89,6 +89,8 @@ Les forks, brouillons et changements de fichiers dans `.github/workflows/`, reno
 Évolutions intégrées à la branche principale, des plus récentes aux plus anciennes. La disponibilité sur votre instance dépend de l’image installée.
 
 ### Décembre 2026
+
+- **18 décembre — [qui et cross-seed](#clients-bittorrent)** · Badges par service, avertissement en cas de marqueurs partagés et historique des automatisations RSS et des recherches dans la bibliothèque de qui. [Demande #272](https://github.com/Tracker-Dashboard/tracker-dashboard/issues/272)
 
 - **17 décembre — Observabilité** · Collecteurs multi-instances, historique des recherches et des grabs, comparaison manuelle et suivi des transferts.
 
@@ -374,16 +376,24 @@ Dans **Configuration → Clients BitTorrent**, ajoutez un ou plusieurs clients *
 - Un lien **Ouvrir** mène à l'interface du client.
 - Chaque client a un champ **Auto (j / h)** : intervalle de rafraîchissement automatique (0 = désactivé). Les données sont aussi exposées à Prometheus (`tracker_qbit_*`).
 
-### Instances cross-seed
+### Instances cross-seed et qui
 
-Dans la même page, la section **Instances cross-seed** permet d'associer une ou plusieurs instances [cross-seed](https://github.com/cross-seed/cross-seed) à leurs clients BitTorrent :
+Dans **Clients BitTorrent → Instances cross-seed**, choisissez [cross-seed](https://github.com/cross-seed/cross-seed) ou [qui](https://github.com/autobrr/qui), donnez un nom au service et cochez les clients qu’il alimente. Les configurations existantes restent associées à cross-seed.
 
-- renseignez l'URL de la WebUI cross-seed (port par défaut `2468`) et sélectionnez tous les clients qBittorrent ou ruTorrent/rTorrent alimentés par cette instance ;
-- conservez les marqueurs par défaut `cross-seed-link, cross-seed`, ou indiquez le `linkCategory`, la catégorie ou le tag utilisé par votre installation ;
-- lancez une synchronisation des clients BitTorrent : le logo cross-seed apparaît discrètement près des trackers et des torrents concernés ;
-- cliquez sur le logo ou sur **Ouvrir cross-seed** dans une fiche tracker pour rejoindre directement la bonne WebUI.
+1. Indiquez la racine de la WebUI accessible depuis votre navigateur, par exemple `http://serveur:2468` ou `http://serveur:7476`. Le bouton **Tester** vérifie que le service répond depuis le conteneur.
+2. Saisissez les marqueurs réellement appliqués aux torrents. Le tableau de bord reconnaît les tags, les catégories et les suffixes tels que `Films.cross-seed`. Si les deux services alimentent le même client, configurez des marqueurs distincts dans chaque outil, par exemple `cross-seed-link` et `qui-added`. Un torrent reconnu par plusieurs instances reste sans attribution.
+3. Enregistrez puis synchronisez les clients. Le logo ouvre la WebUI du service, directement sur `/cross-seed` pour qui. Les badges fonctionnent sans clé API.
 
-Tracker Dashboard identifie les torrents depuis les catégories et tags réellement remontés par le client BitTorrent. Aucune clé API cross-seed n'est nécessaire et aucune route tRPC interne n'est utilisée. Si plusieurs instances alimentent le même client, configurez un marqueur distinct par instance afin de conserver une attribution non ambiguë.
+![Configuration de cross-seed et qui sur un client de démonstration](screens/qui/settings-fr.png)
+
+Pour suivre les ajouts, les correspondances et les échecs, ajoutez séparément le [collecteur qui en lecture seule](docs/observabilite.md#qui). Les résultats apparaissent dans **Observabilité → qui**.
+
+<details>
+<summary>Voir les historiques RSS et bibliothèque de qui</summary>
+
+![Statistiques fictives de cross-seed dans qui](screens/qui/qui-fr.png)
+
+</details>
 
 ## Notifications
 
@@ -575,5 +585,6 @@ Le ratio peut être calculé depuis upload/download s'il n'est pas exposé ; ide
 - [CloakBrowser](https://github.com/CloakHQ/CloakBrowser) — moteur Chromium furtif proposé en option.
 - [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) — résolution de challenges Cloudflare via un sidecar interne optionnel.
 - [TRAWL](https://github.com/germondai/trawl) — secours anti-bot compatible FlareSolverr lorsque le premier repli échoue.
+- [qui](https://github.com/autobrr/qui) · [Logo officiel](https://github.com/autobrr/qui/blob/v1.39.0/web/public/favicon.png) © 2025–2026 s0up & autobrr contributors, [GPL-2.0-or-later](https://github.com/autobrr/qui/blob/v1.39.0/LICENSE).
 - [cross-seed](https://github.com/cross-seed/cross-seed) — détection des torrents injectés et logo officiel (licence Apache-2.0).
 - Et tous les contributeurs qui partagent des définitions de trackers.

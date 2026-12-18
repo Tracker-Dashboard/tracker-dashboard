@@ -41,6 +41,7 @@ export type Status = {
   catalog?: Sample['catalog'];
   live?: Sample['live'];
   providers?: Sample['providers'];
+  qui?: Sample['qui'];
   speed?: number;
   page?: number;
   total?: number;

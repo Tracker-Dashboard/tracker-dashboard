@@ -82,6 +82,7 @@
     tr('Comparateur', 'Compare'),
     tr('Événements', 'Events'),
     tr('Collecteurs', 'Collectors'),
+    'qui',
   ];
   const unknown = () => tr('Inconnu', 'Unknown'),
     empty = () =>
@@ -202,7 +203,9 @@
  <div class="stack">${data.alerts.length ? `<div class="notice">${data.alerts.map((x) => esc(x.replace(/^(Other|)(?= · burst$)/i, appLabel).replace(/ · (\w+)$/, (_, k) => ' · ' + { rare: tr('Usage rare', 'Rare use'), stale: tr('Collecte en retard', 'Collector overdue'), offline: tr('Suspension', 'Blocked'), errors: labels().errors, latency: labels().latency, burst: tr('Pic de requêtes', 'Request spike'), redundant: tr('Redondance', 'Redundancy'), quota: tr('Budget de comparaison', 'Comparison budget') }[k]))).join(' · ')}</div>` : ''}
  ${!data.clients.length && tab !== 6 ? panel(tr('Connecter une source', 'Connect a source'), btn('tab', 6, tabs()[6], 'cta')) : ''}
  ${data.clients.some((c) => c.enabled && (c.error || c.page)) && tab !== 6 ? `<small>${tr('Couverture partielle · historique en cours de reprise ou source indisponible', 'Partial coverage · backfill or unavailable source')} · ${btn('tab', 6, tabs()[6], 'link')}</small>` : ''}
- ${[overview, indexers, applications, transfers, compare, journal, settings][tab]()}</div>`;
+ ${[overview, indexers, applications, transfers, compare, journal, settings, quiPanel][tab]()}</div>`;
+    if (tab === 6 && client(edit)?.type === 'qui')
+      $('#source-form').elements.user.parentElement.style.display = 'none';
   }
   function kpis(rows, keys, previous = [], snapshot = false) {
     return `<div class="metrics">${keys
@@ -817,10 +820,114 @@
   const check = (k, text, v) =>
     `<label><input type="checkbox" name="${k}" ${v ? 'checked' : ''}>${esc(text)}</label>`;
   const submit = () => `<button class="cta">${tr('Enregistrer', 'Save')}</button>`;
+  function quiPanel() {
+    const services = data.clients.filter((c) => c.type === 'qui');
+    if (!services.length)
+      return panel(
+        'qui',
+        tr(
+          'Ajoutez un collecteur qui pour lire son historique de cross-seed.',
+          'Add a qui collector to read its cross-seed history.',
+        ) +
+          ' ' +
+          btn('tab', 6, tabs()[6]),
+      );
+    const statuses = {
+      pending: tr('En attente', 'Pending'),
+      running: tr('En cours', 'Running'),
+      success: tr('Succès', 'Success'),
+      partial: tr('Partiel', 'Partial'),
+      failed: tr('Échec', 'Failed'),
+      canceled: tr('Annulé', 'Canceled'),
+      unknown: unknown(),
+    };
+    return services
+      .map((c) => {
+        const runs = (c.qui?.runs || []).filter((r) => r.at >= data.from && r.at < data.to);
+        const note = !c.enabled
+          ? tr('Collecteur désactivé', 'Collector disabled')
+          : c.error
+            ? tr('Dernière collecte en échec', 'Last collection failed')
+            : '';
+        const history = [0, ...(c.instanceIds || [])]
+          .map((id) => {
+            const list = runs.filter((r) => r.instance === id);
+            const liveRuns = list.filter((r) => !r.dry);
+            if (!list.length) return '';
+            return (
+              '<h3>' +
+              (id
+                ? tr('Bibliothèque', 'Library') + ' #' + num(id)
+                : tr('Automatisation RSS', 'RSS automation')) +
+              '</h3>' +
+              table(
+                [
+                  tr('Début UTC', 'Start UTC'),
+                  tr('État', 'Status'),
+                  id ? tr('Torrents traités', 'Processed torrents') : tr('Éléments RSS', 'Feed items'),
+                  id
+                    ? tr('Torrents avec correspondance', 'Torrents with matches')
+                    : tr('Candidats', 'Candidates'),
+                  tr('Ajouts', 'Added'),
+                  tr('Ignorés', 'Skipped'),
+                  tr('Échecs', 'Failed'),
+                ],
+                list
+                  .map((r) => [
+                    date(r.at),
+                    esc(statuses[r.status]) + (r.dry ? ' · ' + tr('Simulation', 'Dry run') : ''),
+                    num(r.examined),
+                    num(r.matches),
+                    r.dry ? '—' : num(r.added),
+                    num(r.skipped),
+                    num(r.failed),
+                  ])
+                  .concat([
+                    [
+                      tr('Total hors simulations', 'Total excluding dry runs'),
+                      num(liveRuns.length),
+                      ...['examined', 'matches', 'added', 'skipped', 'failed'].map((k) =>
+                        num(sum(liveRuns, k)),
+                      ),
+                    ],
+                  ]),
+              )
+            );
+          })
+          .join('');
+        return panel(
+          'qui · ' + c.name,
+          `<div class="between"><span>${tr('Dernier relevé', 'Last snapshot')} · ${date(c.last)} UTC</span><a href="${esc(c.url)}/cross-seed" target="_blank" rel="noopener noreferrer">${tr('Ouvrir qui', 'Open qui')} ↗</a></div>` +
+            (note ? '<p class="warn">' + esc(note) + '</p>' : '') +
+            (c.qui?.truncated
+              ? '<p class="warn">' +
+                tr(
+                  'Historique partiel, 100 exécutions maximum par liste.',
+                  'Partial history, up to 100 runs per list.',
+                ) +
+                '</p>'
+              : '') +
+            (history || empty()) +
+            '<small>' +
+            tr(
+              'Exécutions commencées sur la période et encore disponibles dans qui. Les ajouts ne garantissent pas la fin de la vérification des fichiers.',
+              'Runs started in this period and still available in qui. Additions do not confirm file verification.',
+            ) +
+            '</small>',
+        );
+      })
+      .join('');
+  }
   function settings() {
     const s = client(edit) || {},
       o = data.options;
-    const types = { prowlarr: 'Prowlarr', jackett: 'Jackett', qbit: 'qBittorrent', sab: 'SABnzbd' };
+    const types = {
+      prowlarr: 'Prowlarr',
+      jackett: 'Jackett',
+      qbit: 'qBittorrent',
+      sab: 'SABnzbd',
+      qui: 'qui',
+    };
     const choices = [
       ...data.accounts,
       ...data.catalog.map((x) => ({ id: x.key, name: x.name + ' · ' + client(x.source).name })),
@@ -844,6 +951,8 @@
      .join('')}</select></label>
  ${field('name', tr('Nom', 'Name'), s.name, 'text', 'required maxlength="60"') + field('url', 'URL · LAN', s.url, 'url', s.id ? 'readonly' : 'required')}
  ${field('user', tr('Utilisateur qBittorrent', 'qBittorrent username'), '', 'text', 'autocomplete="off"') + field('secret', tr('Clé API ou mot de passe', 'API key or password') + (s.secured ? ' · ••••••••' : ''), '', 'password', 'autocomplete="new-password"') + field('minutes', tr('Intervalle (min)', 'Interval (min)'), s.minutes || 5, 'number', 'min="2" max="1440" required')}</div>
+ <div id="qui-ids" ${s.type === 'qui' ? '' : 'hidden'}>${field('instanceIds', tr('Identifiants des clients dans qui (facultatif)', 'Instance IDs in qui (optional)'), (s.instanceIds || []).join(', '), 'text', 'placeholder="1, 2"')}
+ <small>${tr('URL racine de qui et clé API avec lecture du cross-seed sur toutes les instances. RSS seul par défaut. Ajoutez jusqu’à 8 identifiants séparés par des virgules pour les recherches en bibliothèque.', 'Use the qui root URL and an API key with cross-seed read access to all instances. RSS only by default. Add up to 8 comma-separated IDs for library searches.')}</small></div>
  <div class="row">${check('enabled', tr('Activer la collecte', 'Enable collection'), s.enabled)}${submit()}${s.id ? btn('edit', '', tr('Annuler', 'Cancel')) : ''}</div></form>
  <small>${tr('Adresse privée uniquement. Laisser les identifiants vides pour les conserver. Pour changer de serveur, créer une nouvelle source.', 'Private addresses only. Leave credentials blank to keep them. Create a new source to change servers.')}</small>`,
  )}
@@ -1012,8 +1121,13 @@
       offset = 0;
       load();
     }
-    if (el.name === 'type')
-      $('#source-form').elements.minutes.value = { jackett: 60, prowlarr: 5, qbit: 10, sab: 5 }[el.value];
+    if (el.name === 'type') {
+      $('#source-form').elements.minutes.value = { jackett: 60, prowlarr: 5, qbit: 10, sab: 5, qui: 15 }[
+        el.value
+      ];
+      $('#qui-ids').hidden = el.value !== 'qui';
+      $('#source-form').elements.user.parentElement.style.display = el.value === 'qui' ? 'none' : '';
+    }
   });
   for (const event of ['mouseover', 'focusin'])
     root.addEventListener(event, (e) => {

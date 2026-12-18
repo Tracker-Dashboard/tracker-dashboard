@@ -39,4 +39,14 @@ if (cleanCrossSeedBaseUrl('file:///config/cross-seed.db') !== '') {
   throw new Error('cross-seed base URL must only accept HTTP(S)');
 }
 
-console.log('cross-seed checks OK: multi-client instances, legacy migration, categories, tags and safe URLs.');
+
+
+const qui = { ...instances[0], id: 'qui', provider: 'qui', markers: ['qui-added'] };
+if (cleanCrossSeedBaseUrl('https://example.org/prefix/cross-seed/?q=1', true) !== 'https://example.org/prefix') throw Error('qui base path');
+if (cleanCrossSeedBaseUrl('https://user:pw@example.org', true)) throw Error('credentials in URL');
+if (detectCrossSeedInstanceIds([...instances, qui], 'qbit-main', '', 'foo, QUI-added').join() !== 'qui') throw Error('qui tag');
+if (detectCrossSeedInstanceIds([...instances, qui], 'qbit-main', 'Films.cross-seed', 'qui-added').length) throw Error('ambiguous category and tag');
+if (detectCrossSeedInstanceIds([instances[0], { ...qui, markers: ['cross-seed'] }], 'qbit-main', '', 'cross-seed').length) throw Error('shared tag');
+if (cleanCrossSeedBaseUrl('http://cross-seed', true) !== 'http://cross-seed') throw Error('preserve hostname');
+if (normalizeCrossSeedMarkers([], 'qui').join() !== 'cross-seed') throw Error('qui marker default');
+console.log('cross-seed and qui OK: compatibility, multi-client tags, collisions and safe URLs.');

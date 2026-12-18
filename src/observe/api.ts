@@ -1,3 +1,4 @@
+import { cleanCrossSeedBaseUrl } from '../crossSeed.js';
 import { randomUUID } from 'node:crypto';
 import type { Express } from 'express';
 import { getJsonSetting, setJsonSetting } from '../db.js';
@@ -37,7 +38,11 @@ async function poll(s: Source, test = false) {
       test,
     );
     if (!test) save(s, sample);
-    return { ok: true, count: sample.catalog.length || sample.live?.length || 0, version: sample.version };
+    return {
+      ok: true,
+      count: sample.qui?.runs.length || sample.catalog.length || sample.live?.length || 0,
+      version: sample.version,
+    };
   } catch (e) {
     const error = e instanceof Error && /^HTTP \d{3}$/.test(e.message) ? e.message : 'API';
     if (!test) {
@@ -59,9 +64,12 @@ function configure(b: any) {
   const list = sources(),
     old = list.find((s) => s.id === b.id);
   requireValid(
-    (!b.id || old) && !busy.has(b.id) && !active && ['qbit', 'prowlarr', 'jackett', 'sab'].includes(b.type),
+    (!b.id || old) &&
+      !busy.has(b.id) &&
+      !active &&
+      ['qbit', 'prowlarr', 'jackett', 'sab', 'qui'].includes(b.type),
   );
-  const url = endpoint(b.url),
+  const url = b.type === 'qui' ? cleanCrossSeedBaseUrl(endpoint(b.url), true) : endpoint(b.url),
     name = safe(b.name).trim();
   requireValid(
     name &&
@@ -72,7 +80,15 @@ function configure(b: any) {
   const secret = b.secret ? seal(String(b.secret)) : old?.secret || '';
   const user = b.user ? String(b.user) : old?.user || '';
   requireValid(secret || (b.type === 'qbit' && !user));
+  let instanceIds: number[] | undefined;
+  if (b.type === 'qui') {
+    const raw = String(b.instanceIds ?? old?.instanceIds ?? '').trim();
+    requireValid(!raw || /^\d+(?:\s*,\s*\d+)*$/.test(raw));
+    instanceIds = raw ? [...new Set(raw.split(',').map((id) => integer(id, 1, 2147483647)))] : [];
+    requireValid(instanceIds.length <= 8);
+  }
   const item: Source = {
+    instanceIds,
     id: old?.id || randomUUID(),
     type: b.type,
     url,
@@ -83,7 +99,8 @@ function configure(b: any) {
     enabled: b.enabled === true,
   };
   setJsonSetting('observe.sources', [...list.filter((s) => s !== old), item]);
-  setJsonSetting('observe.status.' + item.id, { ...status(item.id), next: 0 });
+  const changedScope = b.type === 'qui' && String(old?.instanceIds) !== String(instanceIds);
+  setJsonSetting('observe.status.' + item.id, changedScope ? { next: 0 } : { ...status(item.id), next: 0 });
   return { ok: true, id: item.id };
 }
 function preferences(b: any) {

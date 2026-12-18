@@ -42,12 +42,12 @@ The project is maintained by the [Tracker-Dashboard](https://github.com/Tracker-
 
 | Area | What Tracker Dashboard provides |
 | --- | --- |
-| **[Observability](docs/observability.md)** | Prowlarr, Jackett, qBittorrent and SABnzbd, SQLite history, application heatmap, transfers and manual comparison |
+| **[Observability](docs/observability.md)** | Prowlarr, Jackett, qBittorrent, SABnzbd and qui, SQLite history, application heatmap, transfers and manual comparison |
 | **Statistics** | Cards or rows, ratio, buffer, UP/DL volumes, bonus points, member class and unread messages where supported; page scraping and compatible APIs |
 | **History** | SQLite storage, trend charts, comparisons across trackers and a calendar of successful or failed fetches |
 | **Automatic visits** | Global or individual schedules, manual refreshes, caching and retries after certain failures |
 | **Multiple accounts** | Tracker duplication, independent credentials and history, custom names and torrent assignment by passkey |
-| **BitTorrent clients** | qBittorrent and ruTorrent/rTorrent, announce matching, seeding comparison and links to multiple cross-seed instances |
+| **BitTorrent clients** | qBittorrent and ruTorrent/rTorrent, announce matching, seeding comparison and links to cross-seed and qui |
 | **Tracker authentication** | Credentials, session cookies, TOTP and API keys according to each site's supported methods |
 | **Networking and browsers** | HTTP/HTTPS/SOCKS/SSH proxies, curl-impersonate, separate Chromium runtime, optional CloakBrowser and FlareSolverr/TRAWL fallbacks |
 | **Notifications** | Discord, Apprise, email and ntfy; global or per-tracker settings, failures, recoveries, statistics and thresholds |
@@ -89,6 +89,8 @@ Forks, drafts and changes under `.github/workflows/`, including renames, are exc
 Changes merged into the main branch, from newest to oldest. Availability on your instance depends on the installed image.
 
 ### December 2026
+
+- **18 December — [qui and cross-seed](#bittorrent-clients)** · Service badges, shared marker warnings, RSS automation history and library searches in qui. [Request #272](https://github.com/Tracker-Dashboard/tracker-dashboard/issues/272)
 
 - **17 December — Observability** · Multiple service instances, search and grab history, manual comparisons and transfer tracking.
 
@@ -375,16 +377,24 @@ Under **Configuration → BitTorrent clients**, add one or more **qBittorrent** 
 - An **Open** link leads to the client interface.
 - Each client has an **Auto (d / h)** refresh interval (`0` disables it). Data is also exposed to Prometheus as `tracker_qbit_*`.
 
-### Cross-seed instances
+### Cross-seed instances and qui
 
-On the same page, **Cross-seed instances** lets you associate one or more [cross-seed](https://github.com/cross-seed/cross-seed) instances with their BitTorrent clients:
+In **BitTorrent clients → Cross-seed instances**, select [cross-seed](https://github.com/cross-seed/cross-seed) or [qui](https://github.com/autobrr/qui), name the service and select its clients. Existing entries keep using cross-seed.
 
-- Enter the cross-seed WebUI URL (default port `2468`) and select all qBittorrent or ruTorrent/rTorrent clients fed by the instance.
-- Keep the default markers `cross-seed-link, cross-seed`, or enter the `linkCategory`, category or tag used by your setup.
-- Synchronize the BitTorrent clients: a cross-seed logo appears next to matching trackers and torrents.
-- Click the logo or **Open cross-seed** in tracker details to open the correct WebUI.
+1. Enter the WebUI root reachable from your browser, such as `http://server:2468` or `http://server:7476`. **Test** checks service availability from the container.
+2. Enter the markers applied to the torrents. Tracker Dashboard matches tags, categories and suffixes such as `Movies.cross-seed`. When both services feed the same client, set distinct markers in each tool, such as `cross-seed-link` and `qui-added`. Torrents matching multiple services remain unattributed.
+3. Save and sync your clients. Click a badge to open the corresponding WebUI, directly at `/cross-seed` for qui. Badges work without an API key.
 
-Tracker Dashboard identifies torrents using categories and tags actually returned by the BitTorrent client. No cross-seed API key or internal tRPC route is required. If several instances feed the same client, configure a distinct marker for each instance to keep assignments unambiguous.
+![Cross-seed and qui settings for a demo client](screens/qui/settings-en.png)
+
+To track additions, matches and failures, configure the [read-only qui collector](docs/observability.md#qui) separately. Open **Observability → qui** to view the results.
+
+<details>
+<summary>View RSS and library run history in qui</summary>
+
+![Sample cross-seed statistics in qui](screens/qui/qui-en.png)
+
+</details>
 
 ## Notifications
 
@@ -576,5 +586,6 @@ Ratio and buffer can be calculated from upload/download if not exposed directly.
 - [CloakBrowser](https://github.com/CloakHQ/CloakBrowser) — optional stealth Chromium engine.
 - [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) — Cloudflare challenge solving through an optional internal sidecar.
 - [TRAWL](https://github.com/germondai/trawl) — FlareSolverr-compatible anti-bot fallback when the first fallback fails.
+- [qui](https://github.com/autobrr/qui) · [Official icon](https://github.com/autobrr/qui/blob/v1.39.0/web/public/favicon.png) © 2025–2026 s0up & autobrr contributors, [GPL-2.0-or-later](https://github.com/autobrr/qui/blob/v1.39.0/LICENSE).
 - [cross-seed](https://github.com/cross-seed/cross-seed) — injected-torrent detection and official logo (Apache-2.0 license).
 - Everyone contributing tracker definitions.

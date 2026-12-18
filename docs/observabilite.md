@@ -11,6 +11,7 @@ Ouvrir **Observabilité → Collecteurs** dans la session administrateur. Choisi
 | Prowlarr | `http://prowlarr:9696` | clé API | 5 min |
 | Jackett | `http://jackett:9117` | clé API | 60 min |
 | qBittorrent | `http://qbittorrent:8080` | compte WebUI | 10 min |
+| qui | `http://qui:7476` | `crossSeed` · `read` | 15 min |
 | SABnzbd | `http://sabnzbd:8080` | clé complète autorisant l’historique | 5 min |
 
 Les noms doivent résoudre vers une IPv4 privée RFC 1918. Les réseaux Docker doivent déjà communiquer. Les URL publiques, la boucle locale, le lien local, les redirections, les identifiants en URL et les paramètres de requête sont refusés à la connexion. Le client utilise l’adresse résolue pour la connexion et conserve le nom TLS. Utiliser uniquement des services internes de confiance et préférer HTTPS. Aucun changement de routage, de VPN ou de proxy. Les appels LAN ne passent pas par le proxy de scraping des trackers. Les recherches externes restent déléguées au service sélectionné.
@@ -70,3 +71,11 @@ Les alertes sont facultatives. Erreurs et latence nécessitent 20 appels sur la 
 [API Prowlarr](https://prowlarr.com/docs/api/) · [Historique Prowlarr](https://github.com/Prowlarr/Prowlarr/blob/develop/src/NzbDrone.Core/History/HistoryService.cs) · [Jackett](https://github.com/Jackett/Jackett/blob/master/src/Jackett.Server/Controllers/ResultsController.cs) · [WebUI qBittorrent](https://github.com/qbittorrent/qBittorrent/wiki/WebUI-API-%285.0%29) · [SABnzbd](https://sabnzbd.org/wiki/advanced/api).
 
 Le [comparateur de TrackerTools](https://github.com/MrDDream/TrackerTools/blob/main/js/compare.js) a inspiré cette fonctionnalité. Son README indique MIT. Ce module a été écrit indépendamment, sans reprise de code ni de ressources.
+
+## qui
+
+Dans **Observabilité → Collecteurs**, choisissez **qui** et indiquez son URL interne, préfixe éventuel compris. Créez dans qui une clé API dédiée avec la permission **Cross-seed → Read**, sans restriction à une instance. Les historiques exigent cet accès global. Laissez les droits d’écriture et d’exécution désactivés. Testez avant d’activer la collecte.
+
+Sans identifiant, le collecteur lit les automatisations RSS. Pour les recherches en bibliothèque, renseignez aussi les identifiants numériques des instances qBittorrent dans qui, par exemple `1, 2` (8 maximum). Le bouton de test du collecteur vérifie la clé et les routes, celui de la WebUI vérifie seulement `/health`.
+
+Chaque relevé remplace le précédent. Le collecteur lit les 100 dernières exécutions disponibles par liste via `GET /api/cross-seed/runs` et `GET /api/cross-seed/search/runs?instanceId=…`. Le filtre porte sur leur date de début UTC. Une alerte signale un historique tronqué. Seuls les dates, états et compteurs sont conservés. Les candidats RSS et les torrents ayant des correspondances sont deux mesures distinctes. Les simulations sont exclues des totaux. Aucun appel de recherche ou d’injection n’est envoyé. Testé avec qui v1.39.0.
