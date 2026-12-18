@@ -35,7 +35,9 @@ jobs:
         run: npm run check:integration
 
       - name: Audit production dependencies
-        run: npm audit --omit=dev --audit-level=high
+        run: |
+          npm audit --omit=dev --audit-level=high
+          npm --prefix browser-runtime audit --omit=dev --audit-level=high
 
   docker-security:
     name: Docker build and CVE scan
@@ -56,6 +58,7 @@ jobs:
         with:
           context: .
           pull: true
+          build-args: DEBIAN_REFRESH=${{ github.run_id }}
           load: true
           tags: tracker-dashboard:pr
           cache-from: type=gha
@@ -98,6 +101,7 @@ jobs:
           context: .
           file: ./Dockerfile.browser
           pull: true
+          build-args: DEBIAN_REFRESH=${{ github.run_id }}
           load: true
           tags: tracker-dashboard-browser:pr
           cache-from: type=gha,scope=browser

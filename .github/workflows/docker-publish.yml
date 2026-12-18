@@ -46,27 +46,13 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Rebuild hebdo : ne republier latest que si la base node:22 a changé.
-      # L'empreinte de la base est inscrite dans l'image (label OCI) puis
-      # comparée à la base actuelle. Les autres événements publient toujours.
+      # Actualiser Debian chaque semaine, même si le manifeste Node est inchangé.
       - name: Check base image
         id: base
-        env:
-          BASE_IMAGE: node:22-bookworm-slim
-          PUBLISHED_IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
         run: |
           set -euo pipefail
-          current="$(docker buildx imagetools inspect "$BASE_IMAGE" --format '{{json .Manifest}}' | jq -r '.digest // empty' || true)"
-          published="$(docker buildx imagetools inspect "$PUBLISHED_IMAGE" --format '{{json .Image}}' 2>/dev/null \
-            | jq -r '(if has("config") then . else .["linux/amd64"] end) | .config.Labels["org.opencontainers.image.base.digest"] // empty' || true)"
+          current="$(docker buildx imagetools inspect node:22-bookworm-slim --format '{{json .Manifest}}' | jq -r '.digest // empty')"
           echo "digest=$current" >> "$GITHUB_OUTPUT"
-          if [ "${{ github.event_name }}" = "schedule" ] && [ -n "$current" ] && [ -n "$published" ] && [ "$current" = "$published" ]; then
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "Base $BASE_IMAGE inchangee ($current) : latest n'est pas republie." | tee -a "$GITHUB_STEP_SUMMARY"
-          else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
-            echo "Base $BASE_IMAGE : ${current:-inconnue} (image publiee : ${published:-sans empreinte})" | tee -a "$GITHUB_STEP_SUMMARY"
-          fi
 
       - name: Extract Docker metadata
         id: meta
@@ -94,7 +80,6 @@ jobs:
         uses: docker/setup-buildx-action@v4
 
       - name: Build and push
-        if: steps.base.outputs.skip != 'true'
         uses: docker/build-push-action@v7
         with:
           pull: true
@@ -104,9 +89,11 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
+            DEBIAN_REFRESH=${{ github.run_id }}
             APP_IMAGE_SOURCE=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
             APP_IMAGE_VERSION=${{ steps.meta.outputs.version }}
             APP_IMAGE_REVISION=${{ github.sha }}
             APP_IMAGE_REF=${{ github.ref_name }}
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # Le jeton d'une PR fermée ne peut pas écrire dans le cache Actions.
+          cache-to: ${{ github.event.action != 'closed' && 'type=gha,mode=max' || '' }}
