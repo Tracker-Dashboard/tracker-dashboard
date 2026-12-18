@@ -335,6 +335,13 @@ try {
         });
       return res.sendStatus(404);
     }
+    if (req.path === '/modern/api/v2/auth/login')
+      return res.cookie('QBT_SID_8081', 'synthetic').status(204).end();
+    if (req.path === '/modern/api/v2/app/version')
+      return req.headers.cookie === 'QBT_SID_8081=synthetic' ? res.send('v5.3.1') : res.sendStatus(401);
+    if (req.path === '/modern/api/v2/sync/maindata') return res.status(204).end();
+    if (req.path === '/unrelated/api/v2/auth/login') return res.cookie('other', 'value').status(204).end();
+    if (req.path === '/missing/api/v2/auth/login') return res.status(204).end();
     if (req.path === '/api/v2/auth/login') return res.cookie('SID', 'synthetic').send('Ok.');
     if (req.path === '/api/v2/app/version')
       return req.headers.cookie === 'SID=synthetic' ? res.send('v5.3') : res.sendStatus(401);
@@ -475,6 +482,11 @@ try {
   assert.ok(!JSON.stringify(snap).includes(secret));
   await assert.rejects(collect(service, { read: async () => ({ runs: [{}] }) }, {}, cut));
   const qs = { ...q, url, user: 'demo', secret: seal(secret) };
+  const modern = await connect({ ...qs, url: url + '/modern' });
+  assert.equal(await modern.read('/api/v2/app/version', {}, undefined, true), 'v5.3.1');
+  await assert.rejects(modern.read('/api/v2/sync/maindata'), /HTTP 204/);
+  await assert.rejects(connect({ ...qs, url: url + '/missing' }));
+  await assert.rejects(connect({ ...qs, url: url + '/unrelated' }));
   const qc = await connect(qs);
   assert.equal((await collect(q, qc, {}, cut)).live.length, 2);
   const engineSample = async (id) => {
@@ -535,6 +547,40 @@ try {
   assert.equal((await api('compare', body)).cached, true);
   assert.equal(searches, 2);
   assert.equal((await api('compare', { ...body, query: 'Another' })).error, 'cooldown');
+  // Removal always requires confirmation and an explicit history choice.
+  const removal = { id: xs.id, confirm: true, erase: false };
+  assert.equal((await api('remove', { ...removal, confirm: false })).ok, false);
+  assert.equal((await api('remove', { ...removal, erase: 'false' })).ok, false);
+  const freshHook = await api('hook', { id: xs.id });
+  assert.equal(await send(freshHook.token), 204);
+  assert.ok((await api('remove', removal)).ok);
+  assert.equal(await send(freshHook.token), 401);
+  assert.equal((await api('test', { id: xs.id })).ok, false);
+  const kept = await api('report', reportBody);
+  assert.equal(kept.clients.some((c) => c.id === xs.id), false);
+  assert.equal(kept.cross.length, 6);
+  assert.equal(kept.archived.find((c) => c.id === xs.id).name, 'Lab XS');
+  assert.ok(!JSON.stringify(kept.archived).includes(url));
+  for (const part of ['hook', 'status', 'cursor'])
+    assert.equal(sql('SELECT value FROM settings WHERE key=?').get('observe.' + part + '.' + xs.id), undefined);
+  const erase = { id: added.id, confirm: true, erase: true };
+  const shared = { keys: [added.id + ':1', other.id + ':2'], times: {}, groups: [] };
+  sql("INSERT INTO obs_runs VALUES('both',?,'shared','ok',?)").run(now, JSON.stringify(shared));
+  for (const id of [added.id, other.id]) {
+    sql("INSERT INTO obs_events(source,uid,at) VALUES(?,'example',?)").run(id, now);
+    sql("INSERT INTO obs_hours(bucket,source,idx,app) VALUES(?,?,'1','test')").run(now, id);
+  }
+  assert.ok((await api('remove', erase)).ok);
+  assert.equal((await api('remove', erase)).ok, false);
+  assert.equal(sql('SELECT id FROM obs_runs WHERE id=?').get(run.id), undefined);
+  assert.deepEqual(JSON.parse(sql("SELECT data FROM obs_runs WHERE id='both'").get().data).keys, [other.id + ':2']);
+  for (const statement of [
+    sql('SELECT count(*) n FROM obs_events WHERE source=?'),
+    sql('SELECT count(*) n FROM obs_hours WHERE source=?'),
+  ]) {
+    assert.equal(statement.get(added.id).n, 0);
+    assert.equal(statement.get(other.id).n, 1);
+  }
   console.log(
     'Observability OK · 25k events, retention, migrations, multi-client APIs, correlation, auth, cache, limits, metadata',
   );
