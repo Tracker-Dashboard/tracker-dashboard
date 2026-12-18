@@ -42,7 +42,7 @@ The project is maintained by the [Tracker-Dashboard](https://github.com/Tracker-
 
 | Area | What Tracker Dashboard provides |
 | --- | --- |
-| **[Observability](docs/observability.md)** | Prowlarr, Jackett, qBittorrent, SABnzbd and qui, SQLite history, application heatmap, transfers and manual comparison |
+| **[Observability](docs/observability.md)** | Prowlarr, Jackett, qBittorrent, SABnzbd and qui, SQLite history, application heatmap, transfers and manual comparison with per-indexer limits |
 | **Statistics** | Cards or rows, ratio, buffer, UP/DL volumes, bonus points, member class and unread messages where supported; page scraping and compatible APIs |
 | **History** | SQLite storage, trend charts, comparisons across trackers and a calendar of successful or failed fetches |
 | **Automatic visits** | Global or individual schedules, manual refreshes, caching and retries after certain failures |

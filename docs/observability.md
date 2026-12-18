@@ -56,7 +56,7 @@ Select two to six distinct indexers, a query of at least three characters and op
 
 Results are cached for six hours. Defaults allow one launch per hour and five selections per indexer over 24 hours, including failed and cancelled runs. Local budgets supplement known service restrictions. External consumption can be invisible. No scheduled searches. Only the first 100 entries per source are compared. CSV and JSON exclude download URLs.
 
-Conflicting infohashes veto a match. Equal hashes or URL GUIDs identify exact matches. Otherwise, normalized word Jaccard similarity defaults to 85%, with a 1% size tolerance, known sizes and compatible edition markers. Each entry must match all members of its group, once per source. Greedy grouping may depend on ordering. Marginal contribution counts exclusive groups. Redundancy divides shared entries by the source total. Pair similarity divides intersection by union. The two-circle diagram is schematic. Conclusions are specific to the selected query and category.
+Conflicting infohashes veto a match. Equal hashes or URL GUIDs identify exact matches. Otherwise, titles must share at least 85% of the distinct normalized words across both titles by default, with a 1% size tolerance, known sizes and compatible edition markers. Each entry must match all members of its group, once per source. Greedy grouping may depend on ordering. Marginal contribution counts exclusive groups. Redundancy divides shared entries by the source total. Pair similarity divides intersection by union. The two-circle diagram is schematic. Conclusions are specific to the selected query and category.
 
 ## Retention and alerts
 

@@ -695,7 +695,7 @@
       );
     const venn =
       keys.length === 2
-        ? `<div class="between"><b class="good">${esc(name(keys[0]))}</b><b>${esc(name(keys[1]))}</b></div><div class="venn"><div>${totals.find((t) => t.k === keys[0]).unique}</div><b>${exact + probable}</b><div>${totals.find((t) => t.k === keys[1]).unique}</div></div><p>Jaccard · ${num(sim(...keys), ' %')}</p>`
+        ? `<div class="between"><b class="good">${esc(name(keys[0]))}</b><b>${esc(name(keys[1]))}</b></div><div class="venn"><div>${totals.find((t) => t.k === keys[0]).unique}</div><b>${exact + probable}</b><div>${totals.find((t) => t.k === keys[1]).unique}</div></div><p>${tr('Part des résultats en commun', 'Share of results in common')} · ${num(sim(...keys), ' %')}</p>`
         : table(
             ['%', ...keys.map(link)],
             keys.map((a) => [
@@ -957,18 +957,32 @@
  <small>${tr('Adresse privée uniquement. Laisser les identifiants vides pour les conserver. Pour changer de serveur, créer une nouvelle source.', 'Private addresses only. Leave credentials blank to keep them. Create a new source to change servers.')}</small>`,
  )}
  ${panel(
-   tr('Associations et budgets', 'Mappings and budgets'),
-   `<p>${tr('Associer un domaine ou un indexeur à un compte ou à un indexeur de référence. Budget de comparaison par 24 h.', 'Link a domain or indexer to an account or reference indexer. Comparison budget per 24 h.')}</p><div class="stack scroll">${
+   tr('Associations et limites de comparaison', 'Mappings and comparison limits'),
+   `<p>${tr(
+     'Choisissez le compte ou l’indexeur de référence pour chaque ligne. La limite fixe le nombre de comparaisons manuelles par indexeur sur les dernières 24 h. Elle ne limite ni les recherches de vos applications ni les téléchargements.',
+     'Choose a reference account or indexer for each row. The limit applies to manual comparisons per indexer over the last 24 hours. It does not limit app searches or downloads.',
+   )}</p><div class="scroll mappings">${associations.length ? `
+   <div class="mapping mapping-head" aria-hidden="true">
+     <span>${tr('Indexeur ou domaine', 'Indexer or domain')}</span>
+     <span>${tr('Compte ou indexeur de référence', 'Reference account or indexer')}</span>
+     <span>${tr('Comparaisons max. / 24 h', 'Max. comparisons / 24 h')}</span>
+   </div>` : ''}${
      associations
-       .map(
-         (x) =>
-           `<form class="row mapping" data-key="${esc(x.key)}"><b>${esc(x.name)} ${x.source ? ' · ' + esc(client(x.source).name) : ''}</b><select name="link">${opt('', tr('Automatique', 'Automatic'), !o.links[x.key])}${choices
+       .map((x) => {
+         const sourceName = x.source ? client(x.source).name : tr('Domaine', 'Domain');
+         const identity = esc(x.name + ' · ' + sourceName);
+         return `<form class="mapping" data-key="${esc(x.key)}" aria-label="${identity}">
+           <div><b>${esc(x.name)}</b><small>${esc(sourceName)}</small></div>
+           <label><span>${tr('Compte ou indexeur de référence', 'Reference account or indexer')}</span>
+           <select name="link">${opt('', tr('Automatique', 'Automatic'), !o.links[x.key])}${choices
              .filter((c) => c.id !== x.key)
              .map((c) => opt(c.id, c.name, c.id === o.links[x.key]))
-             .join(
-               '',
-             )}</select>${x.source ? field('limit', '/ 24 h', o.limits[x.key] || 5, 'number', 'min="1" max="10000"') : ''}${submit()}</form>`,
-       )
+             .join('')}</select></label>
+           ${x.source ? `<label><span>Max. / 24 h</span>
+             <input name="limit" type="number" value="${esc(o.limits[x.key] || 5)}" min="1" max="10000" required></label>`
+             : `<small class="no-limit">${tr('Sans objet', 'Not applicable')}</small>`}
+           <button class="cta" aria-label="${tr('Enregistrer', 'Save')} · ${identity}">${tr('Enregistrer', 'Save')}</button></form>`;
+       })
        .join('') || empty()
    }</div>`,
  )}
@@ -978,7 +992,7 @@
      raw: tr('Événements (jours)', 'Events (days)'),
      summary: tr('Agrégats (jours)', 'Aggregates (days)'),
      gap: tr('Entre comparaisons (min)', 'Comparison interval (min)'),
-     threshold: 'Jaccard (%)',
+     threshold: tr('Similarité minimale des titres (%)', 'Minimum title similarity (%)'),
      tolerance: tr('Écart de taille (%)', 'Size tolerance (%)'),
      latency: tr('Latence (ms)', 'Latency (ms)'),
      errors: tr('Erreurs (%)', 'Errors (%)'),
@@ -986,6 +1000,10 @@
    })
      .map(([k, v]) => field(k, v, o[k], 'number', 'required'))
      .join('')}</div>
+ <p>${tr(
+   'Pour rapprocher deux titres, le comparateur compte les mots distincts qu’ils ont en commun. Avec 9 mots communs sur 10 au total, la similarité est de 90 %. Plus le seuil est élevé, plus les titres doivent se ressembler.',
+   'The comparator counts distinct words shared by two titles. If they share 9 out of 10 distinct words in total, their similarity is 90%. A higher threshold requires a closer match.',
+ )}</p>
  <div class="row">${check('alerts', tr('Alertes locales', 'Local alerts'), o.alerts)}${check('notify', tr('Notifier les canaux actifs', 'Notify enabled channels'), o.notify)}${submit()}</div></form>`,
  )}`;
   }
