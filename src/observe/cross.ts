@@ -26,7 +26,7 @@ export async function crossSeed(c: Client, session: boolean) {
   requireValid((await c.read('/api/ping', {}, undefined, true)).trim() === 'OK');
   if (!session) return { connected: true };
   const query = async (path: string) => {
-    const data = (await c.read('/trpc/' + path))?.result?.data;
+    const data = (await c.read('/api/trpc/' + path))?.result?.data;
     return data?.json ?? data;
   };
   try {
