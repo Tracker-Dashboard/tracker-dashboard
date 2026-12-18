@@ -79,7 +79,7 @@ export async function connect(s: Source, signal?: AbortSignal) {
       Referer: url + '/',
     };
     if (s.type === 'prowlarr' || s.type === 'qui') headers['X-Api-Key'] = secret;
-    if (s.type === 'cross-seed' && path.startsWith('/trpc/') && secret) {
+    if (s.type === 'cross-seed' && path.startsWith('/api/trpc/') && secret) {
       requireValid(/^[A-Za-z0-9._%~-]+$/.test(secret));
       headers.Cookie = 'cross-seed-session=' + secret;
     }

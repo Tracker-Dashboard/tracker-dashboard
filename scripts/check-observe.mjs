@@ -274,11 +274,11 @@ try {
       if (req.path === '/api/indexers') return res.json({ items: [{ name: 'A', url: secret }] });
       if (req.path === '/api/ping' && !req.headers.cookie) return res.send('OK');
       if (req.headers.cookie === 'cross-seed-session=' + secret) {
-        if (req.path === '/trpc/stats.getOverview')
+        if (req.path === '/api/trpc/stats.getOverview')
           return res.json({ result: { data: { totalMatches: 16, queryCount: 120, private: secret } } });
-        if (req.path === '/trpc/jobs.getJobStatuses')
+        if (req.path === '/api/trpc/jobs.getJobStatuses')
           return res.json({ result: { data: [{ name: 'search', isActive: true }] } });
-        if (req.path === '/trpc/stats.getIndexerStats')
+        if (req.path === '/api/trpc/stats.getIndexerStats')
           return res.json({ result: { data: [{ name: 'Test', enabled: true, status: 'OK' }] } });
       }
       if (
@@ -437,6 +437,8 @@ try {
   assert.equal(summary.cross.length, 6);
   assert.equal(summary.clients.find((x) => x.id === xs.id).xs.matches, 16);
   assert.equal(summary.clients.find((x) => x.id === xs.id).xs.jobs[0].running, true);
+  assert.equal(summary.clients.find((x) => x.id === xs.id).xs.indexers[0].enabled, true);
+  assert.equal(summary.clients.find((x) => x.id === xs.id).xs.partial, false);
   assert.equal(summary.clients.find((x) => x.id === enhanced.id).enhanced.pending, 4);
   for (const sensitive of [hash, secret, token]) assert.ok(!JSON.stringify(summary).includes(sensitive));
   await api('hook', { id: xs.id, revoke: true });

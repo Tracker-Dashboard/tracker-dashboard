@@ -78,7 +78,7 @@ For qBittorrent and Hydranos, tags or categories named `cross-seed`, `cross-seed
 
 ### cross-seed
 
-1. Create and enable a cross-seed collector. The URL alone supports `GET /api/ping`. On v7 the optional `cross-seed-session` cookie value unlocks internal tRPC statistics, jobs and indexers. This privileged session may expire. Only use it over HTTPS on a trusted private network. The v7 query count is a global estimate.
+1. Create and enable a cross-seed collector. The URL alone supports `GET /api/ping`. On v7 the optional `cross-seed-session` cookie value unlocks internal tRPC statistics, jobs and indexers through `/api/trpc/`. Keep the base URL free of the `/api` suffix. This privileged session may expire. Only use it over HTTPS on a trusted private network. The v7 query count is a global estimate.
 2. Create and immediately copy the instance token in Collectors. Send cross-seed JSON notifications to the displayed path `/api/observe/cross-seed/<id>` on the private Tracker Dashboard address with the header `Authorization: Bearer <token>`. Use the webhook headers field on v7. For v6 and other versions without header support, use a private relay to add this header. Never put the token in a URL. Rotation and revocation take effect immediately.
 3. Send a test notification from cross-seed. `TEST` returns 204 without recording data. Only `RESULTS` notifications count, at receipt. `INJECTED`, `SAVED` and `FAILURE` remain distinct. Identical results per hash, tracker and source count once during aggregate retention. Titles, paths and raw hashes from webhooks are discarded. No backfill.
 
