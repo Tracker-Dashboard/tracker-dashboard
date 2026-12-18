@@ -1,3 +1,4 @@
+import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -17,6 +18,33 @@ const { announceAccountKey } = await import('../dist/observe/announce.js');
 const now = Date.now(),
   cut = now - day * 365;
 const pack = (events, catalog = []) => ({ events, catalog, state: {} });
+// Render the real applications panel without a browser or a live collector.
+{
+  const ui = fs.readFileSync(path.join(cwd, 'public/observe.js'), 'utf8');
+  const fixture = {
+    from: 0, to: hour, accounts: [], catalog: [], clients: [],
+    rows: [
+      { at: 0, app: 'Other', calls: 9, searches: 3, rss: 2, grabs: 4, errors: 0 },
+      { at: 0, app: '', calls: 1 },
+      { at: 0, app: 'Sonarr', calls: 2 },
+      { at: 0, app: 'Ignored', calls: 0 },
+    ],
+  };
+  for (const [locale, other, missing] of [
+    ['fr', 'Application non identifiée', 'Source absente'],
+    ['en', 'Unidentified application', 'Missing source'],
+  ]) {
+    const html = vm.runInNewContext(
+      ui.slice(0, ui.indexOf('  root.addEventListener(')) + 'data = fixture; return applications(); })()',
+      { document: { querySelector: () => null }, localStorage: { getItem: () => null }, tdLocale: () => locale, fixture },
+    );
+    assert.ok(html.includes('>' + other + '</button>'));
+    assert.ok(html.includes('>' + missing + '</button>'));
+    assert.match(html, />Sonarr<\/button>/);
+    assert.doesNotMatch(html, />Other<|Ignored/);
+    assert.ok(html.includes('<td>9</td><td>3</td><td>2</td><td>4</td><td>0</td>'));
+  }
+}
 const q = { type: 'qbit', id: 'q', minutes: 10, name: 'Queue' },
   p = { type: 'prowlarr', id: 'p', minutes: 5, name: 'Search' };
 const hash = 'a'.repeat(40),

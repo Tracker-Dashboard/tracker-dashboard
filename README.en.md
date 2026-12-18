@@ -60,6 +60,8 @@ Open **Observability → Collectors** to add and test a source before enabling i
 
 For Hydranos, create one qBittorrent entry per engine by appending `/api/engines/<id>` to the URL. BitTorrent clients and collectors use the same format.
 
+**Applications** lists searches, RSS requests and successful grabs separately. "Unidentified application" groups calls reported as "Other" by Prowlarr. "Missing source" means no name was available. An addon may fetch .torrent files for search results before you select anything.
+
 ![BitTorrent and Usenet observability](screens/observability/overview-en.png)
 
 [Indexer performance](screens/observability/indexers-en.png) · [Applications](screens/observability/apps-en.png) · [Transfers](screens/observability/transfers-en.png) · [Comparison](screens/observability/compare-en.png)
