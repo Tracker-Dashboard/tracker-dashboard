@@ -35,7 +35,9 @@ function accepted(response: QbitResponse): Session {
   const { status, data, cookies = [] } = response;
   const prefix = 'qBittorrent · connexion HTTP ' + status;
   if (status === 403) throw new QbitError(prefix + ' · accès refusé, vérifier le bannissement IP et les règles WebUI');
-  if (status === 401 || (status === 200 && String(data).trim() === 'Fails.'))
+  if (status === 401)
+    throw new QbitError(prefix + ' · vérifier les identifiants WebUI, le nom d’hôte et le proxy');
+  if (status === 200 && String(data).trim() === 'Fails.')
     throw new QbitError(prefix + ' · vérifier les identifiants WebUI');
   if (!(status === 204 || (status === 200 && String(data).trim() === 'Ok.')))
     throw new QbitError(prefix + ' · réponse de connexion inattendue');
@@ -45,7 +47,32 @@ function accepted(response: QbitResponse): Session {
   return { cookie: pairs.join('; '), verified: false };
 }
 
-export async function qbitSession(base: string, user: string, password: string, login: Login) {
+export type QbitAuthMode = 'webui' | 'apiKey';
+
+export function normalizeApiKey(value: unknown): string {
+  if (typeof value !== 'string' || value.length > 1024 || !/^[A-Za-z0-9._~+\/-]{1,1024}=*$/.test(value.trim()))
+    throw new QbitAuthError('qBittorrent · saisissez la clé API seule, sans préfixe Bearer');
+  return value.trim();
+}
+
+export async function qbitSession(base: string, user: string, password: string, login: Login, mode: QbitAuthMode = 'webui') {
+  if (mode === 'apiKey') {
+    const token = normalizeApiKey(password);
+    // API keys authenticate each read directly. No cookie, login, retry or fallback.
+    return async function readKey<T extends QbitResponse>(path: string, send: (cookie: string, authorization?: string) => Promise<T>): Promise<T> {
+      if (!path.startsWith('/api/v2/') || path.startsWith('/api/v2/auth/'))
+        throw new QbitAuthError('qBittorrent · accès par clé API indisponible');
+      const label = 'qBittorrent · ' + path;
+      const response = await send('', 'Bearer ' + token).catch(() => {
+        throw new QbitError(label + ' · requête interrompue, délai ou limite de taille dépassé');
+      });
+      const message = label + ' HTTP ' + response.status;
+      if (response.status === 401 || response.status === 403)
+        throw new QbitAuthError(message + ' · vérifier la clé API, son activation et la transmission de l’en-tête Authorization');
+      if (response.status !== 200) throw new QbitError(message);
+      return response;
+    };
+  }
   const auth = Boolean(user || password);
   const key = keyFor(base, user, password);
   const now = Date.now();
@@ -81,7 +108,7 @@ export async function qbitSession(base: string, user: string, password: string, 
   }
 
   if (auth) await acquire();
-  return async function get<T extends QbitResponse>(path: string, send: (cookie: string) => Promise<T>): Promise<T> {
+  return async function get<T extends QbitResponse>(path: string, send: (cookie: string, authorization?: string) => Promise<T>): Promise<T> {
     const step: Record<string, string> = {
       '/api/v2/app/version': 'version WebUI',
       '/api/v2/torrents/info': 'liste des torrents',

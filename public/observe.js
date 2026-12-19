@@ -1348,12 +1348,24 @@
     fields.user.parentElement.firstChild.textContent = engine
       ? tr('Utilisateur Hydranos', 'Hydranos username')
       : tr('Utilisateur qBittorrent', 'qBittorrent username');
+    const mode = fields.authMode;
+    mode.disabled = type !== 'qbit';
+    mode.parentElement.style.display = mode.disabled ? 'none' : '';
+    const apiKey = !mode.disabled && mode.value === 'apiKey';
+    const current = client(edit);
+    const retained = current?.secured && (current.authMode || 'webui') === mode.value;
+    const title = apiKey ? tr('Clé API qBittorrent', 'qBittorrent API key')
+      : type === 'qbit' || engine ? tr('Mot de passe WebUI', 'WebUI password')
+      : tr('Clé API ou session', 'API key or session');
+    fields.secret.parentElement.firstChild.textContent = title + (retained ? ' · ••••••••' : '');
+    fields.secret.required = apiKey && !retained;
+    fields.secret.placeholder = apiKey ? tr('Clé seule, sans Bearer', 'Key only, without Bearer') : '';
     if (engine) type = 'qbit';
     $('#qui-ids').hidden = type !== 'qui';
     $('#xs-help').hidden = type !== 'cross-seed';
     $('#cx-tags').style.display = type === 'qbit' ? '' : 'none';
     for (const [key, hide] of [
-      ['user', type !== 'qbit'],
+      ['user', type !== 'qbit' || apiKey],
       ['secret', type === 'enhanced'],
     ]) {
       fields[key].disabled = hide;
@@ -1421,6 +1433,7 @@
      .map(([k, v]) => opt(k, v, k === service(s)))
      .join('')}</select></label>
  ${field('name', tr('Nom', 'Name'), s.name, 'text', 'required maxlength="60"') + field('url', 'URL · LAN', s.url, 'url', s.id ? 'readonly' : 'required')}
+ <label>${tr('Authentification', 'Authentication')}<select name="authMode">${opt('webui', tr('Compte WebUI', 'WebUI account'), s.authMode !== 'apiKey')}${opt('apiKey', tr('Clé API', 'API key'), s.authMode === 'apiKey')}</select></label>
  ${field('user', tr('Utilisateur qBittorrent', 'qBittorrent username'), '', 'text', 'autocomplete="off"') + field('secret', tr('Clé API, session ou mot de passe', 'API key, session or password') + (s.secured ? ' · ••••••••' : ''), '', 'password', 'autocomplete="new-password"') + field('minutes', tr('Intervalle (min)', 'Interval (min)'), s.minutes || 5, 'number', 'min="2" max="1440" required')}</div>
  <div id="cx-tags" class="cards">${field('crossMarkers', tr('Marqueurs cross-seed (facultatif)', 'cross-seed markers (optional)'), s.crossMarkers, 'text', 'placeholder="cross-seed-link, cross-seed" maxlength="256"')}${field('quiMarkers', tr('Marqueurs qui (facultatif)', 'qui markers (optional)'), s.quiMarkers, 'text', 'placeholder="qui-added" maxlength="256"')}</div>
  <div id="xs-help"><small>${tr('Pour le suivi de disponibilité, indiquez uniquement l’URL. Facultatif en v7, saisissez la valeur du cookie cross-seed-session dans le champ secret pour les statistiques internes. Cette session donne accès à l’interface et peut expirer.', 'For uptime checks, enter only the URL. Optionally enter the v7 cross-seed-session cookie value in the secret field for internal statistics. This session grants UI access and can expire.')}</small>${s.secured && s.type === 'cross-seed' ? check('clearSession', tr('Supprimer la session', 'Remove session'), false) : ''}</div>
@@ -1606,8 +1619,9 @@
         return;
       }
       if (a === 'import') {
-        await api('import', { id: v });
-        return load();
+        const imported = await api('import', { id: v });
+        edit = imported.id;
+        return load(tr('Collecteur importé. Testez-le puis activez la collecte.', 'Collector imported. Test it, then enable collection.'));
       }
       if (a === 'remove') {
         const choice = await confirmRemoval(client(v));
@@ -1674,6 +1688,12 @@
       filter = el.value;
       offset = 0;
       load();
+    }
+    if (el.name === 'type' || el.name === 'authMode') {
+      const fields = $('#source-form').elements;
+      fields.secret.value = '';
+      if (el.name === 'type') fields.authMode.value = 'webui';
+      else sourceFields(fields.type.value);
     }
     if (el.name === 'type') {
       $('#source-form').elements.minutes.value = {

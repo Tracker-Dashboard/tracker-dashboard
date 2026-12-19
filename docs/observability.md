@@ -12,14 +12,16 @@ Open **Observability → Collectors** as administrator. Enter a label, service t
 |---|---|---|---|
 | Prowlarr | `http://prowlarr:9696` | API key | 5 minutes |
 | Jackett | `http://jackett:9117` | API key | 60 minutes |
-| qBittorrent | `http://qbittorrent:8080` | WebUI credentials | 10 minutes |
+| qBittorrent | `http://qbittorrent:8080` | WebUI credentials or API key | 10 minutes |
 | Hydranos | `http://hydranos:8199/api/engines/hoard` | Hydranos credentials | 10 minutes |
 | cross-seed | `http://cross-seed:2468` | optional v7 session | 15 min |
 | Cross-Seed-Enhanced | `http://enhanced:2469` | optional private service | 15 min |
 | qui | `http://qui:7476` | `crossSeed` · `read` | 15 min |
 | SABnzbd | `http://sabnzbd:8080` | full API key | 5 minutes |
 
-BitTorrent clients and Observability reuse an in-memory session when the WebUI address and credentials match. Hydranos engine inventories stay separate. Editing credentials in a client does not update its imported copy.
+If your version of qBittorrent supports API keys, select **API key** and paste the key without the `Bearer` prefix. Use the WebUI address. Your proxy must forward the `Authorization` header. Both modules encrypt the key on disk. Back up `config/observe.key` with the database and protect both files. Import keeps the saved authentication method and credentials. Test the collector before enabling it.
+
+**WebUI account** — BitTorrent clients and Observability reuse an in-memory session when the WebUI address and credentials match. Hydranos engine inventories stay separate. Editing credentials in a client does not update its imported copy.
 
 If a read returns HTTP 401 or 403 after a successful read, both modules coordinate a single login and retry the read once. Continuing failures trigger a cooldown from 30 seconds to 15 minutes. A 403 at login may indicate a WebUI restriction or IP ban. Check the qBittorrent logs before retrying.
 

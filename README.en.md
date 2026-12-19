@@ -12,6 +12,7 @@ Track your ratio, buffer, bonus points and seeding torrents across BitTorrent tr
 
 ## Recent updates
 
+- **December 19, 2026 · qBittorrent** — Use an API key or a WebUI account in BitTorrent clients and Observability. Import keeps the saved authentication method and credentials.
 - **December 18, 2026 · Security** — Both Docker images now pick up Debian patches weekly. Update the browser service too if you use it.
 - **December 18, 2026 · qBittorrent** — BitTorrent clients and Observability share WebUI sessions and identify which request was denied.
 - **December 18, 2026 · Observability** — Fixed login with qBittorrent 5.3.1. You can now delete a collector and choose whether to keep or erase its history.

@@ -1,4 +1,4 @@
-import { qbitSession, forgetQbit, QbitError, type QbitResponse } from '../qbitSession.js';
+import { qbitSession, forgetQbit, QbitError, type QbitAuthMode, type QbitResponse } from '../qbitSession.js';
 import { hydranosEndpoint } from '../hydranos.js';
 import http from 'node:http';
 import https from 'node:https';
@@ -14,6 +14,7 @@ export type Source = {
   quiMarkers?: string;
   instanceIds?: number[];
   url: string;
+  authMode?: QbitAuthMode;
   user: string;
   secret: string;
   enabled: boolean;
@@ -33,7 +34,7 @@ export function seal(value: string) {
     c = createCipheriv('aes-256-gcm', key(), iv);
   return Buffer.concat([iv, c.update(value, 'utf8'), c.final(), c.getAuthTag()]).toString('base64');
 }
-function open(value: string) {
+export function open(value: string) {
   const b = Buffer.from(value, 'base64'),
     c = createDecipheriv('aes-256-gcm', key(), b.subarray(0, 12));
   c.setAuthTag(b.subarray(-16));
@@ -56,7 +57,7 @@ export function lan(ip: string) {
   return /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip) && !ip.endsWith('.255');
 }
 export function forgetSourceSession(s: Source) {
-  if (s.type !== 'qbit') return;
+  if (s.type !== 'qbit' || s.authMode === 'apiKey') return;
   try {
     const configured = endpoint(s.url);
     forgetQbit(hydranosEndpoint(configured)?.base ?? configured, s.user || '', s.secret ? open(s.secret) : '');
@@ -78,6 +79,7 @@ export async function connect(s: Source, signal?: AbortSignal) {
     params: Record<string, string> = {},
     body?: string,
     cookie = '',
+    authorization?: string,
   ): Promise<QbitResponse> {
     const u = new URL(url + path);
     if (s.type === 'jackett') params.apikey = secret;
@@ -92,7 +94,8 @@ export async function connect(s: Source, signal?: AbortSignal) {
       requireValid(/^[A-Za-z0-9._%~-]+$/.test(secret));
       headers.Cookie = 'cross-seed-session=' + secret;
     }
-    if (cookie) headers.Cookie = cookie;
+    if (authorization) headers.Authorization = authorization;
+    else if (cookie) headers.Cookie = cookie;
     if (body) headers['Content-Type'] = 'application/x-www-form-urlencoded';
     return new Promise<QbitResponse>((resolve, reject) => {
       const req = (u.protocol === 'https:' ? https : http).request(
@@ -129,11 +132,11 @@ export async function connect(s: Source, signal?: AbortSignal) {
     });
   }
   const get = s.type === 'qbit'
-    ? await qbitSession(url, s.user || '', secret, (form) => request('/api/v2/auth/login', {}, form))
+    ? await qbitSession(url, s.user || '', secret, (form) => request('/api/v2/auth/login', {}, form), s.authMode)
     : undefined;
   async function read(path: string, params: Record<string, string> = {}, body?: string, xml = false): Promise<any> {
     const response = get
-      ? await get(path, (cookie) => request(path, params, undefined, cookie))
+      ? await get(path, (cookie, authorization) => request(path, params, undefined, cookie, authorization))
       : await request(path, params, body);
     if (response.status !== 200) throw Error('HTTP ' + response.status);
     if (xml) return response.data;
