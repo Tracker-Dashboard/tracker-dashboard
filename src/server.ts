@@ -2240,8 +2240,10 @@ function betaClientLogName(client: BetaQbitClient): string {
 // de clients ayant contribue, pour l'étiquette (qBit / Rto / qBit Rto). On réutilise le même
 // matching host d'annonce -> tracker que l'onglet beta (mappings manuels + heuristique).
 // Retourne une map vide si aucune synchro BitTorrent n'a encore tourne (betaQbitStats en mémoire).
-function qbitSeedingByTrackerId(trackers: TrackerConfig[]): Map<string, { count: number; types: Set<string> }> {
-  const result = new Map<string, { count: number; types: Set<string> }>();
+// lastAddedAt : date d'ajout au client du torrent le plus récent, hors torrents injectés par une
+// instance cross-seed déclarée (ils ne correspondent pas à un téléchargement choisi).
+function qbitSeedingByTrackerId(trackers: TrackerConfig[]): Map<string, { count: number; types: Set<string>; lastAddedAt: string | null }> {
+  const result = new Map<string, { count: number; types: Set<string>; lastAddedAt: string | null }>();
   if (betaQbitStats.length === 0) return result;
   const settings = loadBetaSettings();
   const clientType = new Map(settings.qbitClients.map(client => [client.id, client.type === 'rutorrent' ? 'rutorrent' : 'qbittorrent']));
@@ -2265,8 +2267,12 @@ function qbitSeedingByTrackerId(trackers: TrackerConfig[]): Map<string, { count:
   for (const item of betaQbitStats) {
     const trackerId = resolveTorrentTrackerId(item, trackerHosts, accountByKey, trackers);
     if (!trackerId) continue;
-    const entry = result.get(trackerId) ?? { count: 0, types: new Set<string>() };
+    const entry = result.get(trackerId) ?? { count: 0, types: new Set<string>(), lastAddedAt: null };
     entry.count += item.seedingCount;
+    for (const torrent of item.torrents) {
+      if (!torrent.addedAt || torrent.crossSeedInstanceIds.length) continue;
+      if (!entry.lastAddedAt || Date.parse(torrent.addedAt) > Date.parse(entry.lastAddedAt)) entry.lastAddedAt = torrent.addedAt;
+    }
     const type = clientType.get(item.clientId);
     if (type) entry.types.add(type);
     result.set(trackerId, entry);
@@ -2881,6 +2887,7 @@ export async function start(): Promise<void> {
         ...stat,
         qbitSeeding: entry ? entry.count : null,
         qbitSeedingTypes: entry ? [...entry.types] : [],
+        qbitLastAddedAt: entry ? entry.lastAddedAt : null,
         // Prérequis du tracker (badges UI) : cookie de session collé / runtime navigateur.
         requiresCookie: Boolean(config?.login?.cookieOnly),
         requiresBrowser: config?.fetch?.mode === 'browser',
