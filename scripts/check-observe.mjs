@@ -262,6 +262,15 @@ try {
   install(app, async () => {});
   const apiKey = 'synthetic-key_53';
   let bearerReads = 0, unexpected = 0;
+  app.post('/rpc', express.text({ type: 'text/xml' }), (req, res) => {
+    const reply = (values) => res.type('xml').send('<array><data>' +
+      values.map(v => '<value><string>' + v + '</string></value>').join('') + '</data></array>');
+    if (req.body.includes('<methodName>t.multicall</methodName>')) return reply([ann]);
+    if (!req.body.includes('<methodName>d.multicall2</methodName>')) return reply([]);
+    if (!req.body.includes('d.custom=addtime') || req.body.includes('d.creation_date')) return res.sendStatus(400);
+    return reply(['1700000000', '', '1600000000', '1800000000'].flatMap((added, i) =>
+      ['hash' + i, 'Mock', 1, 100, 100, 100, 1000, 1, ['cross-seed', '', '', 'cross-seed-link'][i], added, 1710000000]));
+  });
   app.use('/key/api/v2', (req, res) => {
     if (req.method !== 'GET' || req.headers.cookie || req.originalUrl.includes(apiKey) || req.path.startsWith('/auth/')) {
       unexpected++;
@@ -522,7 +531,25 @@ try {
   await assert.rejects(collect(service, { read: async () => ({ runs: [{}] }) }, {}, cut));
   const qs = { ...q, url, user: 'demo', secret: seal(secret) };
   // Drive both real adapters through one simulated WebUI, including a concurrent expiry.
-  const { fetchQbitClient, sanitizeBetaSettings, saveBetaSettingsPayload } = await import('../dist/server.js');
+  const { fetchQbitClient, fetchRutorrentClient, qbitSeedingByTrackerId, sanitizeBetaSettings, saveBetaSettingsPayload } = await import('../dist/server.js');
+  setJsonSetting('beta_settings', {
+    crossSeedInstances: ['cross-seed', 'qui'].map(provider => ({
+      id: provider, provider, clientIds: ['rt'], enabled: true, markers: [],
+    })),
+  });
+  const [rt] = await fetchRutorrentClient({ id: 'rt', type: 'rutorrent', baseUrl: url + '/rpc', label: 'RT' });
+  setJsonSetting('beta_settings', {});
+  assert.equal(rt.torrents.length, 4);
+  assert.equal(rt.torrents[0].isCrossSeed, true);
+  assert.deepEqual(rt.torrents[0].crossSeedInstanceIds, []);
+  assert.deepEqual(rt.torrents[3].crossSeedInstanceIds, ['cross-seed']);
+  assert.equal(rt.torrents[1].addedAt, null);
+  const trackerSummary = () => qbitSeedingByTrackerId(
+    [{ id: 'demo', baseUrl: 'https://tracker.example.org' }], [rt]).get('demo');
+  assert.equal(trackerSummary().lastAddedAt, new Date(1600000000000).toISOString());
+  assert.equal(trackerSummary().count, 4);
+  rt.torrents[2].addedAt = null;
+  assert.equal(trackerSummary().lastAddedAt, null);
   const rawKey = { id: 'keyclient', type: 'qbittorrent', baseUrl: url + '/key/api/v2/', label: 'API',
     authMode: 'apiKey', password: apiKey, enabled: true };
   const saveClient = (client) => saveBetaSettingsPayload({ qbitClients: [client] });

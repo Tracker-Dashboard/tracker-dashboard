@@ -16,7 +16,7 @@ import { SingleFlight } from './singleFlight.js';
 import { getFlareSolverrStatus, getTrawlStatus } from './flareSolverr.js';
 import {
   cleanCrossSeedBaseUrl,
-  detectCrossSeedInstanceIds,
+  detectCrossSeed,
   normalizeCrossSeedClientIds,
   normalizeCrossSeedMarkers,
   type CrossSeedInstanceConfig,
@@ -329,6 +329,7 @@ interface QbitTrackerAggregate {
     seedTimeSeconds: number | null;
     category: string;
     tags: string[];
+    isCrossSeed: boolean;
     crossSeedInstanceIds: string[];
   }>;
 }
@@ -2240,9 +2241,11 @@ function betaClientLogName(client: BetaQbitClient): string {
 // de clients ayant contribue, pour l'étiquette (qBit / Rto / qBit Rto). On réutilise le même
 // matching host d'annonce -> tracker que l'onglet beta (mappings manuels + heuristique).
 // Retourne une map vide si aucune synchro BitTorrent n'a encore tourne (betaQbitStats en mémoire).
-function qbitSeedingByTrackerId(trackers: TrackerConfig[]): Map<string, { count: number; types: Set<string> }> {
-  const result = new Map<string, { count: number; types: Set<string> }>();
-  if (betaQbitStats.length === 0) return result;
+// lastAddedAt : date d'ajout au client du torrent le plus récent, hors torrents injectés par une
+// instance cross-seed déclarée (ils ne correspondent pas à un téléchargement choisi).
+export function qbitSeedingByTrackerId(trackers: TrackerConfig[], groups: QbitTrackerAggregate[]): Map<string, { count: number; types: Set<string>; lastAddedAt: string | null }> {
+  const result = new Map<string, { count: number; types: Set<string>; lastAddedAt: string | null }>();
+  if (groups.length === 0) return result;
   const settings = loadBetaSettings();
   const clientType = new Map(settings.qbitClients.map(client => [client.id, client.type === 'rutorrent' ? 'rutorrent' : 'qbittorrent']));
   const trackerHosts = new Map<string, string>();
@@ -2262,11 +2265,15 @@ function qbitSeedingByTrackerId(trackers: TrackerConfig[]): Map<string, { count:
     trackerHosts.set(hostDomainKey(host), mapping.trackerId);
   }
   const accountByKey = new Map(settings.accountAnnounceMappings.map(mapping => [mapping.key, mapping.trackerId]));
-  for (const item of betaQbitStats) {
+  for (const item of groups) {
     const trackerId = resolveTorrentTrackerId(item, trackerHosts, accountByKey, trackers);
     if (!trackerId) continue;
-    const entry = result.get(trackerId) ?? { count: 0, types: new Set<string>() };
+    const entry = result.get(trackerId) ?? { count: 0, types: new Set<string>(), lastAddedAt: null };
     entry.count += item.seedingCount;
+    for (const torrent of item.torrents) {
+      if (!torrent.addedAt || torrent.isCrossSeed) continue;
+      if (!entry.lastAddedAt || Date.parse(torrent.addedAt) > Date.parse(entry.lastAddedAt)) entry.lastAddedAt = torrent.addedAt;
+    }
     const type = clientType.get(item.clientId);
     if (type) entry.types.add(type);
     result.set(trackerId, entry);
@@ -2316,7 +2323,8 @@ function cleanClientBaseUrl(value: string): string {
 function unixSecondsToIso(value: unknown): string | null {
   const seconds = Number(value);
   if (!Number.isFinite(seconds) || seconds <= 0) return null;
-  return new Date(seconds * 1000).toISOString();
+  const date = new Date(seconds * 1000);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : null;
 }
 
 function finiteSeconds(value: unknown): number | null {
@@ -2453,7 +2461,7 @@ export async function fetchQbitClient(client: BetaQbitClient): Promise<QbitTrack
       seedTimeSeconds: finiteSeconds(torrent.seeding_time),
       category,
       tags,
-      crossSeedInstanceIds: detectCrossSeedInstanceIds(crossSeedInstances, client.id, category, tags),
+      ...detectCrossSeed(crossSeedInstances, client.id, category, tags),
     });
     groups.set(groupKey, existing);
   }
@@ -2509,7 +2517,7 @@ function xmlRpcHasFault(xml: string): boolean {
   return /<fault>/i.test(xml);
 }
 
-async function fetchRutorrentClient(client: BetaQbitClient): Promise<QbitTrackerAggregate[]> {
+export async function fetchRutorrentClient(client: BetaQbitClient): Promise<QbitTrackerAggregate[]> {
   const baseUrl = cleanClientBaseUrl(client.baseUrl);
   const crossSeedInstances = loadBetaSettings().crossSeedInstances;
   betaLog(`${betaClientLogName(client)}: scan ruTorrent/rTorrent sur ${baseUrl}`);
@@ -2532,7 +2540,9 @@ async function fetchRutorrentClient(client: BetaQbitClient): Promise<QbitTracker
   try {
     xml = await rtorrentRpc(client, 'd.multicall2', [
       ...baseFields,
-      'd.creation_date=',
+      // Le plugin seedingtime de ruTorrent enregistre addtime à l’insertion.
+      // Sans cette valeur, la date d’ajout reste inconnue.
+      'd.custom=addtime',
       'd.timestamp.finished=',
     ]);
     if (xmlRpcHasFault(xml)) throw new Error(responsePreview(xml));
@@ -2547,7 +2557,7 @@ async function fetchRutorrentClient(client: BetaQbitClient): Promise<QbitTracker
   let trackerDetailCalls = 0;
   let unknownSkipped = 0;
   for (let i = 0; i + fieldCount - 1 < scalars.length; i += fieldCount) {
-    const [hash, name, stateRaw, sizeRaw, upRaw, downRaw, ratioRaw, completeRaw, labelRaw, creationRaw, finishedRaw] = scalars.slice(i, i + fieldCount);
+    const [hash, name, stateRaw, sizeRaw, upRaw, downRaw, ratioRaw, completeRaw, labelRaw, addedRaw, finishedRaw] = scalars.slice(i, i + fieldCount);
     let announce = '';
     try {
       trackerDetailCalls += 1;
@@ -2600,11 +2610,11 @@ async function fetchRutorrentClient(client: BetaQbitClient): Promise<QbitTracker
       uploadedBytes: up,
       downloadedBytes: down,
       ratio: Number.isFinite(Number(ratioRaw)) ? Number(ratioRaw) / 1000 : null,
-      addedAt: unixSecondsToIso(creationRaw),
+      addedAt: unixSecondsToIso(addedRaw),
       seedTimeSeconds,
       category: labelRaw || '',
       tags: labelRaw ? [labelRaw] : [],
-      crossSeedInstanceIds: detectCrossSeedInstanceIds(crossSeedInstances, client.id, labelRaw, labelRaw ? [labelRaw] : []),
+      ...detectCrossSeed(crossSeedInstances, client.id, labelRaw, labelRaw ? [labelRaw] : []),
     });
     groups.set(groupKey, existing);
   }
@@ -2872,7 +2882,7 @@ export async function start(): Promise<void> {
       });
     }
     trackers = normalizeTrackerConfigs();
-    const qbitSeeding = qbitSeedingByTrackerId(trackers);
+    const qbitSeeding = qbitSeedingByTrackerId(trackers, betaQbitStats);
     const trackerById = new Map(trackers.map(tracker => [tracker.id, tracker]));
     const stats = applyTrackerOrder(visibleStats(trackers)).map(stat => {
       const entry = qbitSeeding.get(stat.id);
@@ -2881,6 +2891,7 @@ export async function start(): Promise<void> {
         ...stat,
         qbitSeeding: entry ? entry.count : null,
         qbitSeedingTypes: entry ? [...entry.types] : [],
+        qbitLastAddedAt: entry ? entry.lastAddedAt : null,
         // Prérequis du tracker (badges UI) : cookie de session collé / runtime navigateur.
         requiresCookie: Boolean(config?.login?.cookieOnly),
         requiresBrowser: config?.fetch?.mode === 'browser',

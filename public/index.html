@@ -3520,6 +3520,22 @@
     return formatDateTime(stat.lastLoginAt || stat.lastUpdated);
   }
 
+  // Date d'ajout au client BitTorrent du torrent le plus récent de ce tracker (hors cross-seed).
+  // Absente si aucun client n'est synchronisé ou aucun torrent n'est rattaché au tracker.
+  function lastDownloadText(stat) {
+    return stat.qbitLastAddedAt ? formatDateTime(stat.qbitLastAddedAt) : '<span class="cell-muted">—</span>';
+  }
+
+  const LAST_DOWNLOAD_TITLE = 'Ajout le plus récent dans le client BitTorrent, hors torrents cross-seed';
+
+  // Pied de carte : la ligne « Dernier DL » n'apparaît que si la date est connue.
+  function cardFooter(stat) {
+    const lastDownload = stat.qbitLastAddedAt
+      ? `<br><span title="${LAST_DOWNLOAD_TITLE}">Dernier DL : ${formatDateTime(stat.qbitLastAddedAt)}</span>`
+      : '';
+    return `<div class="card-footer">Dernière connexion : ${lastLoginText(stat)}${lastDownload}</div>`;
+  }
+
   function editTrackerButton(stat) {
     return `
       <button class="card-refresh card-edit-btn" data-tracker="${escapeHtml(stat.id)}" onclick="openTrackerEdit(this.dataset.tracker)" title="Éditer ce tracker" aria-label="Éditer ce tracker">
@@ -6691,6 +6707,7 @@
     switch (key) {
       case 'name':     return stat.name.toLowerCase();
       case 'lastconn': return new Date(stat.lastLoginAt || stat.lastUpdated).getTime() || 0;
+      case 'lastdl':   return Date.parse(stat.qbitLastAddedAt || '') || 0;
       case 'download': return toNum(f.downloadedBytes);
       case 'upload':   return toNum(f.uploadedBytes);
       case 'ratio':    return toNum(computedRatio(f));
@@ -6867,7 +6884,7 @@
           ${reachabilityLine}
           ${qbitSeeding}
           ${incidentBox}
-          <div class="card-footer">Dernière connexion : ${lastLoginText(stat)}</div>
+          ${cardFooter(stat)}
         </div>`;
     }
 
@@ -6928,7 +6945,7 @@
         <div class="stats">${hasXpFields ? xpGrid : standardGrid}
         </div>
         ${stat.stale || (stat.loginError && expandedIncidents.has(stat.id)) ? renderIncidentBox(stat) : ''}
-        <div class="card-footer">Dernière connexion : ${lastLoginText(stat)}</div>
+        ${cardFooter(stat)}
       </div>`;
   }
 
@@ -7007,6 +7024,7 @@
         <td><button class="row-refresh" data-tracker="${id}" onclick="refreshTracker(this.dataset.tracker, this)" title="Rafraîchir ce tracker">MàJ</button></td>
         <td class="cell-name">${trackerName(stat)}${rowMpBadge(stat)}<a class="row-fiche-btn" href="${escapeHtml(routeHash('fiche', stat.id))}" title="Ouvrir la fiche du tracker" aria-label="Ouvrir la fiche">Fiche</a></td>
         <td class="cell-muted">${formatDateTime(stat.lastLoginAt || stat.lastUpdated)}</td>
+        <td class="cell-muted" title="${LAST_DOWNLOAD_TITLE}">${lastDownloadText(stat)}</td>
         <td>${rowScheduleCell(stat)}</td>
         <td class="num">${dl}</td>
         <td class="num">${ul}</td>
@@ -7026,7 +7044,7 @@
       : '';
     const subRow = `
       <tr class="row-expanded">
-        <td colspan="11">
+        <td colspan="12">
           <div class="row-expanded-inner">
             <div class="row-error-msg">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;margin-top:1px">
@@ -7061,6 +7079,7 @@
             ${th('', 'MàJ')}
             ${th('name', 'Tracker')}
             ${th('lastconn', 'Dern. conn.')}
+            ${th('lastdl', 'Dern. DL')}
             ${th('', 'Conn. auto')}
             ${th('download', 'Download')}
             ${th('upload', 'Upload')}
