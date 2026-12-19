@@ -16,7 +16,7 @@ import { SingleFlight } from './singleFlight.js';
 import { getFlareSolverrStatus, getTrawlStatus } from './flareSolverr.js';
 import {
   cleanCrossSeedBaseUrl,
-  detectCrossSeedInstanceIds,
+  detectCrossSeed,
   normalizeCrossSeedClientIds,
   normalizeCrossSeedMarkers,
   type CrossSeedInstanceConfig,
@@ -329,6 +329,7 @@ interface QbitTrackerAggregate {
     seedTimeSeconds: number | null;
     category: string;
     tags: string[];
+    isCrossSeed: boolean;
     crossSeedInstanceIds: string[];
   }>;
 }
@@ -2270,7 +2271,7 @@ export function qbitSeedingByTrackerId(trackers: TrackerConfig[], groups: QbitTr
     const entry = result.get(trackerId) ?? { count: 0, types: new Set<string>(), lastAddedAt: null };
     entry.count += item.seedingCount;
     for (const torrent of item.torrents) {
-      if (!torrent.addedAt || torrent.crossSeedInstanceIds.length) continue;
+      if (!torrent.addedAt || torrent.isCrossSeed) continue;
       if (!entry.lastAddedAt || Date.parse(torrent.addedAt) > Date.parse(entry.lastAddedAt)) entry.lastAddedAt = torrent.addedAt;
     }
     const type = clientType.get(item.clientId);
@@ -2460,7 +2461,7 @@ export async function fetchQbitClient(client: BetaQbitClient): Promise<QbitTrack
       seedTimeSeconds: finiteSeconds(torrent.seeding_time),
       category,
       tags,
-      crossSeedInstanceIds: detectCrossSeedInstanceIds(crossSeedInstances, client.id, category, tags),
+      ...detectCrossSeed(crossSeedInstances, client.id, category, tags),
     });
     groups.set(groupKey, existing);
   }
@@ -2613,7 +2614,7 @@ export async function fetchRutorrentClient(client: BetaQbitClient): Promise<Qbit
       seedTimeSeconds,
       category: labelRaw || '',
       tags: labelRaw ? [labelRaw] : [],
-      crossSeedInstanceIds: detectCrossSeedInstanceIds(crossSeedInstances, client.id, labelRaw, labelRaw ? [labelRaw] : []),
+      ...detectCrossSeed(crossSeedInstances, client.id, labelRaw, labelRaw ? [labelRaw] : []),
     });
     groups.set(groupKey, existing);
   }

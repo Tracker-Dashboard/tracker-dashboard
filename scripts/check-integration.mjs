@@ -705,7 +705,7 @@ const shipsCrossSeedIntegration = (
   && html.includes('data-field="clientIds"')
   && server.includes("app.post('/api/beta/cross-seed/test'")
   && server.includes("app.get('/api/beta/cross-seed/summary'")
-  && server.includes('detectCrossSeedInstanceIds')
+  && server.includes('detectCrossSeed(crossSeedInstances,')
   && server.includes('normalizeCrossSeedClientIds')
 );
 if (!shipsCrossSeedIntegration) {

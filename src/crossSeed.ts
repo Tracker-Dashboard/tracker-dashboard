@@ -31,12 +31,12 @@ function matchesMarker(value: string, marker: string): boolean {
   return value === marker || value.endsWith(`.${marker}`);
 }
 
-export function detectCrossSeedInstanceIds(
+export function detectCrossSeed(
   instances: CrossSeedInstanceConfig[],
   clientId: string,
   category: unknown,
   tags: unknown,
-): string[] {
+): { isCrossSeed: boolean; crossSeedInstanceIds: string[] } {
   const normalizedCategory = String(category ?? '').trim().toLowerCase();
   const normalizedTags = (Array.isArray(tags) ? tags : String(tags ?? '').split(','))
     .map(tag => String(tag).trim().toLowerCase())
@@ -50,7 +50,16 @@ export function detectCrossSeedInstanceIds(
     )))
     .map(instance => instance.id);
   // A shared tag is evidence of cross-seeding, not of which service injected it.
-  return ids.length === 1 ? ids : [];
+  return { isCrossSeed: ids.length > 0, crossSeedInstanceIds: ids.length === 1 ? ids : [] };
+}
+
+export function detectCrossSeedInstanceIds(
+  instances: CrossSeedInstanceConfig[],
+  clientId: string,
+  category: unknown,
+  tags: unknown,
+): string[] {
+  return detectCrossSeed(instances, clientId, category, tags).crossSeedInstanceIds;
 }
 
 export function cleanCrossSeedBaseUrl(value: unknown, qui = false): string {
