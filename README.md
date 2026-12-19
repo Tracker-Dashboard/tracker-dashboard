@@ -12,12 +12,12 @@ Suivez le ratio, le buffer, les points bonus et les torrents en seed de vos trac
 
 ## Dernières nouveautés
 
-- **19 décembre 2026 · qBittorrent** — Utilisez une clé API ou un compte WebUI dans Clients BitTorrent et Observabilité. L’import reprend le mode et les identifiants enregistrés.
-- **18 décembre 2026 · Sécurité** — Les deux images Docker intègrent les correctifs Debian chaque semaine. Mettez à jour aussi le service navigateur si vous l’utilisez.
-- **18 décembre 2026 · qBittorrent** — Clients BitTorrent et Observabilité partagent la session WebUI et précisent à quelle étape un accès est refusé.
-- **18 décembre 2026 · Observabilité** — Connexion à qBittorrent 5.3.1 corrigée. Vous pouvez supprimer un collecteur et choisir de conserver ou d’effacer son historique.
-- **18 décembre 2026 · [Cross-seeding](docs/observabilite.md#cross-seeding)** — Par tracker, comparez les recherches de Prowlarr, les ajouts signalés par cross-seed ou qui et les torrents en seed dans qBittorrent ou Hydranos.
-- **17 décembre 2026 · [Observabilité BitTorrent et Usenet](docs/observabilite.md)** — Voyez quelles applications interrogent vos indexeurs, comparez leurs résultats et suivez les transferts.
+- **19 décembre 2026 · qBittorrent** : Utilisez une clé API ou un compte WebUI dans Clients BitTorrent et Observabilité. L’import reprend le mode et les identifiants enregistrés.
+- **18 décembre 2026 · Sécurité** : Les deux images Docker intègrent les correctifs Debian chaque semaine. Mettez à jour aussi le service navigateur si vous l’utilisez.
+- **18 décembre 2026 · qBittorrent** : Clients BitTorrent et Observabilité partagent la session WebUI et précisent à quelle étape un accès est refusé.
+- **18 décembre 2026 · Observabilité** : Connexion à qBittorrent 5.3.1 corrigée. Vous pouvez supprimer un collecteur et choisir de conserver ou d’effacer son historique.
+- **18 décembre 2026 · [Cross-seeding](docs/observabilite.md#cross-seeding)** : Par tracker, comparez les recherches de Prowlarr, les ajouts signalés par cross-seed ou qui et les torrents en seed dans qBittorrent ou Hydranos.
+- **17 décembre 2026 · [Observabilité BitTorrent et Usenet](docs/observabilite.md)** : Voyez quelles applications interrogent vos indexeurs, comparez leurs résultats et suivez les transferts.
 
 [Historique des nouveautés](docs/nouveautes.md)
 
@@ -43,9 +43,9 @@ Sauvegardez le dossier `./config`. Il contient vos accès, vos réglages et votr
 
 ## Guides
 
-- [Configuration avancée](docs/configuration.md) — Cookies, double authentification, comptes multiples, clients BitTorrent, notifications et proxies.
-- [Observabilité](docs/observabilite.md) — Configurer les collecteurs, comprendre les noms remontés par Prowlarr et suivre les transferts.
-- [Prometheus et Grafana](grafana/README.md) — Export des métriques et tableau de bord.
+- [Configuration avancée](docs/configuration.md) : Cookies, double authentification, comptes multiples, clients BitTorrent, notifications et proxies.
+- [Observabilité](docs/observabilite.md) : Configurer les collecteurs, comprendre les noms remontés par Prowlarr et suivre les transferts.
+- [Prometheus et Grafana](grafana/README.md) : Export des métriques et tableau de bord.
 
 ---
 

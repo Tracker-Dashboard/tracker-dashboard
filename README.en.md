@@ -12,12 +12,12 @@ Track your ratio, buffer, bonus points and seeding torrents across BitTorrent tr
 
 ## Recent updates
 
-- **December 19, 2026 · qBittorrent** — Use an API key or a WebUI account in BitTorrent clients and Observability. Import keeps the saved authentication method and credentials.
-- **December 18, 2026 · Security** — Both Docker images now pick up Debian patches weekly. Update the browser service too if you use it.
-- **December 18, 2026 · qBittorrent** — BitTorrent clients and Observability share WebUI sessions and identify which request was denied.
-- **December 18, 2026 · Observability** — Fixed login with qBittorrent 5.3.1. You can now delete a collector and choose whether to keep or erase its history.
-- **December 18, 2026 · [Cross-seeding](docs/observability.md#cross-seeding)** — Compare Prowlarr searches, additions from cross-seed and qui, and torrents actually seeding in qBittorrent or Hydranos.
-- **December 17, 2026 · [BitTorrent and Usenet observability](docs/observability.md)** — See which apps query your indexers, compare results and track transfers.
+- **December 19, 2026 · qBittorrent**: Use an API key or a WebUI account in BitTorrent clients and Observability. Import keeps the saved authentication method and credentials.
+- **December 18, 2026 · Security**: Both Docker images now pick up Debian patches weekly. Update the browser service too if you use it.
+- **December 18, 2026 · qBittorrent**: BitTorrent clients and Observability share WebUI sessions and identify which request was denied.
+- **December 18, 2026 · Observability**: Fixed login with qBittorrent 5.3.1. You can now delete a collector and choose whether to keep or erase its history.
+- **December 18, 2026 · [Cross-seeding](docs/observability.md#cross-seeding)**: Compare Prowlarr searches, additions from cross-seed and qui, and torrents actually seeding in qBittorrent or Hydranos.
+- **December 17, 2026 · [BitTorrent and Usenet observability](docs/observability.md)**: See which apps query your indexers, compare results and track transfers.
 
 [Update history](docs/changes.md)
 
@@ -43,9 +43,9 @@ Of the [78 built-in trackers](docs/trackers.md), 24 offer an API option for stat
 
 ## Guides
 
-- [Advanced configuration](docs/configuration.en.md) — Cookies, two-factor authentication, multiple accounts, BitTorrent clients, notifications and proxies.
-- [Observability](docs/observability.md) — Connect collectors, identify application names reported by Prowlarr and track transfers.
-- [Prometheus and Grafana](grafana/README.md) — Metrics export and dashboard.
+- [Advanced configuration](docs/configuration.en.md): Cookies, two-factor authentication, multiple accounts, BitTorrent clients, notifications and proxies.
+- [Observability](docs/observability.md): Connect collectors, identify application names reported by Prowlarr and track transfers.
+- [Prometheus and Grafana](grafana/README.md): Metrics export and dashboard.
 
 ---
 
