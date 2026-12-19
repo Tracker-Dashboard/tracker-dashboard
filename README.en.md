@@ -12,6 +12,7 @@ Track your ratio, buffer, bonus points and seeding torrents across BitTorrent tr
 
 ## Recent updates
 
+- **December 19, 2026 · Last DL** Cards and the rows view show the latest addition per tracker among torrents still in your clients, excluding detected cross-seeds. For ruTorrent, only torrents with an `addtime` recorded by the `seedingtime` plugin count.
 - **December 19, 2026 · qBittorrent**: Use an API key or a WebUI account in BitTorrent clients and Observability. Import keeps the saved authentication method and credentials.
 - **December 18, 2026 · Security**: Both Docker images now pick up Debian patches weekly. Update the browser service too if you use it.
 - **December 18, 2026 · qBittorrent**: BitTorrent clients and Observability share WebUI sessions and identify which request was denied.
