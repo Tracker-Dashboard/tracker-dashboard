@@ -3521,15 +3521,19 @@
   }
 
   // Date d'ajout au client BitTorrent du torrent le plus récent de ce tracker (hors cross-seed).
-  // « - » si aucun client n'est synchronisé ou aucun torrent n'est rattaché au tracker.
+  // Absente si aucun client n'est synchronisé ou aucun torrent n'est rattaché au tracker.
   function lastDownloadText(stat) {
-    return stat.qbitLastAddedAt ? formatDateTime(stat.qbitLastAddedAt) : '-';
+    return stat.qbitLastAddedAt ? formatDateTime(stat.qbitLastAddedAt) : '<span class="cell-muted">—</span>';
   }
 
   const LAST_DOWNLOAD_TITLE = 'Ajout le plus récent dans le client BitTorrent, hors torrents cross-seed';
 
+  // Pied de carte : la ligne « Dernier DL » n'apparaît que si la date est connue.
   function cardFooter(stat) {
-    return `<div class="card-footer">Dernière connexion : ${lastLoginText(stat)}<br><span title="${LAST_DOWNLOAD_TITLE}">Dernier DL : ${lastDownloadText(stat)}</span></div>`;
+    const lastDownload = stat.qbitLastAddedAt
+      ? `<br><span title="${LAST_DOWNLOAD_TITLE}">Dernier DL : ${formatDateTime(stat.qbitLastAddedAt)}</span>`
+      : '';
+    return `<div class="card-footer">Dernière connexion : ${lastLoginText(stat)}${lastDownload}</div>`;
   }
 
   function editTrackerButton(stat) {
