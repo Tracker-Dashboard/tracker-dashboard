@@ -987,6 +987,12 @@
       padding: 9px 0;
       border-top: 1px solid var(--border);
     }
+    .beta-form-row[data-beta-qbit] { grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr)); }
+    @media (min-width: 1450px) {
+      .beta-form-row[data-beta-qbit] { grid-template-columns: 140px minmax(0,1fr) minmax(0,2fr) minmax(124px,1fr) minmax(0,1fr) minmax(0,1fr) 80px 132px auto; }
+      .beta-form-row[data-beta-qbit]:has([data-field="authMode"]:disabled) { grid-template-columns: 140px minmax(0,1fr) minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) 80px 132px auto; }
+      .beta-form-row[data-beta-qbit]:has([data-field="username"]:disabled) .beta-field:has([data-field="password"]) { grid-column: span 2; }
+    }
     .beta-form-row:first-child { border-top: 0; padding-top: 0; }
     .beta-form-row[data-beta-cross-seed] { grid-template-columns: 152px minmax(120px,1fr) minmax(180px,2fr) minmax(145px,1.3fr) minmax(135px,1.3fr) 82px; }
     .beta-form-row[data-beta-cross-seed] > :last-child { grid-column: 1/-1; justify-content: flex-end; }
@@ -5601,17 +5607,39 @@
     return best && best.score >= 12 ? best : null;
   }
 
+  function updateQbitAuth(el, reset = true) {
+    const row = el.closest('[data-beta-qbit]');
+    const field = name => row.querySelector('[data-field="' + name + '"]');
+    const mode = field('authMode');
+    const secret = field('password');
+    const user = field('username');
+    mode.disabled = field('type').value === 'rutorrent' || /\/api\/engines\/[^/]+\/?$/.test(field('baseUrl').value.trim());
+    if (mode.disabled) mode.value = 'webui';
+    const api = mode.value === 'apiKey';
+    mode.parentElement.style.display = mode.disabled ? 'none' : '';
+    user.parentElement.style.display = api ? 'none' : '';
+    user.disabled = api;
+    if (api) user.value = '';
+    if (reset && (el !== field('baseUrl') || secret.value === '••••••••' || mode.disabled)) secret.value = '';
+    secret.previousElementSibling.textContent = api ? 'Clé API qBittorrent' : 'Mot de passe';
+    secret.placeholder = api ? 'Clé seule, sans Bearer' : '';
+  }
+
   function renderBetaQbitClients() {
     const container = document.getElementById('beta-qbit-clients');
     if (!container) return;
     const clients = betaSettings.qbitClients || [];
     container.innerHTML = clients.map((client, idx) => `
-      <div class="beta-form-row" data-beta-qbit="${idx}" style="grid-template-columns: 130px minmax(0,1fr) minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) 80px 132px auto">
-        <div class="beta-field"><label>Type</label><select data-field="type"><option value="qbittorrent" ${client.type !== 'rutorrent' ? 'selected' : ''}>qBittorrent</option><option value="rutorrent" ${client.type === 'rutorrent' ? 'selected' : ''}>ruTorrent / rTorrent</option></select></div>
+      <div class="beta-form-row" data-beta-qbit="${idx}">
+        <div class="beta-field"><label>Type</label><select data-field="type" onchange="updateQbitAuth(this)"><option value="qbittorrent" ${client.type !== 'rutorrent' ? 'selected' : ''}>qBittorrent</option><option value="rutorrent" ${client.type === 'rutorrent' ? 'selected' : ''}>ruTorrent / rTorrent</option></select></div>
         <div class="beta-field"><label>Nom</label><input data-field="label" value="${escapeHtml(client.label || '')}" placeholder="Seedbox principale"></div>
-        <div class="beta-field"><label>URL API</label><input data-field="baseUrl" value="${escapeHtml(client.baseUrl || '')}" placeholder="qBit: https://qb.example · ruTorrent: https://rt.example/RPC2"></div>
+        <div class="beta-field"><label>URL API</label><input data-field="baseUrl" onchange="updateQbitAuth(this)" value="${escapeHtml(client.baseUrl || '')}" placeholder="qBit: https://qb.example · ruTorrent: https://rt.example/RPC2"></div>
+        <div class="beta-field"><label>Authentification</label><select data-field="authMode" onchange="updateQbitAuth(this)">
+          <option value="webui">Compte WebUI</option>
+          <option value="apiKey" ${client.authMode === 'apiKey' ? 'selected' : ''}>Clé API</option>
+        </select></div>
         <div class="beta-field"><label>Utilisateur</label><input data-field="username" value="${escapeHtml(client.username || '')}"></div>
-        <div class="beta-field"><label>Mot de passe</label><input data-field="password" type="password" value="${escapeHtml(client.password || '')}"></div>
+        <div class="beta-field"><label>Mot de passe</label><input data-field="password" type="password" autocomplete="new-password" value="${escapeHtml(client.password || '')}"></div>
         <div class="beta-field"><label>Actif</label><select data-field="enabled"><option value="true" ${client.enabled !== false ? 'selected' : ''}>Oui</option><option value="false" ${client.enabled === false ? 'selected' : ''}>Non</option></select></div>
         <div class="beta-field"><label title="Rafraîchissement automatique de ce client : jours et/ou heures (combinables). 0 / 0 = désactivé.">Auto (j / h)</label><div style="display:flex; gap:4px">
           <input data-field="refreshDays" type="number" min="0" max="30" step="1" value="${Math.floor((Number(client.refreshMinutes) || 0) / 1440)}" title="Jours" style="width:50%; min-width:0">
@@ -5620,6 +5648,7 @@
         <div style="display:flex; gap:6px; align-items:flex-end">${client.baseUrl ? `<a class="beta-icon-btn" href="${escapeHtml(client.baseUrl)}" target="_blank" rel="noreferrer noopener" title="Ouvrir ce client dans un nouvel onglet">Ouvrir</a>` : ''}<button class="beta-icon-btn" onclick="testBetaQbitClient(${idx})" type="button">Tester</button><button class="beta-icon-btn" onclick="removeBetaQbitClient(${idx})" type="button">X</button></div>
       </div>
     `).join('') || '<p class="beta-note">Ajouter un ou plusieurs clients qBittorrent ou ruTorrent/rTorrent pour comparer les stats locales aux stats des sites.</p>';
+    container.querySelectorAll('[data-beta-qbit]').forEach(row => updateQbitAuth(row, false));
   }
 
   function checkCrossSeedMarkers() {
@@ -6028,6 +6057,7 @@
       type: row.querySelector('[data-field="type"]').value,
       label: row.querySelector('[data-field="label"]').value.trim(),
       baseUrl: row.querySelector('[data-field="baseUrl"]').value.trim(),
+      authMode: row.querySelector('[data-field="authMode"]').value,
       username: row.querySelector('[data-field="username"]').value.trim(),
       password: row.querySelector('[data-field="password"]').value,
       enabled: row.querySelector('[data-field="enabled"]').value === 'true',
@@ -6289,7 +6319,7 @@
 
   async function testBetaQbitClient(index) {
     const settings = collectBetaSettingsFromDom();
-    const client = settings.qbitClients[index];
+    const client = settings.qbitClients.find(c => c.id === betaSettings.qbitClients[index]?.id);
     if (!client) return;
     const r = await fetch('/api/beta/qbit/test', {
       method: 'POST',

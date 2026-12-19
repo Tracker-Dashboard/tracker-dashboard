@@ -12,6 +12,7 @@ Suivez le ratio, le buffer, les points bonus et les torrents en seed de vos trac
 
 ## Dernières nouveautés
 
+- **19 décembre 2026 · qBittorrent** — Utilisez une clé API ou un compte WebUI dans Clients BitTorrent et Observabilité. L’import reprend le mode et les identifiants enregistrés.
 - **18 décembre 2026 · Sécurité** — Les deux images Docker intègrent les correctifs Debian chaque semaine. Mettez à jour aussi le service navigateur si vous l’utilisez.
 - **18 décembre 2026 · qBittorrent** — Clients BitTorrent et Observabilité partagent la session WebUI et précisent à quelle étape un accès est refusé.
 - **18 décembre 2026 · Observabilité** — Connexion à qBittorrent 5.3.1 corrigée. Vous pouvez supprimer un collecteur et choisir de conserver ou d’effacer son historique.

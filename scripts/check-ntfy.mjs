@@ -18,7 +18,7 @@ const context = {
 };
 vm.createContext(context);
 vm.runInContext([
-  between('function sanitizeBetaSettings(', 'function saveBetaSettingsPayload('),
+  between('function sanitizeBetaSettings(', 'function clientAuth('),
   between('async function sendBetaNotification(', 'export async function start('),
   'this.sanitizeBetaSettings = sanitizeBetaSettings; this.sendBetaNotification = sendBetaNotification;',
 ].join('\n'), context);

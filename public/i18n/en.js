@@ -3,6 +3,15 @@
 // reprise dans la traduction par {1}, {2}… dans l'ordre d'apparition.
 (window.TD_I18N = window.TD_I18N || {}).en = {
   exact: {
+    "Authentification": "Authentication",
+    "Compte WebUI": "WebUI account",
+    "Clé API qBittorrent": "qBittorrent API key",
+    "Clé seule, sans Bearer": "Key only, without Bearer",
+    "Saisissez à nouveau le secret après un changement de serveur ou de mode": "Enter the secret again after changing the server or authentication method",
+    "qBittorrent · clé API manquante": "qBittorrent \u00b7 missing API key",
+    "qBittorrent · saisissez la clé API seule, sans préfixe Bearer": "qBittorrent \u00b7 enter the API key alone, without the Bearer prefix",
+    "qBittorrent · accès par clé API indisponible": "qBittorrent \u00b7 API key access unavailable",
+    "qBittorrent · mode inconnu": "qBittorrent \u00b7 unknown authentication method",
     "qBittorrent · trop de connexions, réessayer plus tard": "qBittorrent · too many connections, try again later",
     "qBittorrent · session invalidée, relancer la collecte": "qBittorrent · session invalidated, run collection again",
     "qBittorrent · connexion impossible ou délai dépassé": "qBittorrent · connection failed or timed out",
@@ -774,6 +783,8 @@
     "placeholders : {{username}} {{password}} {{otp}} {{_csrf}}": "placeholders: {{username}} {{password}} {{otp}} {{_csrf}}",
   },
   patterns: [
+    ["{} · vérifier les identifiants WebUI, le nom d’hôte et le proxy","{1} · check WebUI credentials, hostname and proxy"],
+    ["{} · vérifier la clé API, son activation et la transmission de l’en-tête Authorization","{1} · check the API key, its activation and whether the Authorization header is forwarded"],
     ["qBittorrent · {} · réponse JSON invalide", "qBittorrent · {1} · invalid JSON response"],
     ["{} · réessayer dans {} s", "{1} · try again in {2} s"],
     ["{} · accès refusé, vérifier le bannissement IP et les règles WebUI", "{1} · access denied, check for an IP ban or WebUI restrictions"],

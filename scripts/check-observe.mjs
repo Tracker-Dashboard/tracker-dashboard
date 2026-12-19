@@ -260,6 +260,21 @@ try {
   const { receiveResults } = await import('../dist/observe/hook.js');
   app.post('/api/observe/cross-seed/:id', receiveResults);
   install(app, async () => {});
+  const apiKey = 'synthetic-key_53';
+  let bearerReads = 0, unexpected = 0;
+  app.use('/key/api/v2', (req, res) => {
+    if (req.method !== 'GET' || req.headers.cookie || req.originalUrl.includes(apiKey) || req.path.startsWith('/auth/')) {
+      unexpected++;
+      return res.sendStatus(400);
+    }
+    if (req.headers.authorization !== 'Bearer ' + apiKey) return res.status(403).send(apiKey);
+    bearerReads++;
+    const torrent = { tracker: ann, name: 'Mock', hash, state: 'stalledUP' };
+    if (req.path === '/app/version') return res.send('v5.3.1');
+    if (req.path === '/torrents/info') return res.json([torrent]);
+    if (req.path === '/sync/maindata') return res.json({ full_update: true, torrents: { [hash]: torrent } });
+    return res.sendStatus(404);
+  });
   let logins = 0, rejectedCookies = 0, valid = '', refuse = false, blocked = 0;
   app.post('/blocked/api/v2/auth/login', (_req, res) => {
     blocked++;
@@ -507,7 +522,42 @@ try {
   await assert.rejects(collect(service, { read: async () => ({ runs: [{}] }) }, {}, cut));
   const qs = { ...q, url, user: 'demo', secret: seal(secret) };
   // Drive both real adapters through one simulated WebUI, including a concurrent expiry.
-  const { fetchQbitClient } = await import('../dist/server.js');
+  const { fetchQbitClient, sanitizeBetaSettings, saveBetaSettingsPayload } = await import('../dist/server.js');
+  const rawKey = { id: 'keyclient', type: 'qbittorrent', baseUrl: url + '/key/api/v2/', label: 'API',
+    authMode: 'apiKey', password: apiKey, enabled: true };
+  const saveClient = (client) => saveBetaSettingsPayload({ qbitClients: [client] });
+  const saved = saveClient(rawKey);
+  assert.ok(!JSON.stringify(saved).includes(apiKey));
+  const masked = sanitizeBetaSettings(saved).qbitClients[0];
+  assert.equal(masked.password, '••••••••');
+  assert.equal(masked.encryptedApiKey, undefined);
+  assert.throws(() => saveClient({ ...masked, baseUrl: url }), /secret/);
+  assert.throws(() => saveClient({ ...masked, authMode: 'webui' }), /secret/);
+  assert.throws(() => saveClient({ ...rawKey, password: 'Bearer ' + apiKey }), /Bearer/);
+  await fetchQbitClient(saveClient(masked).qbitClients[0]);
+  assert.equal(bearerReads, 2);
+  const keyImport = await api('import', { id: rawKey.id });
+  assert.ok(keyImport.id, JSON.stringify(keyImport));
+  const keySource = report(now - day, now + hour, 0, '').clients.find((c) => c.id === keyImport.id);
+  assert.equal(keySource.authMode, 'apiKey');
+  assert.equal(keySource.enabled, false);
+  assert.ok(!JSON.stringify(keySource).includes(apiKey));
+  assert.ok((await api('test', { id: keyImport.id })).ok);
+  const edit = { id: keyImport.id, name: 'API', type: 'qbit', url: url + '/key', minutes: 10, enabled: true };
+  assert.ok(!(await api('source', { ...edit, authMode: 'webui' })).ok);
+  assert.ok((await api('source', { ...edit, authMode: 'apiKey' })).ok);
+  assert.ok((await api('poll', { id: keyImport.id })).ok);
+  await assert.rejects(fetchQbitClient(saveClient({ ...rawKey, password: 'wrong' }).qbitClients[0]),
+    (err) => /403.*clé API/.test(err.message) && !err.message.includes(apiKey));
+  assert.equal(unexpected, 0);
+  assert.ok((await api('remove', { id: keyImport.id, confirm: true, erase: true })).ok);
+  saveClient({ ...rawKey, authMode: 'webui', username: 'demo', password: secret, baseUrl: url });
+  const webImport = await api('import', { id: rawKey.id });
+  assert.ok(webImport.id);
+  const webTest = await api('test', { id: webImport.id });
+  assert.ok(webTest.ok, JSON.stringify(webTest));
+  assert.ok((await api('remove', { id: webImport.id, confirm: true, erase: true })).ok);
+  setJsonSetting('beta_settings', {});
   const sharedUrl = url + '/shared';
   const beta = { baseUrl: sharedUrl + '/', username: 'demo', password: secret, label: 'Mock' };
   const sharedSource = { ...qs, url: sharedUrl };

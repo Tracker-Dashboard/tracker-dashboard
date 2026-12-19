@@ -1,4 +1,5 @@
-import { forgetQbit, qbitSession, QbitAuthError } from './qbitSession.js';
+import { seal, open as openSecret } from './observe/transport.js';
+import { forgetQbit, qbitSession, QbitAuthError, normalizeApiKey, type QbitAuthMode } from './qbitSession.js';
 import { hydranosEndpoint, engineHashes } from './hydranos.js';
 import { trackerHost, announceAccountKey } from './observe/announce.js';
 import { receiveResults } from './observe/hook.js';
@@ -159,6 +160,8 @@ let isRefreshing                = false;
 const pendingScheduledRuns = new Set<string>();
 
 interface BetaQbitClient {
+  authMode?: QbitAuthMode;
+  encryptedApiKey?: string;
   id: string;
   type?: 'qbittorrent' | 'rutorrent';
   label: string;
@@ -1830,12 +1833,12 @@ function loadBetaSettings(): BetaSettings {
   };
 }
 
-function sanitizeBetaSettings(settings: BetaSettings): BetaSettings {
+export function sanitizeBetaSettings(settings: BetaSettings): BetaSettings {
   return {
     ...settings,
-    qbitClients: settings.qbitClients.map(client => ({
+    qbitClients: settings.qbitClients.map(({ encryptedApiKey, ...client }) => ({
       ...client,
-      password: client.password ? '••••••••' : '',
+      password: encryptedApiKey || client.password ? '••••••••' : '',
     })),
     crossSeedInstances: settings.crossSeedInstances,
     announceMappings: settings.announceMappings,
@@ -1852,7 +1855,26 @@ function sanitizeBetaSettings(settings: BetaSettings): BetaSettings {
   };
 }
 
-function saveBetaSettingsPayload(raw: unknown): BetaSettings {
+// Both the test button and persisted settings must resolve the same masked secret.
+function clientAuth(client: Partial<BetaQbitClient>, previous?: BetaQbitClient) {
+  const masked = client.password === '••••••••';
+  const authMode = client.authMode ?? previous?.authMode ?? 'webui';
+  if (!['apiKey', 'webui'].includes(authMode)) throw new QbitAuthError('qBittorrent · mode inconnu');
+  const base = cleanClientBaseUrl(client.baseUrl || '');
+  if (masked && (!previous || authMode !== (previous.authMode || 'webui') ||
+      base !== cleanClientBaseUrl(previous.baseUrl) || (client.type === 'rutorrent') !== (previous.type === 'rutorrent')))
+    throw new QbitAuthError('Saisissez à nouveau le secret après un changement de serveur ou de mode');
+  if (authMode === 'apiKey') {
+    if (client.type === 'rutorrent' || hydranosEndpoint(base) || !/^https?:\/\//i.test(base) || new URL(base).username || new URL(base).password)
+      throw new QbitAuthError('qBittorrent · accès par clé API indisponible');
+    const encryptedApiKey = masked ? previous?.encryptedApiKey : seal(normalizeApiKey(client.password));
+    if (!encryptedApiKey) throw new QbitAuthError('qBittorrent · clé API manquante');
+    return { authMode, encryptedApiKey, username: '', password: '' };
+  }
+  return { authMode, username: String(client.username || '').trim(), password: masked ? previous?.password || '' : client.password || '' };
+}
+
+export function saveBetaSettingsPayload(raw: unknown): BetaSettings {
   const current = loadBetaSettings();
   const body = (raw && typeof raw === 'object' ? raw : {}) as Partial<BetaSettings>;
   const previousClients = new Map(current.qbitClients.map(client => [client.id, client]));
@@ -1862,15 +1884,14 @@ function saveBetaSettingsPayload(raw: unknown): BetaSettings {
     const client = rawClient as Partial<BetaQbitClient>;
     const id = typeof client.id === 'string' && client.id ? client.id : crypto.randomUUID();
     const previous = previousClients.get(id);
-    const password = client.password === '••••••••' ? (previous?.password ?? '') : (client.password ?? '');
+
     const type: BetaQbitClient['type'] = client.type === 'rutorrent' ? 'rutorrent' : 'qbittorrent';
     return {
       id,
       type,
       label: String(client.label || (type === 'rutorrent' ? 'ruTorrent' : 'qBittorrent')).trim().slice(0, 80),
       baseUrl: cleanClientBaseUrl(String(client.baseUrl || '')),
-      username: String(client.username || '').trim(),
-      password,
+      ...clientAuth(client, previous),
       enabled: client.enabled !== false,
       refreshMinutes: Math.max(0, Math.min(43200, Math.floor(Number(client.refreshMinutes) || 0))),
     };
@@ -2113,9 +2134,9 @@ function saveBetaSettingsPayload(raw: unknown): BetaSettings {
 
   const next = { qbitClients, crossSeedInstances, announceMappings, accountAnnounceMappings, notificationTargets, features, schedule, scheduleOverrides, notificationPreferences, trackerAlerts, globalAlerts, defaults };
   for (const old of current.qbitClients) {
-    if (old.type === 'rutorrent') continue;
+    if (old.type === 'rutorrent' || old.authMode === 'apiKey') continue;
     const updated = qbitClients.find(c => c.id === old.id);
-    if (!updated || updated.type !== old.type || updated.username !== old.username ||
+    if (!updated || updated.type !== old.type || updated.authMode === 'apiKey' || updated.username !== old.username ||
         updated.password !== old.password || updated.baseUrl !== old.baseUrl) {
       const base = cleanClientBaseUrl(old.baseUrl);
       forgetQbit(hydranosEndpoint(base)?.base ?? base, old.username, old.password);
@@ -2309,15 +2330,16 @@ export async function fetchQbitClient(client: BetaQbitClient): Promise<QbitTrack
   const baseUrl = engine?.base ?? configured;
   const crossSeedInstances = loadBetaSettings().crossSeedInstances;
   const direct = { proxy: false as const, maxRedirects: 0, validateStatus: () => true };
-  const get = await qbitSession(baseUrl, client.username || '', client.password || '', async (form) => {
+  const secret = client.authMode === 'apiKey' ? openSecret(client.encryptedApiKey || '') : client.password || '';
+  const get = await qbitSession(baseUrl, client.username || '', secret, async (form) => {
     const result = await axios.post(baseUrl + '/api/v2/auth/login', form, {
       ...direct, timeout: 8000, headers: { 'Content-Type': 'application/x-www-form-urlencoded', Referer: baseUrl + '/' },
     });
     return { status: result.status, data: result.data, cookies: result.headers['set-cookie'] };
-  });
+  }, client.authMode);
   const read = (path: string, params = {}, timeout = 12000) =>
-    get(path, (cookie) => axios.get(baseUrl + path, {
-      ...direct, timeout, params, headers: { Referer: baseUrl + '/', ...(cookie ? { Cookie: cookie } : {}) },
+    get(path, (cookie, authorization) => axios.get(baseUrl + path, {
+      ...direct, timeout, params, headers: { Referer: baseUrl + '/', ...(authorization ? { Authorization: authorization } : cookie ? { Cookie: cookie } : {}) },
     }));
   try {
     const version = await read('/api/v2/app/version', {}, 6000);
@@ -2997,8 +3019,7 @@ export async function start(): Promise<void> {
         type: raw.type === 'rutorrent' ? 'rutorrent' : 'qbittorrent',
         label: String(raw.label || (raw.type === 'rutorrent' ? 'ruTorrent' : 'qBittorrent')).trim() || 'Client BitTorrent',
         baseUrl: cleanClientBaseUrl(String(raw.baseUrl || '')),
-        username: String(raw.username || '').trim(),
-        password: raw.password === '••••••••' ? (current?.password ?? '') : (raw.password ?? ''),
+        ...clientAuth(raw, current),
         enabled: true,
       };
       betaLog(`test client demandé pour ${betaClientLogName(client)}`);

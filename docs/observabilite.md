@@ -12,14 +12,16 @@ Ouvrir **Observabilité → Collecteurs** dans la session administrateur. Choisi
 |---|---|---|---|
 | Prowlarr | `http://prowlarr:9696` | clé API | 5 min |
 | Jackett | `http://jackett:9117` | clé API | 60 min |
-| qBittorrent | `http://qbittorrent:8080` | compte WebUI | 10 min |
+| qBittorrent | `http://qbittorrent:8080` | compte WebUI ou clé API | 10 min |
 | Hydranos | `http://hydranos:8199/api/engines/hoard` | compte Hydranos | 10 min |
 | cross-seed | `http://cross-seed:2468` | session v7 facultative | 15 min |
 | Cross-Seed-Enhanced | `http://enhanced:2469` | service privé facultatif | 15 min |
 | qui | `http://qui:7476` | `crossSeed` · `read` | 15 min |
 | SABnzbd | `http://sabnzbd:8080` | clé complète autorisant l’historique | 5 min |
 
-À adresse WebUI et identifiants identiques, Clients BitTorrent et Observabilité réutilisent une session en mémoire. Les moteurs Hydranos gardent chacun leur inventaire. Modifier les identifiants d’un client ne modifie pas sa copie importée.
+Si votre version de qBittorrent propose les clés API, sélectionnez **Clé API** et collez la clé seule, sans préfixe `Bearer`. Utilisez l’adresse de la WebUI. Le proxy doit transmettre l’en-tête `Authorization`. Les deux modules chiffrent la clé sur disque. Sauvegardez `config/observe.key` avec la base et protégez ces fichiers. L’import reprend le mode et les identifiants enregistrés. Testez le collecteur avant de l’activer.
+
+**Compte WebUI** — À adresse WebUI et identifiants identiques, Clients BitTorrent et Observabilité réutilisent une session en mémoire. Les moteurs Hydranos gardent chacun leur inventaire. Modifier les identifiants d’un client ne modifie pas sa copie importée.
 
 Si une lecture renvoie HTTP 401 ou 403 après une première lecture réussie, les deux modules coordonnent une seule reconnexion et réessaient la lecture une fois. En cas de refus persistant, les tentatives sont espacées de 30 secondes à 15 minutes. Un 403 à la connexion peut indiquer une restriction WebUI ou un bannissement IP. Vérifiez le journal de qBittorrent avant de réessayer.
 

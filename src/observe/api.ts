@@ -1,4 +1,5 @@
-import { QbitError } from '../qbitSession.js';
+import { hydranosEndpoint } from '../hydranos.js';
+import { QbitError, normalizeApiKey } from '../qbitSession.js';
 import { cleanCrossSeedBaseUrl } from '../crossSeed.js';
 import { randomUUID, randomBytes, createHash } from 'node:crypto';
 import type { Express } from 'express';
@@ -18,7 +19,7 @@ import {
   sql,
   status,
 } from './store.js';
-import { connect, forgetSourceSession, digest, endpoint, requireValid, seal, type Source } from './transport.js';
+import { connect, open as openSecret, forgetSourceSession, digest, endpoint, requireValid, seal, type Source } from './transport.js';
 import { group, safe, search, type Release } from './compare.js';
 
 function integer(x: unknown, min: number, max: number) {
@@ -72,7 +73,9 @@ function configure(b: any) {
       !active &&
       ['qbit', 'prowlarr', 'jackett', 'sab', 'qui', 'cross-seed', 'enhanced'].includes(b.type),
   );
-  const url = b.type === 'qui' ? cleanCrossSeedBaseUrl(endpoint(b.url), true) : endpoint(b.url),
+  const root = endpoint(b.url);
+  const url = b.type === 'qui' ? cleanCrossSeedBaseUrl(root, true)
+    : b.type === 'qbit' && !old ? root.replace(/\/api\/v2$/i, '') : root,
     name = safe(b.name).trim();
   requireValid(
     name &&
@@ -80,13 +83,20 @@ function configure(b: any) {
       !list.some((s) => s.id !== b.id && s.url === url && s.type === b.type),
   );
   requireValid(!b.secret || (typeof b.secret === 'string' && b.secret.length <= 1024));
+  const authMode = b.type === 'qbit' ? b.authMode ?? old?.authMode ?? 'webui' : undefined;
+  requireValid(authMode === undefined || ['webui', 'apiKey'].includes(authMode));
+  const bearer = authMode === 'apiKey';
+  requireValid(!bearer || !hydranosEndpoint(url));
+  const changedMode = old && authMode !== (old.authMode || 'webui') && b.type === 'qbit';
+  if (changedMode && !b.secret) throw new QbitError('Saisissez à nouveau le secret après un changement de serveur ou de mode');
   const secret =
     b.type === 'enhanced' || (b.type === 'cross-seed' && b.clearSession === true)
       ? ''
       : b.secret
-        ? seal(String(b.secret))
+        ? seal(bearer ? normalizeApiKey(b.secret) : String(b.secret))
         : old?.secret || '';
-  const user = b.user ? String(b.user) : old?.user || '';
+  const user = bearer ? '' : String(b.user || '').trim() || old?.user || '';
+  if (bearer && !secret) throw new QbitError('qBittorrent · clé API manquante');
   requireValid(['cross-seed', 'enhanced'].includes(b.type) || secret || (b.type === 'qbit' && !user));
   let instanceIds: number[] | undefined;
   if (b.type === 'qui') {
@@ -101,6 +111,7 @@ function configure(b: any) {
     return text;
   };
   const item: Source = {
+    authMode,
     instanceIds,
     crossMarkers: b.type === 'qbit' ? marker(b.crossMarkers ?? old?.crossMarkers) : undefined,
     quiMarkers: b.type === 'qbit' ? marker(b.quiMarkers ?? old?.quiMarkers) : undefined,
@@ -281,8 +292,9 @@ export function install(app: Express, notify: (count: number) => Promise<void>) 
               type: 'qbit',
               url: existing.baseUrl,
               name: existing.label || 'qBittorrent',
+              authMode: existing.authMode || 'webui',
               user: existing.username,
-              secret: existing.password,
+              secret: existing.authMode === 'apiKey' ? openSecret(existing.encryptedApiKey) : existing.password,
               enabled: false,
               minutes: 10,
             }),
@@ -324,8 +336,8 @@ export function install(app: Express, notify: (count: number) => Promise<void>) 
         default:
           throw Error();
       }
-    } catch {
-      return res.status(400).json({ ok: false, error: 'invalid' });
+    } catch (e) {
+      return res.status(400).json({ ok: false, error: e instanceof QbitError ? e.message : 'invalid' });
     }
   });
 }
