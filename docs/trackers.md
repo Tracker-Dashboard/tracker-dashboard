@@ -57,6 +57,7 @@ A check mark means Tracker Dashboard offers API key support for statistics, incl
 | [Orpheus](https://orpheus.network) | Gazelle | ✓ |
 | [Panda](https://pandapt.net) | Dédié / Custom |  |
 | [PassThePopcorn](https://passthepopcorn.me) | Gazelle | ✓ |
+| [PepeTorrent](https://portail.pepetorrent.org) | JSON | ✓ |
 | [Phoenix Project](https://phoenixproject.app) | Gazelle | ✓ |
 | [PrivateHD](https://privatehd.to) | AvistaZ Network |  |
 | [PT分享站 (itzmx)](https://pt.itzmx.com) | Dédié / Custom |  |

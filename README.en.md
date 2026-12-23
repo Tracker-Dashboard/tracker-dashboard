@@ -12,6 +12,7 @@ Track your ratio, buffer, bonus points and seeding torrents across BitTorrent tr
 
 ## Recent updates
 
+- **December 23, 2026 · PepeTorrent** Sign in to the recovery portal with your username or email address and password. Add your personal API key and enable API reads to see remaining request and download quotas alongside points and rank.
 - **December 23, 2026 · SpeedApp, ZXX CLUB and Seedpool** SpeedApp reads account stats with `profile.basic` and `profile.full`. ZXX CLUB supports API reads for transfer totals and ratio. Seedpool signs in with saved credentials. Web checks continue alongside API reads.
 - **December 19, 2026 · Last DL** Cards and the rows view show the latest addition per tracker among torrents still in your clients, excluding detected cross-seeds even when several services share a marker. For ruTorrent, only torrents with an `addtime` recorded by the `seedingtime` plugin count.
 - **December 19, 2026 · qBittorrent**: Use an API key or a WebUI account in BitTorrent clients and Observability. Import keeps the saved authentication method and credentials.
@@ -35,7 +36,7 @@ Back up `./config`. It holds your credentials, settings and history. [Unraid ins
 
 ## Built-in trackers
 
-Of the [78 built-in trackers](docs/trackers.md), 26 offer an API option for statistics. [Add a missing tracker](docs/configuration.en.md#add-a-tracker)
+Of the [79 built-in trackers](docs/trackers.md), 27 offer an API option for statistics. [Add a missing tracker](docs/configuration.en.md#add-a-tracker)
 
 ## Screenshots
 

@@ -1,0 +1,40 @@
+{
+  "id": "pepetorrent",
+  "name": "PepeTorrent",
+  "baseUrl": "https://portail.pepetorrent.org",
+  "enabled": false,
+  "ratioless": true,
+  "login": {
+    "url": "login",
+    "postUrl": "api/web/login",
+    "method": "POST",
+    "contentType": "json",
+    "body": { "login": "{{username}}", "password": "{{password}}" },
+    "successField": "member",
+    "failurePatterns": ["\"member\":null", "\"member\": null"]
+  },
+  "fetch": {
+    "url": "api/web/session",
+    "mode": "http",
+    "responseType": "json",
+    "fields": {
+      "points": { "path": "member.points", "transform": "integer" },
+      "portalRank": { "path": "member.rank", "transform": "integer" }
+    }
+  },
+  "api": {
+    "url": "api/v1/me",
+    "authHeader": "Authorization",
+    "authFormat": "Bearer {{apiKey}}",
+    "keyInstructions": "Sur le portail PepeTorrent, ouvrir API puis Ma clé et mes quotas. Copier la clé personnelle du portail.",
+    "fields": {
+      "points": { "path": "points", "transform": "integer" },
+      "portalRank": { "path": "rank", "transform": "integer" },
+      "portalBulk": { "path": "bulk", "transform": "string" },
+      "requestsRemaining": { "path": "quotas.requests.remaining", "transform": "integer" },
+      "requestsLimit": { "path": "quotas.requests.limit", "transform": "integer" },
+      "downloadsRemaining": { "path": "quotas.downloads.remaining", "transform": "integer" },
+      "downloadsLimit": { "path": "quotas.downloads.limit", "transform": "integer" }
+    }
+  }
+}
