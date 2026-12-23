@@ -20,7 +20,7 @@ import { getProxyConfig, ensureProxyReady } from './proxy.js';
 import { closeAllSshTunnels } from './sshTunnel.js';
 import { curlImpersonateGet, CurlSession, fastFetchEnabled } from './curlImpersonate.js';
 import { buildCookieHeader } from './cookies.js';
-import { effectiveStatSource, getTrackerApiKey, getTrackerApiUser, getTrackerTotpSecret, loadTrackerConfigsFromDb, saveTrackerConfig } from './db.js';
+import { effectiveStatSource, hasTrackerCookie, getTrackerApiKey, getTrackerApiUser, getTrackerTotpSecret, loadTrackerConfigsFromDb, saveTrackerConfig } from './db.js';
 import { generateTotp } from './totp.js';
 import { selectUserAgent } from './userAgent.js';
 import { closeBrowserSession, closeBrowserSessions, fetchWithBrowser } from './browserBackend.js';
@@ -1356,10 +1356,25 @@ function sessionExpiredCause(tracker: TrackerConfig): string {
     : 'vérifier les credentials';
 }
 
+export function resolveSeedpoolLogin(
+  tracker: TrackerConfig,
+  creds: { username: string; password: string },
+): TrackerConfig {
+  // Les anciennes installations de Seedpool peuvent avoir uniquement un cookie.
+  // Garder le navigateur dans ce cas, sans envoyer un formulaire vide.
+  if ((tracker.baseId ?? tracker.id) === 'seedpool' && (!creds.username || !creds.password)
+      && hasTrackerCookie(tracker.id)) {
+    return { ...tracker, login: { ...tracker.login, cookieOnly: true },
+      fetch: { ...tracker.fetch, mode: 'browser' } };
+  }
+  return tracker;
+}
+
 export async function fetchTracker(
   tracker: TrackerConfig,
   creds: { username: string; password: string },
 ): Promise<TrackerStats> {
+  tracker = resolveSeedpoolLogin(tracker, creds);
   // Source effective : API seulement si le tracker la gère, qu'une clé existe et que
   // le choix du tracker (ou le réglage global en 'auto') est l'API. Sinon scrap seul.
   if (effectiveStatSource(tracker) !== 'api') return fetchTrackerScrape(tracker, creds);

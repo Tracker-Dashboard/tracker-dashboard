@@ -67,7 +67,7 @@ A check mark means Tracker Dashboard offers API key support for statistics, incl
 | [SceneTime](https://www.scenetime.com) | Dédié / Custom |  |
 | [Seedpool](https://seedpool.org) | UNIT3D | ✓ |
 | [SexTorrent](https://sextorrent.myds.me) | UNIT3D | ✓ |
-| [SpeedApp](https://speedapp.io) | Dédié / Custom |  |
+| [SpeedApp](https://speedapp.io) | Dédié / Custom | ✓ |
 | [SportsCult](https://sportscult.org) | Dédié / Custom |  |
 | [Team CT Game](https://tctg.pm) | Dédié / Custom |  |
 | [TeamFlix](https://tracker.teamflix.cc) | UNIT3D | ✓ |
@@ -85,4 +85,4 @@ A check mark means Tracker Dashboard offers API key support for statistics, incl
 | [World-in-HD](https://world-in-hd.org) | Dédié / Custom |  |
 | [YGGReborn](https://www.yggreborn.org) | Dédié / Custom |  |
 | [YUSCENE](https://yu-scene.net) | UNIT3D | ✓ |
-| [ZXX CLUB](https://zxxclub.com) | Dédié / Custom |  |
+| [ZXX CLUB](https://zxxclub.com) | Dédié / Custom | ✓ |

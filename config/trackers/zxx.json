@@ -61,5 +61,25 @@
   },
   "dashboard": {
     "byteUnit": "binary"
+  },
+  "api": {
+    "url": "api/v1/me",
+    "authHeader": "Authorization",
+    "authFormat": "Bearer {{apiKey}}",
+    "fields": {
+      "uploadedBytes": {
+        "path": "uploaded_bytes",
+        "transform": "bytes"
+      },
+      "downloadedBytes": {
+        "path": "downloaded_bytes",
+        "transform": "bytes"
+      },
+      "ratio": {
+        "path": "ratio_display",
+        "transform": "string"
+      }
+    },
+    "keyInstructions": "Utiliser la clé API personnelle ZXX CLUB avec accès au profil."
   }
 }
