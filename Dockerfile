@@ -5,6 +5,7 @@ ARG NPM_VERSION=11.17.0
 RUN npm install -g "npm@${NPM_VERSION}" \
   && node -e "const v=require('/usr/local/lib/node_modules/npm/node_modules/tar/package.json').version; const [a,b,c]=v.split('.').map(Number); if (a < 7 || (a === 7 && (b < 5 || (b === 5 && c < 16)))) throw new Error('npm embeds vulnerable tar '+v); console.log('npm tar', v);"
 COPY package*.json tsconfig.json ./
+COPY scripts/ensure-domutils.mjs ./scripts/
 RUN npm ci
 COPY src/ ./src/
 RUN npm run build
@@ -25,6 +26,7 @@ ENV APP_IMAGE_SOURCE=$APP_IMAGE_SOURCE \
     APP_IMAGE_REVISION=$APP_IMAGE_REVISION \
     APP_IMAGE_REF=$APP_IMAGE_REF
 COPY package*.json ./
+COPY scripts/ensure-domutils.mjs ./scripts/
 # Image principale allégée : aucun navigateur embarque. Playwright/Chromium et
 # CloakBrowser vivent dans l'image tracker-dashboard-browser (service optionnel).
 # On retire même le paquet npm playwright : les trackers mode:browser affichent
