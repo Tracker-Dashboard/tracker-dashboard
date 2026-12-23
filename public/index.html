@@ -7182,7 +7182,9 @@
     const cookieInstructions = definition.cookieInstructions
       ? `<p class="beta-note" style="margin:0 0 7px"><b>Pour ce tracker :</b> ${escapeHtml(definition.cookieInstructions)}</p>`
       : '';
-    const statusBadge = cookieOnly
+    const seedpoolCookie = (definition.baseId || definition.id) === 'seedpool'
+      && credential.hasCookie && (!credential.username || !credential.hasPassword);
+    const statusBadge = cookieOnly || seedpoolCookie
       ? `<span class="credential-badge ${credential.hasCookie ? 'credential-ok' : 'credential-missing'}">${credential.hasCookie ? 'Cookie OK' : 'Cookie requis'}</span>`
       : `<span class="credential-badge ${credential.hasPassword ? 'credential-ok' : 'credential-missing'}">${credential.hasPassword ? 'Configuré' : 'Manquant'}</span>`;
     // Bloc cookie de session : champ principal pour un tracker cookie-only (les

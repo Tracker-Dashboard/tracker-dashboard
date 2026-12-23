@@ -46,5 +46,45 @@
   },
   "dashboard": {
     "byteUnit": "decimal"
+  },
+  "api": {
+    "url": "api/me",
+    "authHeader": "Authorization",
+    "authFormat": "Bearer {{apiKey}}",
+    "fields": {
+      "uploadedBytes": {
+        "path": "uploaded",
+        "transform": "bytes"
+      },
+      "downloadedBytes": {
+        "path": "downloaded",
+        "transform": "bytes"
+      },
+      "ratio": {
+        "path": "ratio",
+        "transform": "number"
+      },
+      "seeding": {
+        "path": "seeding_count",
+        "transform": "integer"
+      },
+      "hitAndRuns": {
+        "path": "hit_and_run_count",
+        "transform": "integer"
+      },
+      "seedBonus": {
+        "path": "credits",
+        "transform": "number"
+      },
+      "tokens": {
+        "path": "free_leech_tokens",
+        "transform": "integer"
+      },
+      "unreadMessages": {
+        "path": "unread_private_message_count",
+        "transform": "integer"
+      }
+    },
+    "keyInstructions": "Dans API tokens, sélectionner profile.basic et profile.full pour lire le profil. Aucun droit sur les torrents ou les messages privés requis."
   }
 }

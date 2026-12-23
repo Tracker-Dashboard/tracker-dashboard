@@ -73,12 +73,13 @@ export interface CurlGetOptions {
 function execCurl(
   args: string[],
   timeoutMs: number,
+  config: string,
   binary?: string,
 ): Promise<{ status: number; body: string } | null> {
   return new Promise(resolve => {
-    execFile(
+    const child = execFile(
       binaryName(binary),
-      args,
+      [...args, '--config', '-'],
       { timeout: timeoutMs + 2_000, maxBuffer: 20 * 1024 * 1024, encoding: 'utf8' },
       (err, stdout) => {
         const out = typeof stdout === 'string' ? stdout : '';
@@ -90,7 +91,15 @@ function execCurl(
         resolve({ status, body });
       },
     );
+    // Un échec précoce du processus peut fermer le pipe avant la fin de l'écriture.
+    child.stdin?.on('error', () => resolve(null));
+    child.stdin?.end(config);
   });
+}
+
+// Éviter les secrets dans argv. Chaque valeur occupe une seule ligne de configuration.
+function curlConfig(options: [string, string][]): string {
+  return options.map(([name, value]) => name + ' = ' + JSON.stringify(value) + '\n').join('');
 }
 
 export async function curlImpersonateGet(
@@ -102,13 +111,12 @@ export async function curlImpersonateGet(
 
   const timeoutMs = opts.timeoutMs ?? 30_000;
   const args = ['-sS', '-L', '--max-time', String(Math.ceil(timeoutMs / 1000)), '-w', `${STATUS_MARKER}%{http_code}`];
-  if (opts.userAgent) args.push('-A', opts.userAgent);
-  if (opts.cookie) args.push('-H', `Cookie: ${opts.cookie}`);
+  const options: [string, string][] = [['url', url]];
+  if (opts.userAgent) options.push(['user-agent', opts.userAgent]);
+  if (opts.cookie) options.push(['header', `Cookie: ${opts.cookie}`]);
   const proxy = curlProxyArg(trackerId);
-  if (proxy) args.push('--proxy', proxy);
-  args.push(url);
-
-  return execCurl(args, timeoutMs);
+  if (proxy) options.push(['proxy', proxy]);
+  return execCurl(args, timeoutMs, curlConfig(options));
 }
 
 export interface CurlRequestOptions {
@@ -145,7 +153,6 @@ export class CurlSession {
   async request(url: string, opts: CurlRequestOptions = {}): Promise<{ status: number; body: string } | null> {
     if (!(await checkAvailable(this.binary))) return null;
     const timeoutMs = opts.timeoutMs ?? 30_000;
-    const bin = binaryName(this.binary);
     const args = [
       '-sS', '--max-time', String(Math.ceil(timeoutMs / 1000)),
       '-c', this.jarPath, '-b', this.jarPath,
@@ -153,12 +160,12 @@ export class CurlSession {
     ];
     if (opts.maxRedirects !== 0) args.push('-L');
     if (opts.method === 'POST') args.push('-X', 'POST');
-    for (const [k, v] of Object.entries(opts.headers ?? {})) args.push('-H', `${k}: ${v}`);
-    if (opts.data != null) args.push('--data-raw', opts.data);
+    const options: [string, string][] = [['url', url]];
+    for (const [k, v] of Object.entries(opts.headers ?? {})) options.push(['header', `${k}: ${v}`]);
+    if (opts.data != null) options.push(['data-raw', opts.data]);
     const proxy = curlProxyArg(this.trackerId);
-    if (proxy) args.push('--proxy', proxy);
-    args.push(url);
-    return execCurl(args, timeoutMs, this.binary);
+    if (proxy) options.push(['proxy', proxy]);
+    return execCurl(args, timeoutMs, curlConfig(options), this.binary);
   }
 
   dispose(): void {

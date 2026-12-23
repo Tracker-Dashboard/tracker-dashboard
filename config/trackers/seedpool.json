@@ -5,9 +5,9 @@
   "enabled": true,
   "engine": "unit3d",
   "login": {
-    "cookieOnly": true
+    "cookieOnly": false
   },
   "fetch": {
-    "mode": "browser"
+    "mode": "http"
   }
 }

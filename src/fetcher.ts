@@ -20,7 +20,7 @@ import { getProxyConfig, ensureProxyReady } from './proxy.js';
 import { closeAllSshTunnels } from './sshTunnel.js';
 import { curlImpersonateGet, CurlSession, fastFetchEnabled } from './curlImpersonate.js';
 import { buildCookieHeader } from './cookies.js';
-import { effectiveStatSource, getTrackerApiKey, getTrackerApiUser, getTrackerTotpSecret, loadTrackerConfigsFromDb, saveTrackerConfig } from './db.js';
+import { effectiveStatSource, hasTrackerCookie, getTrackerApiKey, getTrackerApiUser, getTrackerTotpSecret, loadTrackerConfigsFromDb, saveTrackerConfig } from './db.js';
 import { generateTotp } from './totp.js';
 import { selectUserAgent } from './userAgent.js';
 import { closeBrowserSession, closeBrowserSessions, fetchWithBrowser } from './browserBackend.js';
@@ -1356,10 +1356,25 @@ function sessionExpiredCause(tracker: TrackerConfig): string {
     : 'vérifier les credentials';
 }
 
+export function resolveSeedpoolLogin(
+  tracker: TrackerConfig,
+  creds: { username: string; password: string },
+): TrackerConfig {
+  // Les anciennes installations de Seedpool peuvent avoir uniquement un cookie.
+  // Garder le navigateur dans ce cas, sans envoyer un formulaire vide.
+  if ((tracker.baseId ?? tracker.id) === 'seedpool' && (!creds.username || !creds.password)
+      && hasTrackerCookie(tracker.id)) {
+    return { ...tracker, login: { ...tracker.login, cookieOnly: true },
+      fetch: { ...tracker.fetch, mode: 'browser' } };
+  }
+  return tracker;
+}
+
 export async function fetchTracker(
   tracker: TrackerConfig,
   creds: { username: string; password: string },
 ): Promise<TrackerStats> {
+  tracker = resolveSeedpoolLogin(tracker, creds);
   // Source effective : API seulement si le tracker la gère, qu'une clé existe et que
   // le choix du tracker (ou le réglage global en 'auto') est l'API. Sinon scrap seul.
   if (effectiveStatSource(tracker) !== 'api') return fetchTrackerScrape(tracker, creds);
@@ -1557,7 +1572,7 @@ async function fetchTrackerScrape(
         referer = preUrl;
         const pre = await sess.request(preUrl, { timeoutMs: 30_000 });
         if (!pre || pre.status >= 400 || !pre.body) { console.log(`  [${tracker.name}] curl: preStep échoué status=${pre?.status}`); return null; }
-        console.log(`  [${tracker.name}] curl: preStep OK status=${pre.status} len=${pre.body.length} antibot=${isAntiBotPage(pre.body)} body=${pre.body.slice(0,300)}`);
+        console.log(`  [${tracker.name}] curl: preStep OK status=${pre.status} len=${pre.body.length} antibot=${isAntiBotPage(pre.body)}`);
         if (isAntiBotPage(pre.body)) { console.log(`  [${tracker.name}] curl: preStep anti-bot`); return null; }
         if (cfg.preStep.includeHiddenInputs) hiddenInputs = extractHiddenInputs(pre.body);
         for (const [key, ext] of Object.entries(cfg.preStep.extract)) {
@@ -1595,7 +1610,7 @@ async function fetchTrackerScrape(
         maxRedirects: isJson ? 0 : undefined,
       });
       if (!postRes) { console.log(`  [${tracker.name}] curl: POST login null`); return null; }
-      console.log(`  [${tracker.name}] curl: POST status=${postRes.status} len=${postRes.body.length} 2fa=${isTwoFactorPage(postRes.body)} body=${postRes.body.slice(0,300)}`);
+      console.log(`  [${tracker.name}] curl: POST status=${postRes.status} len=${postRes.body.length} 2fa=${isTwoFactorPage(postRes.body)}`);
 
       // Ne pas enchaîner immédiatement une seconde tentative Axios lorsque le
       // tracker vient de demander de ralentir : cela prolonge le rate-limit.
@@ -1642,11 +1657,11 @@ async function fetchTrackerScrape(
             maxRedirects: 0,
           });
           if (!mfaRes) { console.log(`  [${tracker.name}] curl: MFA POST null`); return null; }
-          console.log(`  [${tracker.name}] curl: MFA status=${mfaRes.status} len=${mfaRes.body.length} body=${mfaRes.body.slice(0,300)}`);
+          console.log(`  [${tracker.name}] curl: MFA status=${mfaRes.status} len=${mfaRes.body.length}`);
           resultJson = parseJsonRecord(mfaRes.body);
           const mfaSuccessField = cfg.mfaStep.successField ?? 'success';
           if (!resultJson?.[mfaSuccessField]) {
-            console.log(`  [${tracker.name}] curl: MFA échouée, champ "${mfaSuccessField}" absent/false - body=${mfaRes.body.slice(0,300)}`);
+            console.log(`  [${tracker.name}] curl: MFA échouée, champ "${mfaSuccessField}" absent/false`);
             return null;
           }
         }
@@ -1663,12 +1678,12 @@ async function fetchTrackerScrape(
         const fetchRes = await sess.request(url, { headers: fetchHeaders, timeoutMs: 30_000 });
         if (!fetchRes || fetchRes.status >= 400 || !fetchRes.body) { console.log(`  [${tracker.name}] curl: fetch échoué status=${fetchRes?.status}`); return null; }
         console.log(`  [${tracker.name}] curl: fetch OK status=${fetchRes.status} bodyLen=${fetchRes.body.length}`);
-        if (hasFailurePattern(fetchRes.body, cfg.failurePatterns)) { console.log(`  [${tracker.name}] curl: failure pattern détecté - début body: ${fetchRes.body.slice(0,300)}`); return null; }
+        if (hasFailurePattern(fetchRes.body, cfg.failurePatterns)) { console.log(`  [${tracker.name}] curl: failure pattern détecté`); return null; }
 
         if (cfg.successField) {
           const fetchJson = parseJsonRecord(fetchRes.body);
           if (!fetchJson?.[cfg.successField]) {
-            console.log(`  [${tracker.name}] curl: champ JSON "${cfg.successField}" absent/false sur fetch - body=${fetchRes.body.slice(0,300)}`);
+            console.log(`  [${tracker.name}] curl: champ JSON "${cfg.successField}" absent/false sur fetch`);
             return null;
           }
         }
@@ -1714,7 +1729,7 @@ async function fetchTrackerScrape(
       const fetchRes = await sess.request(url, { headers: { Referer: loginUrl }, timeoutMs: 30_000 });
       if (!fetchRes || fetchRes.status >= 400 || !fetchRes.body) { console.log(`  [${tracker.name}] curl: fetch échoué status=${fetchRes?.status}`); return null; }
       console.log(`  [${tracker.name}] curl: fetch OK status=${fetchRes.status} bodyLen=${fetchRes.body.length}`);
-      if (hasFailurePattern(fetchRes.body, cfg.failurePatterns)) { console.log(`  [${tracker.name}] curl: failure pattern détecté - début body: ${fetchRes.body.slice(0,300)}`); return null; }
+      if (hasFailurePattern(fetchRes.body, cfg.failurePatterns)) { console.log(`  [${tracker.name}] curl: failure pattern détecté`); return null; }
       if (isAnubisChallenge(fetchRes.body)) return null;
 
       try {
