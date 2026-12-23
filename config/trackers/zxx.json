@@ -77,7 +77,7 @@
       },
       "ratio": {
         "path": "ratio_display",
-        "transform": "string"
+        "transform": "number"
       }
     },
     "keyInstructions": "Utiliser la clé API personnelle ZXX CLUB avec accès au profil."

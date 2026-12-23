@@ -1572,7 +1572,7 @@ async function fetchTrackerScrape(
         referer = preUrl;
         const pre = await sess.request(preUrl, { timeoutMs: 30_000 });
         if (!pre || pre.status >= 400 || !pre.body) { console.log(`  [${tracker.name}] curl: preStep échoué status=${pre?.status}`); return null; }
-        console.log(`  [${tracker.name}] curl: preStep OK status=${pre.status} len=${pre.body.length} antibot=${isAntiBotPage(pre.body)} body=${pre.body.slice(0,300)}`);
+        console.log(`  [${tracker.name}] curl: preStep OK status=${pre.status} len=${pre.body.length} antibot=${isAntiBotPage(pre.body)}`);
         if (isAntiBotPage(pre.body)) { console.log(`  [${tracker.name}] curl: preStep anti-bot`); return null; }
         if (cfg.preStep.includeHiddenInputs) hiddenInputs = extractHiddenInputs(pre.body);
         for (const [key, ext] of Object.entries(cfg.preStep.extract)) {
@@ -1610,7 +1610,7 @@ async function fetchTrackerScrape(
         maxRedirects: isJson ? 0 : undefined,
       });
       if (!postRes) { console.log(`  [${tracker.name}] curl: POST login null`); return null; }
-      console.log(`  [${tracker.name}] curl: POST status=${postRes.status} len=${postRes.body.length} 2fa=${isTwoFactorPage(postRes.body)} body=${postRes.body.slice(0,300)}`);
+      console.log(`  [${tracker.name}] curl: POST status=${postRes.status} len=${postRes.body.length} 2fa=${isTwoFactorPage(postRes.body)}`);
 
       // Ne pas enchaîner immédiatement une seconde tentative Axios lorsque le
       // tracker vient de demander de ralentir : cela prolonge le rate-limit.
@@ -1657,11 +1657,11 @@ async function fetchTrackerScrape(
             maxRedirects: 0,
           });
           if (!mfaRes) { console.log(`  [${tracker.name}] curl: MFA POST null`); return null; }
-          console.log(`  [${tracker.name}] curl: MFA status=${mfaRes.status} len=${mfaRes.body.length} body=${mfaRes.body.slice(0,300)}`);
+          console.log(`  [${tracker.name}] curl: MFA status=${mfaRes.status} len=${mfaRes.body.length}`);
           resultJson = parseJsonRecord(mfaRes.body);
           const mfaSuccessField = cfg.mfaStep.successField ?? 'success';
           if (!resultJson?.[mfaSuccessField]) {
-            console.log(`  [${tracker.name}] curl: MFA échouée, champ "${mfaSuccessField}" absent/false - body=${mfaRes.body.slice(0,300)}`);
+            console.log(`  [${tracker.name}] curl: MFA échouée, champ "${mfaSuccessField}" absent/false`);
             return null;
           }
         }
@@ -1678,12 +1678,12 @@ async function fetchTrackerScrape(
         const fetchRes = await sess.request(url, { headers: fetchHeaders, timeoutMs: 30_000 });
         if (!fetchRes || fetchRes.status >= 400 || !fetchRes.body) { console.log(`  [${tracker.name}] curl: fetch échoué status=${fetchRes?.status}`); return null; }
         console.log(`  [${tracker.name}] curl: fetch OK status=${fetchRes.status} bodyLen=${fetchRes.body.length}`);
-        if (hasFailurePattern(fetchRes.body, cfg.failurePatterns)) { console.log(`  [${tracker.name}] curl: failure pattern détecté - début body: ${fetchRes.body.slice(0,300)}`); return null; }
+        if (hasFailurePattern(fetchRes.body, cfg.failurePatterns)) { console.log(`  [${tracker.name}] curl: failure pattern détecté`); return null; }
 
         if (cfg.successField) {
           const fetchJson = parseJsonRecord(fetchRes.body);
           if (!fetchJson?.[cfg.successField]) {
-            console.log(`  [${tracker.name}] curl: champ JSON "${cfg.successField}" absent/false sur fetch - body=${fetchRes.body.slice(0,300)}`);
+            console.log(`  [${tracker.name}] curl: champ JSON "${cfg.successField}" absent/false sur fetch`);
             return null;
           }
         }
@@ -1729,7 +1729,7 @@ async function fetchTrackerScrape(
       const fetchRes = await sess.request(url, { headers: { Referer: loginUrl }, timeoutMs: 30_000 });
       if (!fetchRes || fetchRes.status >= 400 || !fetchRes.body) { console.log(`  [${tracker.name}] curl: fetch échoué status=${fetchRes?.status}`); return null; }
       console.log(`  [${tracker.name}] curl: fetch OK status=${fetchRes.status} bodyLen=${fetchRes.body.length}`);
-      if (hasFailurePattern(fetchRes.body, cfg.failurePatterns)) { console.log(`  [${tracker.name}] curl: failure pattern détecté - début body: ${fetchRes.body.slice(0,300)}`); return null; }
+      if (hasFailurePattern(fetchRes.body, cfg.failurePatterns)) { console.log(`  [${tracker.name}] curl: failure pattern détecté`); return null; }
       if (isAnubisChallenge(fetchRes.body)) return null;
 
       try {

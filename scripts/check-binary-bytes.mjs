@@ -17,7 +17,7 @@ try {
   process.env.BROWSER_RUNTIME_URL = 'disabled:';
   const db = await import('../dist/db.js');
   const { extractExtraFieldResponse, fetchExtraField, fetchTracker, fetchApiStats, resolveSeedpoolLogin } = await import('../dist/fetcher.js');
-  const { sanitizeTrackerConfigInput } = await import('../dist/server.js');
+  const { sanitizeTrackerConfigInput, needsBrowser } = await import('../dist/server.js');
   sqlite = db.getDb();
   db.setJsonSetting('fast_fetch', false);
 
@@ -71,6 +71,7 @@ try {
   async url => ({ status: 200, body: url.endsWith('/rank') ? '<i>User</i>' : '<b>1 GB</b>' }), {}, {});
   assert.deepEqual(merged, { field: 'uploadedBytes', value: 1024 ** 3, extras: { memberClass: 'User' }, byteUnit: 'binary' });
 
+  let displayRatio = '∞';
   const requests = [];
   server = http.createServer((request, response) => {
     requests.push({ method: request.method, url: request.url });
@@ -83,7 +84,7 @@ try {
       response.end(JSON.stringify(request.url === '/api/me'
         ? { uploaded: 4096, downloaded: 1024, ratio: 4, seeding_count: 7, credits: 3.5,
             hit_and_run_count: 0, free_leech_tokens: 2, unread_private_message_count: 0 }
-        : { uploaded_bytes: '4096', downloaded_bytes: '0', ratio: null, ratio_display: '∞' }));
+        : { uploaded_bytes: '4096', downloaded_bytes: '0', ratio: null, ratio_display: displayRatio }));
       return;
     }
     const json = request.url === '/json';
@@ -102,6 +103,9 @@ try {
     path.join(originalCwd, 'config', 'trackers', id + '.json'), 'utf8')));
   const seedpool = catalog('seedpool');
   db.setTrackerCookie('seedpool', 'fixture_session=synthetic');
+  assert.equal(needsBrowser(seedpool), true);
+  db.saveTrackerCredentials('seedpool', 'demo', 'synthetic');
+  assert.equal(needsBrowser(seedpool), false);
   const legacy = resolveSeedpoolLogin(seedpool, { username: '', password: '' });
   assert.equal(legacy.login.cookieOnly, true);
   assert.equal(legacy.fetch.mode, 'browser');
@@ -122,6 +126,9 @@ try {
     assert.equal(result.ok, true, result.error);
     assert.deepEqual(result.fields, expected);
   }
+  displayRatio = '0,75';
+  const finite = await fetchApiStats({ ...catalog('zxx'), baseUrl }, 'synthetic-api-key');
+  assert.equal(finite.fields.ratio, 0.75);
   const makeTracker = (id, fetch, api) => ({ id, name: id, baseUrl,
     login: { url: '/login', cookieOnly: true, body: {}, failurePatterns: ['session-expired'] },
     fetch: { url: '/html', mode: 'http', responseType: 'html', fields: { uploadedBytes: htmlField }, ...fetch },

@@ -10,7 +10,7 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import axios from 'axios';
-import { fetchTracker, invalidateAllSessions, invalidateSession, normalizeNumberString } from './fetcher.js';
+import { fetchTracker, resolveSeedpoolLogin, invalidateAllSessions, invalidateSession, normalizeNumberString } from './fetcher.js';
 import { resetBrowserProfile, closeBrowserSession, fetchRawHtmlWithBrowser, getBrowserRuntimeStatus } from './browserBackend.js';
 import { SingleFlight } from './singleFlight.js';
 import { getFlareSolverrStatus, getTrawlStatus } from './flareSolverr.js';
@@ -1023,6 +1023,13 @@ function storedCookieReady(tracker: TrackerConfig): boolean {
 }
 
 const EMPTY_CREDENTIALS = { username: '', password: '' };
+
+export function needsBrowser(tracker?: TrackerConfig | null): boolean {
+  if (!tracker) return false;
+  if ((tracker.baseId ?? tracker.id) !== 'seedpool') return tracker.fetch.mode === 'browser';
+  const creds = getTrackerCredentials(tracker.id) ?? EMPTY_CREDENTIALS;
+  return resolveSeedpoolLogin(tracker, creds).fetch.mode === 'browser';
+}
 
 async function refresh(trackers: TrackerConfig[]): Promise<TrackerStats[]> {
   if (isRefreshing) return [];
@@ -2894,7 +2901,7 @@ export async function start(): Promise<void> {
         qbitLastAddedAt: entry ? entry.lastAddedAt : null,
         // Prérequis du tracker (badges UI) : cookie de session collé / runtime navigateur.
         requiresCookie: Boolean(config?.login?.cookieOnly),
-        requiresBrowser: config?.fetch?.mode === 'browser',
+        requiresBrowser: needsBrowser(config),
       };
     });
     res.json({ stats, lastRefresh, isRefreshing });
@@ -3159,7 +3166,7 @@ export async function start(): Promise<void> {
           isCustom: !isDefaultTracker(definition.id),
           baseId: configuredTracker?.baseId ?? definition.baseId,
           requiresCookie: Boolean(effective?.login?.cookieOnly),
-          requiresBrowser: effective?.fetch?.mode === 'browser',
+          requiresBrowser: needsBrowser(effective),
           cookieInstructions: effective?.login?.cookieInstructions,
         };
       })
@@ -3923,8 +3930,11 @@ export async function start(): Promise<void> {
     console.log(`Boot: ${servedFromCache} tracker(s) servis depuis la base (< ${BOOT_FRESH_HOURS}h), aucun scraping au démarrage`);
   } else {
     console.log(`Boot: ${servedFromCache} tracker(s) servis depuis la base, ${staleTrackers.length} obsolète(s)/absent(s) à rafraîchir`);
-    const browserTrackers = staleTrackers.filter(tracker => tracker.fetch.mode === 'browser');
-    const otherTrackers = staleTrackers.filter(tracker => tracker.fetch.mode !== 'browser');
+    const browserTrackers: TrackerConfig[] = [];
+    const otherTrackers: TrackerConfig[] = [];
+    for (const tracker of staleTrackers) {
+      (needsBrowser(tracker) ? browserTrackers : otherTrackers).push(tracker);
+    }
     if (otherTrackers.length > 0) await refresh(otherTrackers);
     if (browserTrackers.length > 0) {
       console.log(`Boot: attente du runtime navigateur pour ${browserTrackers.length} tracker(s) (maximum ${BROWSER_RUNTIME_BOOT_WAIT_MS} ms)`);
