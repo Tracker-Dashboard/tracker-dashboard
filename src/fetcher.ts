@@ -305,9 +305,10 @@ function missingExtractedFields(
     if (key === 'bufferBytes' && extractedFields.uploadedBytes !== '' && extractedFields.downloadedBytes !== '') {
       return false;
     }
+    // Le rang du portail est nul pour un compte masqué ou sans points.
     // L'absence de MP non lu est le cas normal : pas de regex match attendu quand 0 message.
     // On ne le compte donc jamais comme champ manquant (sinon log + dump 'partial' à chaque refresh).
-    if (key === 'unreadMessages') {
+    if (key === 'unreadMessages' || key === 'portalRank') {
       return false;
     }
     const value = extractedFields[key];
@@ -520,6 +521,7 @@ function writeDebugDump(
   extractedFields: Record<string, string | number>,
   reason = 'extract',
 ): string | null {
+  if ((tracker.baseId ?? tracker.id) === 'pepetorrent') return null;
   try {
     const dir = path.join(process.cwd(), 'config', 'debug');
     fs.mkdirSync(dir, { recursive: true });
@@ -1545,6 +1547,9 @@ async function fetchTrackerScrape(
     // client. Le login+fetch curl ne peut donc pas valider les stats et ajoute
     // seulement une tentative bruyante avant le vrai chemin navigateur.
     if (tracker.id === 'v3x') return null;
+    // Le portail renvoie la session complète au login. Éviter la journalisation
+    // du corps par curl et vérifier le champ member via le client JSON.
+    if ((tracker.baseId ?? tracker.id) === 'pepetorrent') return null;
     // 2FA via page dédiée : non reproduit ici, on laisse la voie axios
     // (doLogin) gérer ce cas.
     if (cfg.otpStep) return null;

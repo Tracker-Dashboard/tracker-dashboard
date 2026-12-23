@@ -6840,6 +6840,21 @@
     dragSourceTrackerId = null;
   }
 
+  function portalGrid(f) {
+    const count = v => hasStatValue(v) && Number.isSafeInteger(Number(v)) ? Number(v) : '-';
+    const quota = (remaining, limit) => {
+      if (f.portalBulk === 'true') return '∞';
+      if (count(remaining) === '-' || count(limit) === '-') return '-';
+      return [count(remaining), '/ ' + count(limit)];
+    };
+    return [
+      statCell('Points', formatPoints(f.points), '', ''),
+      statCell('Classement', count(f.portalRank), '', ''),
+      statCell('Requêtes restantes / 10 min', quota(f.requestsRemaining, f.requestsLimit), '', ''),
+      statCell('DL restants / h', quota(f.downloadsRemaining, f.downloadsLimit), '', ''),
+    ].join('');
+  }
+
   function renderCard(stat) {
     const f = stat.fields;
     const ratioless = isRatiolessTracker(stat);
@@ -6923,6 +6938,7 @@
           ${ratiolessCell2}
           ${seedingStatCell(stat)}
           ${ratiolessCell1}`;
+    const isPortal = (trackerConfig.find(t => t.id === stat.id)?.baseId || stat.id) === 'pepetorrent';
     const standardGrid = `
           ${statCell('Download', formatBytes(f.downloadedBytes, byteUnit), '', '')}
           ${statCell('Upload', formatBytes(f.uploadedBytes, byteUnit), '', '')}
@@ -6942,7 +6958,7 @@
           </div>
         </div>
         <div class="card-badges">${loginKoBox(stat)}${memberClassBadge(stat)}${mpBadge(stat)}${hnrBadge(stat)}${apiBadge(stat)}${staleBadge(stat)}${ratiolessBadge(stat)}</div>
-        <div class="stats">${hasXpFields ? xpGrid : standardGrid}
+        <div class="stats">${isPortal ? portalGrid(f) : hasXpFields ? xpGrid : standardGrid}
         </div>
         ${stat.stale || (stat.loginError && expandedIncidents.has(stat.id)) ? renderIncidentBox(stat) : ''}
         ${cardFooter(stat)}
