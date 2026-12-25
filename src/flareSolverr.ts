@@ -176,7 +176,10 @@ async function fetchWithSolver(
     : 90_000;
   const proxy = flareProxy(overrides.proxy ?? resolveProxyForTracker(tracker.id));
   const cookies = flareCookies(parseCookies(overrides.cookieRaw ?? getTrackerCookie(tracker.id)));
-  const session = `tracker-dashboard-${tracker.id.replace(/[^a-z0-9_-]/gi, '_')}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  // Les deux images FlareSolverr attribuent un identifiant. TRAWL conserve son nom de session.
+  const session = provider === 'trawl'
+    ? `tracker-dashboard-${tracker.id.replace(/[^a-z0-9_-]/gi, '_')}-${Date.now()}-${Math.random().toString(16).slice(2)}`
+    : undefined;
 
   const created = await callFlareSolverr(baseUrl, {
     cmd: 'sessions.create',
@@ -185,6 +188,9 @@ async function fetchWithSolver(
     ...(proxy ? { proxy } : {}),
   }, Math.min(timeoutMs, 30_000));
   const activeSession = created.session || session;
+  if (typeof activeSession !== 'string' || !activeSession.trim()) {
+    throw new Error('FlareSolverr : identifiant de session manquant');
+  }
 
   try {
     const vars: Record<string, string> = {

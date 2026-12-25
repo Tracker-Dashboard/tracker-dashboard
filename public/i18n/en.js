@@ -3,6 +3,15 @@
 // reprise dans la traduction par {1}, {2}… dans l'ordre d'apparition.
 (window.TD_I18N = window.TD_I18N || {}).en = {
   exact: {
+    "FlareSolverr : identifiant de session manquant": "FlareSolverr failed to return a session ID",
+    "FlareSolverr change d'image Docker par défaut": "New default Docker image for FlareSolverr",
+    "Le fork de smeinecke est reconstruit chaque semaine pour intégrer les mises à jour de sécurité disponibles.": "The smeinecke fork is rebuilt weekly to include available security updates.",
+    "Vous pouvez garder l'image officielle. Cette mise à jour ne modifie pas votre Compose.": "You can keep the official image. This update leaves your Compose file unchanged.",
+    "Pour changer d'image, remplacez la ligne image du service tracker-dashboard-flaresolverr dans votre Compose, puis recréez uniquement ce service.": "To switch, replace the image line for tracker-dashboard-flaresolverr in your Compose file, then recreate just that service.",
+    "Consulter le projet sur GitHub": "View the project on GitHub",
+    "Ne plus afficher": "Don't show again",
+    "Copier la ligne Compose": "Copy Compose line",
+    "Image recommandée pour FlareSolverr": "Recommended FlareSolverr image",
     "Authentification": "Authentication",
     "Compte WebUI": "WebUI account",
     "Clé API qBittorrent": "qBittorrent API key",

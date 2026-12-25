@@ -4,6 +4,7 @@
 
 ## Décembre 2026
 
+- **25 décembre 2026 · FlareSolverr** Les nouvelles installations utilisent [smeinecke/FlareSolverr](https://github.com/smeinecke/FlareSolverr), dont l’image est reconstruite chaque semaine. Vous pouvez conserver l’image officielle ou [changer d’image](configuration.md#repli-cloudflare-flaresolverr-puis-trawl). [#296](https://github.com/Tracker-Dashboard/tracker-dashboard/issues/296)
 - **18 décembre — Sécurité des images Docker** · Mise à jour hebdomadaire des paquets Debian même si la base Node est inchangée. Les lectures HTML utilisent `css-what` 8.1.0. Le service navigateur embarque CloakBrowser 0.6.5 et `tar` 8.1.9 sans imposer de clé de licence.
 - **18 décembre — [Cross-seeding](observabilite.md#cross-seeding)** · Suivi commun de cross-seed et qui, stockage Hydranos et file Cross-Seed-Enhanced facultative.
 - **18 décembre — [qui et cross-seed](configuration.md#clients-bittorrent)** · Badges par service, avertissement en cas de marqueurs partagés et historique des automatisations RSS et des recherches dans la bibliothèque de qui. [Demande #272](https://github.com/Tracker-Dashboard/tracker-dashboard/issues/272)

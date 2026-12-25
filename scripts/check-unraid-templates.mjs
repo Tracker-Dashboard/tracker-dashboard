@@ -41,6 +41,7 @@ const browser = parsed.get('tracker-dashboard-browser');
 assert.equal(browser('Config[Type="Path"][Target="/app/config"]').text(), '/mnt/user/appdata/tracker-dashboard');
 
 const flare = parsed.get('tracker-dashboard-flaresolverr');
+assert.equal(flare('Container > Repository').text(), 'ghcr.io/smeinecke/flaresolverr:latest');
 assert.equal(flare('Config[Type="Variable"][Target="HOST"]').text(), '127.0.0.1');
 
 const trawl = parsed.get('tracker-dashboard-trawl');

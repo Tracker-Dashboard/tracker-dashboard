@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Container version="2">
   <Name>tracker-dashboard-flaresolverr</Name>
-  <Repository>ghcr.io/flaresolverr/flaresolverr:latest</Repository>
-  <Registry>https://github.com/orgs/FlareSolverr/packages/container/package/flaresolverr</Registry>
+  <Repository>ghcr.io/smeinecke/flaresolverr:latest</Repository>
+  <Registry>https://github.com/users/smeinecke/packages/container/package/flaresolverr</Registry>
   <Network>container:tracker-dashboard</Network>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
   <Support>https://github.com/Tracker-Dashboard/tracker-dashboard/issues</Support>
-  <Project>https://github.com/FlareSolverr/FlareSolverr</Project>
+  <Project>https://github.com/smeinecke/FlareSolverr</Project>
   <Overview>Sidecar FlareSolverr facultatif pour Tracker Dashboard. Il partage le réseau du conteneur principal afin de rester accessible uniquement sur 127.0.0.1:8191.</Overview>
   <Category>Tools:</Category>
   <WebUI/>

@@ -124,6 +124,12 @@ function migrate(database: Database): void {
 
     CREATE INDEX IF NOT EXISTS idx_stat_snapshots_tracker_time
       ON stat_snapshots (tracker_id, captured_at);
+
+    -- Figer l'éligibilité avant que le premier démarrage ne peuple la base.
+    INSERT OR IGNORE INTO settings (key, value)
+    SELECT 'flaresolverr_smeinecke_notice_v1',
+      CASE WHEN EXISTS (SELECT 1 FROM tracker_configs) OR EXISTS (SELECT 1 FROM settings)
+        THEN 'true' ELSE 'false' END;
   `);
 }
 

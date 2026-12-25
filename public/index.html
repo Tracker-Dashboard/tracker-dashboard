@@ -1922,6 +1922,9 @@
       background: rgba(5, 7, 12, .82);
       backdrop-filter: blur(4px);
     }
+    #flare-notice { margin: auto; color: var(--text); max-height: 90dvh; overflow: auto; }
+    #flare-notice::backdrop { background: rgba(5, 7, 12, .82); }
+    #flare-notice a { color: var(--blue); }
     .migration-modal.visible { display: grid; }
     .migration-dialog {
       width: min(100%, 620px);
@@ -2288,6 +2291,7 @@
         <span id="trawl-badge" class="definition-badge definition-badge-muted">…</span>
         <button class="btn-test" style="padding:4px 10px" onclick="loadFlareSolverrStatus()" type="button">Vérifier</button>
       </div>
+      <p class="beta-note"><button type="button" class="btn-test" onclick="document.getElementById('flare-notice').showModal()">Image recommandée pour FlareSolverr</button></p>
       <div id="flaresolverr-detail" class="beta-note" style="margin-top:8px"></div>
       <p class="beta-note" style="margin-top:8px">Dernier recours automatique pour les challenges Cloudflare/anti-bot explicites : FlareSolverr est essayé d'abord, puis TRAWL si FlareSolverr échoue. CloakBrowser reste le moteur normal ; les erreurs de credentials ou de regex ne déclenchent pas ces sidecars.</p>
     </div>
@@ -2855,6 +2859,20 @@
     <span>Zup</span>
   </a>
 </footer>
+
+<dialog id="flare-notice" class="migration-dialog" aria-labelledby="flare-title">
+  <h2 id="flare-title">FlareSolverr change d'image Docker par défaut</h2>
+  <p>Le fork de smeinecke est reconstruit chaque semaine pour intégrer les mises à jour de sécurité disponibles.</p>
+  <p>Vous pouvez garder l'image officielle. Cette mise à jour ne modifie pas votre Compose.</p>
+  <p>Pour changer d'image, remplacez la ligne image du service tracker-dashboard-flaresolverr dans votre Compose, puis recréez uniquement ce service.</p>
+  <code id="flare-line" class="migration-command">image: ghcr.io/smeinecke/flaresolverr:latest</code>
+  <p><a href="https://github.com/smeinecke/FlareSolverr" target="_blank" rel="noopener noreferrer">Consulter le projet sur GitHub</a></p>
+  <div class="migration-actions">
+    <button type="button" onclick="dismissFlareNotice(false)" autofocus>Fermer pour cette session</button>
+    <button type="button" onclick="dismissFlareNotice(true)">Ne plus afficher</button>
+    <button class="primary" type="button" onclick="copyMigrationImage('flare-line', this)">Copier la ligne Compose</button>
+  </div>
+</dialog>
 
 <div id="migration-modal" class="migration-modal" role="dialog" aria-modal="true" aria-labelledby="migration-title">
   <div class="migration-dialog">
@@ -7816,11 +7834,11 @@
   -e HOST=127.0.0.1 \\
   -e LOG_LEVEL=warning \\
   -e TZ=Europe/Paris \\
-  ghcr.io/flaresolverr/flaresolverr:latest`;
+  ghcr.io/smeinecke/flaresolverr:latest`;
 
   const FLARESOLVERR_COMPOSE_SNIPPET = `services:
   tracker-dashboard-flaresolverr:
-    image: ghcr.io/flaresolverr/flaresolverr:latest
+    image: ghcr.io/smeinecke/flaresolverr:latest
     container_name: tracker-dashboard-flaresolverr
     restart: unless-stopped
     network_mode: "container:tracker-dashboard"
@@ -8326,11 +8344,24 @@
     setInterval(loadStats, 60_000);
   }
 
+  const flareNoticeKey = 'tracker-dashboard-flare-smeinecke-v1';
+  function dismissFlareNotice(permanent) {
+    document.getElementById('flare-notice').close();
+    try {
+      (permanent ? localStorage : sessionStorage).setItem(flareNoticeKey, '1');
+    } catch { /* Stockage désactivé dans ce navigateur. */ }
+  }
+  document.getElementById('flare-notice').addEventListener('cancel', () => dismissFlareNotice(false));
+
   async function showMigrationNoticeIfNeeded() {
     if (sessionStorage.getItem('tracker-dashboard-migration-dismissed') === 'true') return;
     try {
       const response = await fetch('/api/build-info');
       const buildInfo = await response.json();
+      if (buildInfo.showFlareSolverrNotice && !buildInfo.legacyImage
+        && !localStorage.getItem(flareNoticeKey) && !sessionStorage.getItem(flareNoticeKey)) {
+        document.getElementById('flare-notice').showModal();
+      }
       if (buildInfo.legacyImage) {
         document.getElementById('migration-modal').classList.add('visible');
       }
@@ -8344,11 +8375,11 @@
     document.getElementById('migration-modal').classList.remove('visible');
   }
 
-  async function copyMigrationImage() {
-    const image = document.getElementById('migration-new-image').textContent.trim();
+  async function copyMigrationImage(id = 'migration-new-image', button = document.getElementById('migration-copy')) {
+    const image = document.getElementById(id).textContent.trim();
     try {
       await navigator.clipboard.writeText(image);
-      document.getElementById('migration-copy').textContent = 'Image copiée';
+      button.textContent = 'Image copiée';
     } catch {
       window.prompt('Copiez la nouvelle image :', image);
     }
