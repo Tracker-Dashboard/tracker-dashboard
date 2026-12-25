@@ -55,6 +55,16 @@ Dans **Modifier mon abonnement**, renseignez la formule, l’échéance, le prix
 
 Activez aussi SABnzbd pour suivre les téléchargements terminés. Le coût estimé divise le prix annuel au prorata de la période par le nombre de téléchargements terminés associés par identifiant unique. Les correspondances par titre ou domaine restent indicatives. Sans identifiant commun, le coût reste inconnu. La rétention des détails limite les rapprochements et les comparaisons. Un historique incomplet peut fausser les estimations.
 
+### Connexion et synchronisation
+
+Dans chaque fiche compatible, vérifiez le domaine indiqué avant de saisir les accès. Les secrets sont chiffrés avec la clé locale `config/observe.key`. Sauvegardez-la avec la base et protégez l’accès à l’interface. Enregistrer remplace les accès de la fiche. Une synchronisation quotidienne facultative s’arrête au premier échec. La simple consultation de l’onglet ne contacte aucun site.
+
+- **Quotas**. Tabula Rasa, NZBFinder et Usenet Crawler peuvent renvoyer les limites et la consommation API et NZB dans [Newznab](https://newznab.readthedocs.io/en/latest/misc/api.html). Saisissez séparément la clé du site pour activer cette lecture. Chaque synchronisation consomme une recherche. Les valeurs du site datent du dernier relevé et restent séparées des estimations Prowlarr. Tracker Dashboard ne lit pas la base de Prowlarr.
+- **Session web**. Une session valide peut compléter la formule et l’échéance lorsque la page présente des libellés reconnus et une date ISO. Prowlarr peut aussi fournir une échéance VIP configurée. La saisie manuelle reste prioritaire. NZBPlanet et Usenet Crawler proposent une reconnexion par formulaire simple. Les autres sites intégrés fonctionnent par cookie. Une vérification interactive exige une intervention manuelle.
+- **Triboo**. Utilisez **Ajouter Triboo** même sans Prowlarr. Configurez un proxy dans Tracker Dashboard et validez manuellement la connexion sur [triboo.top](https://triboo.top/) avec la même sortie réseau. Renseignez uniquement `PHPSESSID=…` dans le champ de session. La fiche lit le quota NZB du menu membre sans télécharger de fichier. Aucun accès direct de secours. Renouvelez la session après expiration.
+
+Les profils locaux acceptent deux chemins HTTPS relatifs facultatifs sur le domaine déclaré. `login` désigne un formulaire POST simple avec les champs `username` et `password`. `account` désigne la page du compte. Sans `login`, fournissez une session. Contrôlez les fichiers avant installation. Ne renseignez jamais de secrets dans ces fichiers.
+
 ### Profils JSON locaux
 
 Déposez un fichier par indexeur dans `config/usenet/` sur le serveur et actualisez l’onglet. Exemple fictif pour un indexeur configuré dans Prowlarr
@@ -69,7 +79,7 @@ Déposez un fichier par indexeur dans `config/usenet/` sur le serveur et actuali
 }
 ```
 
-Le domaine de l’API identifie l’indexeur. Le nom départage les profils du même domaine. `defaults` est facultatif, tout comme `logo` (PNG en base64, sans préfixe). Limites de 100 fichiers et 32 Kio par fichier. Ces profils déclaratifs ne font aucun appel réseau. Ne partagez que des valeurs génériques autorisées, sans clé, URL personnelle ni donnée de compte. Les fichiers sont exclus de Git et du contexte Docker. Les données saisies dans l’interface restent dans la base locale.
+Le domaine de l’API identifie l’indexeur. Le nom départage les profils du même domaine. `defaults` est facultatif, tout comme `logo` (PNG en base64, sans préfixe). Limites de 100 fichiers et 32 Kio par fichier. La lecture des profils ne fait aucun appel réseau. Ne partagez que des valeurs génériques autorisées, sans clé, URL personnelle ni donnée de compte. Les fichiers sont exclus de Git et du contexte Docker. Les données saisies dans l’interface restent dans la base locale.
 
 ## Guides
 

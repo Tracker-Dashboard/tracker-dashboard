@@ -1,3 +1,11 @@
+import {
+  changeSchedule,
+  configureAccount,
+  forgetAccount,
+  info,
+  siteFor,
+  syncAccount,
+} from './usenetAccounts.js';
 import fs from 'node:fs';
 import { getJsonSetting, setJsonSetting } from '../db.js';
 import { correlations, options, sources, sql, status } from './store.js';
@@ -39,6 +47,8 @@ type Profile = {
   monogram: string;
   defaults?: Account;
   logo?: string;
+  login?: string;
+  account?: string;
 };
 function profiles() {
   const dir = 'config/usenet';
@@ -57,7 +67,7 @@ function profiles() {
         requireValid(
           p.version === 1 &&
             Object.keys(p).every((k) =>
-              ['version', 'name', 'host', 'monogram', 'defaults', 'logo'].includes(k),
+              ['version', 'name', 'host', 'monogram', 'defaults', 'logo', 'login', 'account'].includes(k),
             ) &&
             typeof p.name === 'string' &&
             p.name.trim() &&
@@ -67,6 +77,13 @@ function profiles() {
             typeof p.monogram === 'string' &&
             /^[\p{L}\d]{1,4}$/u.test(p.monogram),
         );
+        for (const endpoint of [p.login, p.account])
+          if (endpoint !== undefined)
+            requireValid(
+              typeof endpoint === 'string' &&
+                /^\/[a-zA-Z0-9_-][a-zA-Z0-9._/-]{0,99}$/.test(endpoint) &&
+                !endpoint.includes('..'),
+            );
         if (p.logo !== undefined)
           requireValid(typeof p.logo === 'string' && /^iVBORw0KGgo[A-Za-z0-9+/]+=*$/.test(p.logo));
         if (p.defaults !== undefined) {
@@ -85,7 +102,7 @@ function profiles() {
 }
 
 function catalog() {
-  return sources()
+  const list = sources()
     .filter((s) => s.type === 'prowlarr')
     .flatMap((s) => {
       const st = status(s.id);
@@ -93,6 +110,8 @@ function catalog() {
         .filter((c) => c.protocol.toLowerCase() === 'usenet')
         .map((c) => ({
           ...c,
+          standalone: false,
+          enabled: s.enabled,
           key: s.id + ':' + c.id,
           source: s.id,
           collector: s.name,
@@ -104,6 +123,55 @@ function catalog() {
             Date.now() - st.last > Math.max(3 * s.minutes, 30) * 60000,
         }));
     });
+  if (getJsonSetting('usenet.triboo', false))
+    list.push({
+      id: 'triboo',
+      name: 'Triboo',
+      host: 'triboo.top',
+      key: 'web:triboo',
+      source: 'web',
+      protocol: 'usenet',
+      collector: 'Triboo',
+      last: undefined,
+      enabled: true,
+      standalone: true,
+      stale: false,
+    });
+  return list;
+}
+function profileFor(items: Profile[], host: string, name: string) {
+  const matched = items.filter((p) => p.host.toLowerCase() === host);
+  return matched.length === 1 ? matched[0] : matched.find((p) => p.name.toLowerCase() === name.toLowerCase());
+}
+export async function accountAction(b: any) {
+  if (b.action === 'usenetTriboo') {
+    requireValid(typeof b.enabled === 'boolean');
+    if (!b.enabled) {
+      forgetAccount('web:triboo');
+      setJsonSetting('usenet.account.web:triboo', {});
+    }
+    setJsonSetting('usenet.triboo', b.enabled);
+    return;
+  }
+  const c = catalog().find((c) => c.key === b.key);
+  requireValid(c);
+  if (b.action === 'usenetForget') return forgetAccount(c.key);
+  const site = siteFor(c.host || '', profileFor(profiles().items, c.host || '', c.name));
+  requireValid(site && c.enabled && !c.disabled && !(Number(c.until) > Date.now()));
+  if (b.action === 'usenetSchedule') return changeSchedule(c.key, site, b.auto);
+  if (b.action === 'usenetConfigure') {
+    requireValid(b.host === site.host);
+    configureAccount(c.key, site, b.login, b.auto);
+  }
+  await syncAccount(c.key, site);
+}
+export async function scheduledAccounts() {
+  const { items } = profiles();
+  for (const c of catalog()) {
+    if (!c.enabled || c.disabled || Number(c.until) > Date.now()) continue;
+    const site = siteFor(c.host || '', profileFor(items, c.host || '', c.name));
+    if (site && (await syncAccount(c.key, site, true))) break;
+  }
 }
 export function updateAccount(key: string, account: Account) {
   requireValid(catalog().some((c) => c.key === key));
@@ -191,11 +259,17 @@ export function usenet(days: number) {
     : [];
   const block = sql('SELECT seen FROM obs_blocks WHERE source=? AND idx=? AND until=?');
   const rows = list.map((c) => {
-    const matched = items.filter((p) => p.host.toLowerCase() === c.host?.toLowerCase());
-    const profile =
-      matched.length === 1 ? matched[0] : matched.find((p) => p.name.toLowerCase() === c.name.toLowerCase());
+    const profile = profileFor(items, c.host || '', c.name);
+    const site = siteFor(c.host || '', profile);
+    const sync = site ? info(c.key, site) : undefined;
     const account = getJsonSetting<Account>('usenet.account.' + c.key, {});
-    const settings = { ...profile?.defaults, ...account };
+    const settings = {
+      expires: c.vipExpiration,
+      ...profile?.defaults,
+      plan: sync?.web?.plan ?? profile?.defaults?.plan,
+      ...account,
+    };
+    if (sync?.web?.expires && !account.expires) settings.expires = sync.web.expires;
     const hours = settings.hours ?? c.hours ?? 24;
     const queries = settings.queries ?? c.limit,
       grabs = settings.grabs ?? c.grabLimit;
@@ -210,6 +284,8 @@ export function usenet(days: number) {
     const cost = confirmed && settings.annual != null ? (settings.annual * days) / 365 / confirmed : null;
     return {
       key: c.key,
+      sync,
+      standalone: c.standalone,
       name: c.name,
       collector: c.collector,
       stale: c.stale,

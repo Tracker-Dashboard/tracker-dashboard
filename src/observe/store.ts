@@ -97,6 +97,7 @@ export function removeSource(s: Source, erase: boolean) {
         .map(({ key, name, protocol, link }) => ({ key, name, protocol, link }));
       setJsonSetting('observe.archived', [...archived(), { id: s.id, name: s.name, type: s.type, at: Date.now(), indexes }]);
     }
+    sql("DELETE FROM settings WHERE instr(key,?)=1").run('usenet.sync.' + s.id + ':');
     sql("DELETE FROM settings WHERE instr(key,?)=1").run('usenet.account.' + s.id + ':');
     sql('DELETE FROM obs_blocks WHERE source=?').run(s.id);
     for (const key of ['status', 'cursor', 'hook'])

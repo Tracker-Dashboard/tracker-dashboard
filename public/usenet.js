@@ -22,6 +22,38 @@
     if (!res.ok) throw Error();
     return res.json();
   }
+  function connection(r) {
+    const s = r.sync;
+    if (!s) return '';
+    const button = (action, label) =>
+      `<button type="button" data-auto="${!s.auto}" data-sync="${action}" data-key="${escape(r.key)}">${label}</button>`;
+    const live = s.api || s.web;
+    const quota = (v, m) => (m ? n(v) + ' / ' + n(m) : '–');
+    const field = (k, label, type = 'password') =>
+      `<label>${label}<input name="${k}" type="${type}" autocomplete="${type === 'password' ? 'new-password' : 'off'}"></label>`;
+    return `<div class="stack">
+    ${s.at ? `<small>${escape(s.host)} · ${timestamp(s.at)} · ${s.auto ? tr('Chaque jour', 'Daily') : tr('Manuel', 'Manual')}</small>` : ''}
+    ${s.apiError ? `<strong class="warn">${tr('API indisponible ou compteurs absents', 'API unavailable or counters missing')}</strong>` : ''}
+    ${s.webError ? `<strong class="warn">${tr('Connexion à vérifier. Contrôle le proxy et la session.', 'Check login, proxy and session.')}</strong>` : ''}
+    ${s.web ? `<small class="good">${tr('Session vérifiée', 'Session verified')}</small>` : ''}
+    ${
+      live && (live.queries || live.grabs)
+        ? `<dl>${live.queries ? `<div><dt>${tr('Site · API restantes', 'Site · API left')}</dt><dd>${quota(live.queryLeft, live.queries)}</dd></div>` : ''}
+    ${live.grabs ? `<div><dt>${tr('Site · NZB restants', 'Site · NZB left')}</dt><dd>${quota(live.grabLeft, live.grabs)}</dd></div>` : ''}</dl>`
+        : ''
+    }
+    ${s.configured ? `<div class="row">${button('usenetSync', tr('Synchroniser', 'Sync'))}${s.apiError || s.webError ? '' : button('usenetSchedule', s.auto ? tr('Suspendre', 'Pause') : tr('Activer chaque jour', 'Enable daily sync'))}${button('usenetForget', tr('Effacer les accès', 'Clear credentials'))}</div>` : ''}
+    <details><summary>${tr('Connexion et synchronisation', 'Login and sync')} · ${escape(s.host)}</summary>
+    <form class="stack" autocomplete="off" data-host="${escape(s.host)}" data-key="${escape(r.key)}">
+    ${s.proxy ? `<small>${tr('Proxy obligatoire. Valide la vérification manuelle de Triboo puis renseigne uniquement PHPSESSID=…', 'Proxy required. Complete the manual Triboo check then enter only PHPSESSID=…')}</small>` : ''}
+    ${s.apiSupported ? `<small>${tr('Une synchronisation par clé API consomme une recherche.', 'Each API sync uses one search.')}</small>${field('apiKey', tr('Clé API', 'API key'))}` : ''}
+    ${s.form ? `<div class="fields">${field('username', tr('Identifiant', 'Username'), 'text')}${field('password', tr('Mot de passe', 'Password'))}</div>` : ''}
+    ${field('cookie', tr('Cookie de session', 'Session cookie'))}
+    <label class="row"><input type="checkbox" name="auto">${tr('Synchroniser chaque jour. Arrêt en cas d’échec.', 'Sync daily. Stop on failure.')}</label>
+    <small>${tr('Enregistrer remplace tous les accès de cette fiche. Les champs laissés vides seront effacés.', 'Saving replaces all credentials on this card. Blank fields will be cleared.')}</small>
+    <button class="cta">${tr('Enregistrer et tester', 'Save and test')}</button><span role="status"></span></form>
+    </details><span role="status"></span></div>`;
+  }
   function editor(row) {
     const a = row.account;
     const field = (k, label, attrs = '') =>
@@ -40,10 +72,10 @@
   function trend(history, from) {
     const points = new Map(history.map((r) => [r.at, r.searches]));
     const max = Math.max(1, ...points.values());
-    return `<div class="trend">${Array.from({ length: days }, (_, i) => {
+    return `<div class="nzb-trend">${Array.from({ length: days }, (_, i) => {
       const t = from + i * 86400000,
         v = points.get(t);
-      return `<i class="${v ? '' : 'empty'}" style="height:${v ? Math.max(5, (100 * v) / max) : 4}%" title="${date(t)} · ${n(v)}"></i>`;
+      return `<i class="${v ? '' : 'nzb-empty'}" style="height:${v ? Math.max(5, (100 * v) / max) : 4}%" title="${date(t)} · ${n(v)}"></i>`;
     }).join('')}</div>`;
   }
   function card(r, data) {
@@ -51,13 +83,17 @@
       a = r.settings,
       c = r.comparison,
       alerts = [];
-    const state = r.disabled
-      ? tr('Désactivé', 'Disabled')
-      : r.stale
-        ? tr('Collecte à vérifier', 'Check collector')
-        : r.until
-          ? tr('Suspendu jusqu’au ', 'Suspended until ') + timestamp(r.until)
-          : tr('Sans blocage', 'No block');
+    const state = r.standalone
+      ? r.sync?.web
+        ? tr('Session vérifiée', 'Session verified')
+        : tr('Session à vérifier', 'Check session')
+      : r.disabled
+        ? tr('Désactivé', 'Disabled')
+        : r.stale
+          ? tr('Collecte à vérifier', 'Check collector')
+          : r.until
+            ? tr('Suspendu jusqu’au ', 'Suspended until ') + timestamp(r.until)
+            : tr('Sans blocage', 'No block');
     if (r.prolonged && !r.stale)
       alerts.push(tr('Suspension depuis au moins une heure', 'Suspended for at least one hour'));
     if (a.expires) {
@@ -71,9 +107,16 @@
             : tr('Échéance proche', 'Expiry approaching'),
         );
     }
-    if (r.queryLeft != null && r.queryLeft <= r.queries * 0.1)
+    const site = r.sync?.api || r.sync?.web;
+    if (
+      (r.queryLeft != null && r.queryLeft <= r.queries * 0.1) ||
+      (site?.queryLeft != null && site.queryLeft <= site.queries * 0.1)
+    )
       alerts.push(tr('Quota API faible', 'Low API quota'));
-    if (r.grabLeft != null && r.grabLeft <= r.grabs * 0.1)
+    if (
+      (r.grabLeft != null && r.grabLeft <= r.grabs * 0.1) ||
+      (site?.grabLeft != null && site.grabLeft <= site.grabs * 0.1)
+    )
       alerts.push(tr('Quota NZB faible', 'Low NZB quota'));
     const stat = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
     const count = (k) => n(h.length ? sum(h, k) : null);
@@ -83,8 +126,12 @@
  <div><h3>${escape(r.name)}</h3><small>${escape(r.collector)}${r.local ? ' · ' + tr('Profil local', 'Local profile') : ''}</small></div></div>
  <span class="${r.stale || r.disabled || r.until ? 'warn' : 'good'}">${state}</span></div>
  ${alerts.length ? `<strong class="warn">${alerts.join(' · ')}</strong>` : ''}
- <div><div class="between"><small>${tr('Recherches par jour', 'Daily searches')}</small><small>${date(data.from)} - ${date(data.now)}</small></div>${trend(h, data.from)}</div>
+ ${r.standalone ? '' : `<div><div class="between"><small>${tr('Recherches par jour', 'Daily searches')}</small><small>${date(data.from)} - ${date(data.now)}</small></div>${trend(h, data.from)}</div>`}
  <dl>
+ ${
+   r.standalone
+     ? ''
+     : `
  ${stat(tr('Appels / recherches', 'Calls / searches'), count('calls') + ' / ' + count('searches'))}
  ${stat(tr('Avec résultats', 'With results'), ratio(r.positive, r.measured))}
  ${stat(tr('Résultats', 'Results'), n(r.hits))}
@@ -97,11 +144,13 @@
  ${stat(tr('Comparaisons', 'Comparisons'), n(c?.samples))}
  ${stat(tr('API restantes (est.)', 'API left (est.)') + ' · ' + r.hours + ' h', quota(r.queryLeft, r.queries))}
  ${stat(tr('NZB restants (est.)', 'NZB left (est.)') + ' · ' + r.hours + ' h', quota(r.grabLeft, r.grabs))}
+ `
+ }
  ${stat(tr('Formule', 'Plan'), escape(a.plan) || '–')}
  ${stat(tr('Échéance', 'Expiry'), date(a.expires))}
  ${stat(tr('Prix annuel', 'Annual price'), n(a.annual, ' €'))}
  ${stat(tr('Coût / terminé', 'Cost / completion'), n(r.cost, ' €'))}</dl>
- <small>${tr('Dernière collecte', 'Last collection')} · ${timestamp(r.last)}</small>${editor(r)}</article>`;
+ ${r.standalone ? '' : `<small>${tr('Dernière collecte', 'Last collection')} · ${timestamp(r.last)}</small>`}${connection(r)}${editor(r)}</article>`;
   }
   async function open() {
     const id = ++version;
@@ -113,7 +162,7 @@
         history = rows.flatMap((r) => r.history);
       const kpi = (title, v) => `<div class="kpi"><small>${title}</small><strong>${v}</strong></div>`;
       root.innerHTML = `<div class="between"><h2>Usenet</h2><div class="row">${[7, 30, 90, 365].map((d) => `<button data-days="${d}" aria-pressed="${days === d}" class="${days === d ? 'on' : ''}">${d} ${tr('j', 'd')}</button>`).join('')}<button data-days="${days}" aria-label="${tr('Actualiser', 'Refresh')}">↻</button></div></div>
- <div class="between"><a data-panel="settings" href="#/observe">${tr('Collecteurs', 'Collectors')} ↗</a><a data-panel="compare" href="#/observe">${tr('Comparer les indexeurs', 'Compare indexers')} ↗</a></div>
+ <div class="between"><a data-panel="settings" href="#/observe">${tr('Collecteurs', 'Collectors')} ↗</a><button data-sync="usenetTriboo" data-enable="${!rows.some((r) => r.standalone)}">${rows.some((r) => r.standalone) ? tr('Retirer Triboo', 'Remove Triboo') : tr('Ajouter Triboo', 'Add Triboo')}</button><a data-panel="compare"  href="#/observe">${tr('Comparer les indexeurs', 'Compare indexers')} ↗</a></div>
  ${data.invalid ? `<span class="warn">${tr('Profils locaux invalides', 'Invalid local profiles')} · ${data.invalid}</span>` : ''}
  ${
    rows.length
@@ -136,7 +185,30 @@
         root.innerHTML = `<button data-days="${days}">${tr('Chargement impossible. Réessayer', 'Load failed. Retry')}</button>`;
     }
   }
-  root.addEventListener('click', (e) => {
+  root.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-sync]');
+    if (btn) {
+      if (
+        (btn.dataset.sync === 'usenetForget' || btn.dataset.enable === 'false') &&
+        !confirm(
+          tr('Effacer les accès enregistrés pour cette fiche ?', 'Clear saved credentials for this card?'),
+        )
+      )
+        return;
+      btn.disabled = true;
+      try {
+        await api(btn.dataset.sync, {
+          key: btn.dataset.key,
+          auto: btn.dataset.auto === 'true',
+          enabled: btn.dataset.enable === 'true',
+        });
+        await open();
+      } catch {
+        btn.disabled = false;
+        btn.textContent = tr('Échec. Réessayer', 'Failed. Retry');
+      }
+      return;
+    }
     const target = e.target.closest('[data-days],[data-panel]');
     if (target?.dataset.days) {
       days = Number(target.dataset.days);
@@ -148,11 +220,16 @@
     e.preventDefault();
     const form = e.target,
       account = {};
-    for (const [k, v] of new FormData(form))
-      if (v.trim()) account[k] = ['plan', 'expires'].includes(k) ? v.trim() : Number(v);
+    if (!form.dataset.host)
+      for (const [k, v] of new FormData(form))
+        if (v.trim()) account[k] = ['plan', 'expires'].includes(k) ? v.trim() : Number(v);
     form.querySelector('button').disabled = true;
     try {
-      await api('usenetAccount', { key: form.dataset.key, account });
+      if (form.dataset.host) {
+        const { auto, ...login } = Object.fromEntries(new FormData(form));
+        await api('usenetConfigure', { key: form.dataset.key, host: form.dataset.host, auto: !!auto, login });
+        form.reset();
+      } else await api('usenetAccount', { key: form.dataset.key, account });
       if (form.isConnected) await open();
     } catch {
       form.querySelector('[role=status]').textContent = tr(

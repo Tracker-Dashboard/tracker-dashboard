@@ -14,6 +14,7 @@ export type Entry = {
   until?: number;
   limit?: number;
   grabLimit?: number;
+  vipExpiration?: string;
   hours?: number;
 };
 export type Event = {
@@ -117,7 +118,9 @@ async function prowlarr(c: Client, old: State, cut: number, test: boolean): Prom
     statuses = await get('indexerstatus');
   requireValid(version && Array.isArray(indexers) && Array.isArray(statuses));
   const catalog = indexers.map((x) => {
-    const field = (k: string) => x.fields?.find((f: any) => f.name === k)?.value;
+    const field = (k: string) => x.fields?.find((f: any) => f.name === 'baseSettings.' + k)?.value ??
+      x.fields?.find((f: any) => f.name === k)?.value;
+    const expiry = String(field('vipExpiration') || '').slice(0, 10);
     const st = statuses.find((v) => v.indexerId === x.id);
     return {
       id: String(x.id),
@@ -126,6 +129,7 @@ async function prowlarr(c: Client, old: State, cut: number, test: boolean): Prom
       disabled: !x.enable,
       host: domain(field('baseUrl') || x.indexerUrls?.[0]),
       until: Date.parse(st?.disabledTill) || undefined,
+      vipExpiration: /^\d{4}-\d{2}-\d{2}$/.test(expiry) && Number.isFinite(Date.parse(expiry)) ? expiry : undefined,
       limit: num(field('queryLimit')) || undefined,
       grabLimit: num(field('grabLimit')) || undefined,
       hours: num(field('limitsUnit')) === 1 ? 1 : 24,

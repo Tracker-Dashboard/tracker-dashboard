@@ -1,4 +1,4 @@
-import { usenet, updateAccount } from './usenet.js';
+import { usenet, updateAccount, accountAction, scheduledAccounts } from './usenet.js';
 import { hydranosEndpoint } from '../hydranos.js';
 import { QbitError, normalizeApiKey } from '../qbitSession.js';
 import { cleanCrossSeedBaseUrl } from '../crossSeed.js';
@@ -271,12 +271,20 @@ export function install(app: Express, notify: (count: number) => Promise<void>) 
     }
   };
   setInterval(tick, 30000).unref();
+  setInterval(() => { void scheduledAccounts().catch(() => {}); }, 60000).unref();
   app.post('/api/observe', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     try {
       requireValid(req.is('application/json') && req.headers['x-td-observe'] === '1');
       const b = req.body;
       switch (b.action) {
+        case 'usenetSchedule':
+        case 'usenetConfigure':
+        case 'usenetSync':
+        case 'usenetForget':
+        case 'usenetTriboo':
+          await accountAction(b);
+          return res.json({ok:true});
         case 'usenet':
           return res.json(usenet(b.days));
         case 'usenetAccount':

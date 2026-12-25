@@ -55,6 +55,16 @@ Use **Edit subscription** to enter a plan, expiry date, annual price in euros an
 
 Enable SABnzbd to track completions. Estimated cost divides the prorated annual price by completed downloads matched by a unique ID. Title and host matches are tentative. Without a shared ID, cost remains unknown. Detail retention limits attribution and comparisons. Partial history may skew estimates.
 
+### Login and sync
+
+Check the domain shown on each supported card before entering credentials. Secrets are encrypted with the local `config/observe.key` key. Back it up with the database and restrict dashboard access. Saving replaces the credentials on that card. Optional daily sync pauses on the first failure. Viewing the tab never contacts an indexer.
+
+- **Quotas**. Tabula Rasa, NZBFinder and Usenet Crawler may report API and NZB limits and usage through [Newznab](https://newznab.readthedocs.io/en/latest/misc/api.html). Enter the site API key separately to enable this feature. Each sync uses one search. Site counters reflect the last sync and appear separately from Prowlarr estimates. Tracker Dashboard does not read the Prowlarr database.
+- **Web session**. A valid session can supply the plan and expiry date on pages with recognized labels and ISO dates. Prowlarr can also supply a configured VIP expiry. Manual entries take precedence. NZBPlanet and Usenet Crawler support simple form login. Other built-in sites use a session cookie. Interactive checks require manual input.
+- **Triboo**. Use **Add Triboo** even without Prowlarr. Configure a proxy in Tracker Dashboard and sign in manually on [triboo.top](https://triboo.top/) through the same network exit. Enter only `PHPSESSID=…` in the session field. The card reads the NZB quota from the member menu without downloading files. There is no direct network fallback. Renew expired sessions manually.
+
+Local profiles support two optional relative HTTPS paths on the declared host. `login` points to a simple POST form with `username` and `password` fields. `account` points to the account page. Without `login`, supply a session. Review files before installing them. Never include secrets in these files.
+
 ### Local JSON profiles
 
 Place one file per indexer in `config/usenet/` on the server and refresh the tab. This fictional example matches an indexer configured in Prowlarr
@@ -69,7 +79,7 @@ Place one file per indexer in `config/usenet/` on the server and refresh the tab
 }
 ```
 
-The API host identifies the indexer. The name distinguishes profiles sharing a host. Both `defaults` and `logo` (base64 PNG without a prefix) are optional. Limits are 100 files and 32 KiB per file. These declarative profiles make no network requests. Only share permitted generic values, without keys, personal URLs or account data. Git and the Docker build context exclude these files. Values entered in the UI stay in the local database.
+The API host identifies the indexer. The name distinguishes profiles sharing a host. Both `defaults` and `logo` (base64 PNG without a prefix) are optional. Limits are 100 files and 32 KiB per file. Reading a profile makes no network requests. Only share permitted generic values, without keys, personal URLs or account data. Git and the Docker build context exclude these files. Values entered in the UI stay in the local database.
 
 ## Guides
 

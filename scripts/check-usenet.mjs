@@ -93,7 +93,122 @@ try {
   purge(now + 2 * 86400000);
   assert.equal(usenet(7).rows[0].positive, 1);
   assert.equal(usenet(7).rows[0].confirmed, null);
+  const { collect } = await import('../dist/observe/sources.js');
+  const raw = {
+    ...entry,
+    enable: true,
+    fields: [
+      { name: 'baseSettings.queryLimit', value: 42 },
+      { name: 'baseSettings.grabLimit', value: 4 },
+      { name: 'baseSettings.limitsUnit', value: 1 },
+      { name: 'vipExpiration', value: '2027-01-02T00:00:00Z' },
+    ],
+  };
+  const sample = await collect(
+    p,
+    {
+      read: async (path) =>
+        ({
+          '/api/v1/system/status': { version: '1' },
+          '/api/v1/indexer': [raw],
+          '/api/v1/indexerstatus': [],
+          '/api/v1/history': { records: [], totalRecords: 0 },
+        })[path],
+    },
+    {},
+    0,
+    true,
+  );
+  assert.deepEqual(
+    [
+      sample.catalog[0].limit,
+      sample.catalog[0].grabLimit,
+      sample.catalog[0].hours,
+      sample.catalog[0].vipExpiration,
+    ],
+    [42, 4, 1, '2027-01-02'],
+  );
+  const { collectAccount, apiValues, webValues, configureAccount, info, siteFor } = await import(
+    '../dist/observe/usenetAccounts.js'
+  );
+  const { accountAction } = await import('../dist/observe/usenet.js');
+  const limits =
+    '<rss xmlns:newznab="urn:test"><channel><newznab:apilimits apicurrent="8" apimax="10" grabcurrent="1" grabmax="5"/></channel></rss>';
+  assert.deepEqual(apiValues(limits), { queries: 10, queryLeft: 2, grabs: 5, grabLeft: 4 });
+  assert.throws(() => apiValues('<error code="100"/>'));
+  assert.throws(() => apiValues('<caps><limits max="100"/></caps>'));
+  const quota = '<div id="member-menu">2 / 20 NZB · 18 restants</div>';
+  assert.deepEqual(webValues('triboo.top', quota), { grabs: 20, grabLeft: 18 });
+  assert.throws(() => webValues('triboo.top', quota.replace('18', '17')));
+  await accountAction({ action: 'usenetTriboo', enabled: true });
+  assert.equal(usenet(7).rows.find((r) => r.standalone).sync.proxy, true);
+  await accountAction({ action: 'usenetTriboo', enabled: false });
+  assert.equal(usenet(7).rows.length, 2);
+  const remote = siteFor(entry.host, { host: entry.host, login: '/login' });
+  const login = { username: 'reader', password: 'test-secret' };
+  const calls = [];
+  const mock = {
+    request: async (opts) => {
+      calls.push(opts);
+      assert.equal(opts.maxRedirects, 0);
+      if (opts.url.endsWith('/login') && opts.method === 'GET')
+        return {
+          data: '<form method="post"><input type="hidden" name="csrf" value="token"><input name="username"><input name="password" type="password"></form>',
+          headers: { 'set-cookie': ['seed=one; Path=/'] },
+          status: 200,
+        };
+      if (opts.method === 'POST')
+        return { headers: { location: '/', 'set-cookie': ['sid=test-session; Path=/'] }, status: 302 };
+      return {
+        data: '<a href="/logout">Logout</a><dl><dt>Plan</dt><dd>VIP</dd><dt>Expires</dt><dd>2030-01-01</dd></dl>',
+        headers: {},
+        status: 200,
+      };
+    },
+  };
+  const result = await collectAccount(remote, login, mock);
+  assert.deepEqual(result.web, { plan: 'VIP', expires: '2030-01-01' });
+  assert.equal(new URLSearchParams(calls[1].data).get('csrf'), 'token');
+  assert.match(calls[1].headers.Cookie, /seed=one/);
+  assert.match(calls[2].headers.Cookie, /sid=test-session/);
+  await collectAccount(remote, login, mock);
+  assert.equal(calls.length, 4);
+  configureAccount('p:1', remote, login, true);
+  assert.doesNotMatch(
+    JSON.stringify(info('p:1', remote)) +
+      JSON.stringify(usenet(7)) +
+      JSON.stringify(getJsonSetting('usenet.sync.p:1', {})),
+    /test-secret|test-session/,
+  );
+  let attempts = 0;
+  const blocked = await collectAccount(
+    remote,
+    { username: 'reader', password: 'test-secret' },
+    {
+      request: async () => {
+        attempts++;
+        return {
+          status: 200,
+          headers: {},
+          data: '<form method="post" action="https://other.invalid/login"><input name="username"><input name="password" type="password"></form>',
+        };
+      },
+    },
+  );
+  assert.equal(blocked.webError, true);
+  assert.equal(attempts, 1);
+  assert.equal(
+    (
+      await collectAccount(
+        siteFor('nzbfinder.ws'),
+        { apiKey: 'sample' },
+        { request: async () => ({ data: limits, headers: {}, status: 200 }) },
+      )
+    ).api.queryLeft,
+    2,
+  );
   removeSource(p, true);
+  assert.equal(getJsonSetting('usenet.sync.p:1', null), null);
   assert.equal(getJsonSetting('usenet.account.p:1', null), null);
   assert.equal(sql('SELECT count(*) n FROM obs_search').get().n, 0);
   console.log('Usenet OK');
