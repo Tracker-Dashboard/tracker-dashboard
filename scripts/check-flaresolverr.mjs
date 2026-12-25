@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { equal, rejects } from 'node:assert/strict';
@@ -33,7 +33,7 @@ const server = http.createServer(async (request, response) => {
     response.end(JSON.stringify({ status: 'error', message: 'secondary request failed' }));
     return;
   }
-  if (payload.url.endsWith('/account/active-torrents')) {
+  if (payload.url.endsWith('/account/torrents-actifs')) {
     response.end(JSON.stringify({
       status: 'ok',
       solution: { status: 200, url: payload.url, response: '<div>12 en partage</div>', cookies: [] },
@@ -55,6 +55,10 @@ await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 try {
   const address = server.address();
   const baseUrl = `http://127.0.0.1:${address.port}`;
+  const catalog = JSON.parse(readFileSync(new URL('../config/trackers/yggreborn.json', import.meta.url), 'utf8'));
+  equal(catalog.fetch.extraFetch.url, 'account/torrents-actifs');
+  equal(catalog.fetch.extraFetch.field, 'seeding');
+  equal(new RegExp(catalog.fetch.extraFetch.regex).exec('<span>12 en partage</span>')?.groups?.value, '12');
   const tracker = {
     id: 'yggreborn-test',
     name: 'YGGReborn Test',
@@ -65,7 +69,7 @@ try {
       mode: 'browser',
       responseType: 'html',
       fields: {},
-      extraFetch: { url: 'account/active-torrents', field: 'seeding', regex: '(?<value>\\d+) en partage', transform: 'integer' },
+      extraFetch: catalog.fetch.extraFetch,
     },
   };
   const result = await fetchWithFlareSolverr(tracker, { username: 'user', password: 'unused' }, {

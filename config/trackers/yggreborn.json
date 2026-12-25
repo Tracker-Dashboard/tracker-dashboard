@@ -44,7 +44,7 @@
       }
     },
     "extraFetch": {
-      "url": "account/active-torrents",
+      "url": "account/torrents-actifs",
       "field": "seeding",
       "regex": ">\\s*(?<value>\\d+)\\s+en partage<",
       "transform": "integer"
