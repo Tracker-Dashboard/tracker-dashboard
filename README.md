@@ -12,6 +12,7 @@ Suivez le ratio, le buffer, les points bonus et les torrents en seed de vos trac
 
 ## Dernières nouveautés
 
+- **25 décembre 2026 · YGGReborn** Le compteur de torrents en partage utilise la nouvelle adresse de la page des torrents actifs. La prochaine collecte le met à jour sans modifier votre compte.
 - **25 décembre 2026 · FlareSolverr** Les nouvelles installations utilisent [smeinecke/FlareSolverr](https://github.com/smeinecke/FlareSolverr), dont l’image est reconstruite chaque semaine. Vous pouvez conserver l’image officielle ou [changer d’image](docs/configuration.md#repli-cloudflare-flaresolverr-puis-trawl).
 - **23 décembre 2026 · PepeTorrent** Le portail de récupération affiche les points et le classement après connexion automatique par pseudo ou e-mail et mot de passe. Ajoutez votre clé personnelle et activez la lecture par API pour suivre les quotas de requêtes et de téléchargements restants.
 - **23 décembre 2026 · SpeedApp, ZXX CLUB et Seedpool** SpeedApp lit les statistiques avec les permissions `profile.basic` et `profile.full`. ZXX CLUB accepte une clé API pour les volumes et le ratio. Seedpool se reconnecte avec les identifiants enregistrés. La collecte Web reste active avec les statistiques API.
