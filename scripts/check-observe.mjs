@@ -190,6 +190,7 @@ try {
               noofslots: 2,
               slots: ['Completed', 'Failed'].map((status, i) => ({
                 nzo_id: 'SABnzbd_' + i,
+                url: 'https://lab.invalid/download?apikey=dummy',
                 completed: now / 1000,
                 status,
                 downloaded: 100,
@@ -206,6 +207,8 @@ try {
     sab.events.map((e) => e.kind),
     ['start', 'done', 'failed'],
   );
+  assert.equal(sab.events[1].host.length, 12);
+  assert.doesNotMatch(JSON.stringify(sab), /lab\.invalid|dummy/);
   assert.equal(sab.speed, 2048);
   assert.equal(sab.providers[0].total, 50);
   await assert.rejects(collect(q, { read: async () => '<html>login</html>' }, {}, cut));

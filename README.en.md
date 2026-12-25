@@ -12,6 +12,7 @@ Track your ratio, buffer, bonus points and seeding torrents across BitTorrent tr
 
 ## Recent updates
 
+- **25 December 2026 · [Usenet](#usenet)** Track Prowlarr indexers, estimated quotas and subscriptions in a dedicated tab.
 - **25 December 2026 · YGGReborn** The seeding count now uses the new active torrents page. The next refresh picks up the change without any account changes.
 - **25 December 2026 · FlareSolverr** New installations use [smeinecke/FlareSolverr](https://github.com/smeinecke/FlareSolverr), rebuilt weekly. Existing installations can keep the official image or [switch images](docs/configuration.en.md#cloudflare-fallback-flaresolverr-then-trawl).
 - **December 23, 2026 · PepeTorrent** Sign in to the recovery portal with your username or email address and password. Add your personal API key and enable API reads to see remaining request and download quotas alongside points and rank.
@@ -45,6 +46,30 @@ Of the [79 built-in trackers](docs/trackers.md), 27 offer an API option for stat
 [Tracker details](screens/fiche-tracker-en.png) · [Charts](screens/graphiques-en.png) · [Configuration](screens/configuration-en.png)
 
 [Overview](screens/observability/overview-en.png) · [Indexers](screens/observability/indexers-en.png) · [Applications](screens/observability/apps-en.png) · [Transfers](screens/observability/transfers-en.png) · [Comparison](screens/observability/compare-en.png) · [Cross-seeding](screens/qui/cross-seeding-en.png)
+
+## Usenet
+
+Enable Prowlarr in **Observability > Collectors** and run a collection. The **Usenet** tab shows indexers over 7, 30, 90 or 365 UTC days. Opening the page runs no searches. Hit rate excludes errors, unknown counts, RSS and comparison queries. Exclusive and shared releases cover only Usenet indexers compared in the latest 50 successful comparisons during the period. Running a comparison may consume quota.
+
+Use **Edit subscription** to enter a plan, expiry date, annual price in euros and missing limits. Personal values override local profile defaults, then Prowlarr settings. Remaining quotas are estimates over rolling 1 or 24 hour windows (searches plus RSS, or NZB grabs). Usage outside Prowlarr is invisible. Cards flag expiry within 14 days, remaining quota at or below 10%, and suspensions observed for at least one hour.
+
+Enable SABnzbd to track completions. Estimated cost divides the prorated annual price by completed downloads matched by a unique ID. Title and host matches are tentative. Without a shared ID, cost remains unknown. Detail retention limits attribution and comparisons. Partial history may skew estimates.
+
+### Local JSON profiles
+
+Place one file per indexer in `config/usenet/` on the server and refresh the tab. This fictional example matches an indexer configured in Prowlarr
+
+```json
+{
+  "version": 1,
+  "name": "Example",
+  "host": "api.example.invalid",
+  "monogram": "EX",
+  "defaults": { "plan": "Free", "queries": 100, "grabs": 10, "hours": 24 }
+}
+```
+
+The API host identifies the indexer. The name distinguishes profiles sharing a host. Both `defaults` and `logo` (base64 PNG without a prefix) are optional. Limits are 100 files and 32 KiB per file. These declarative profiles make no network requests. Only share permitted generic values, without keys, personal URLs or account data. Git and the Docker build context exclude these files. Values entered in the UI stay in the local database.
 
 ## Guides
 

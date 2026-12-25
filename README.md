@@ -12,6 +12,7 @@ Suivez le ratio, le buffer, les points bonus et les torrents en seed de vos trac
 
 ## Dernières nouveautés
 
+- **25 décembre 2026 · [Usenet](#usenet)** Suivez vos indexeurs Prowlarr, leurs quotas estimés et vos abonnements depuis un onglet dédié.
 - **25 décembre 2026 · YGGReborn** Le compteur de torrents en partage utilise la nouvelle adresse de la page des torrents actifs. La prochaine collecte le met à jour sans modifier votre compte.
 - **25 décembre 2026 · FlareSolverr** Les nouvelles installations utilisent [smeinecke/FlareSolverr](https://github.com/smeinecke/FlareSolverr), dont l’image est reconstruite chaque semaine. Vous pouvez conserver l’image officielle ou [changer d’image](docs/configuration.md#repli-cloudflare-flaresolverr-puis-trawl).
 - **23 décembre 2026 · PepeTorrent** Le portail de récupération affiche les points et le classement après connexion automatique par pseudo ou e-mail et mot de passe. Ajoutez votre clé personnelle et activez la lecture par API pour suivre les quotas de requêtes et de téléchargements restants.
@@ -45,6 +46,30 @@ Sauvegardez le dossier `./config`. Il contient vos accès, vos réglages et votr
 [Fiche tracker](screens/fiche-tracker-fr.png) · [Graphiques](screens/graphiques-fr.png) · [Configuration](screens/configuration-fr.png)
 
 [Vue d’ensemble](screens/observability/overview-fr.png) · [Indexeurs](screens/observability/indexers-fr.png) · [Applications](screens/observability/apps-fr.png) · [Transferts](screens/observability/transfers-fr.png) · [Comparateur](screens/observability/compare-fr.png) · [Cross-seeding](screens/qui/cross-seeding-fr.png)
+
+## Usenet
+
+Dans **Observabilité > Collecteurs**, activez Prowlarr et lancez une collecte. L’onglet **Usenet** affiche ensuite les indexeurs sur 7, 30, 90 ou 365 jours UTC. Ouvrir la page ne lance aucune recherche. Le taux de recherches avec résultats exclut les erreurs, les résultats inconnus, les flux RSS et les recherches du comparateur. Les exclusivités et les doublons concernent uniquement les indexeurs Usenet comparés dans les 50 dernières comparaisons réussies de la période. Lancer une comparaison consomme potentiellement du quota.
+
+Dans **Modifier mon abonnement**, renseignez la formule, l’échéance, le prix annuel en euros et les plafonds manquants. Les valeurs personnelles priment sur le profil local, puis sur Prowlarr. Les quotas restants sont des estimations sur 1 ou 24 heures glissantes (recherches et RSS, ou récupérations NZB). Les usages hors Prowlarr ne sont pas comptés. Les cartes signalent une échéance dans les 14 jours, un solde inférieur ou égal à 10 % et une suspension observée depuis au moins une heure.
+
+Activez aussi SABnzbd pour suivre les téléchargements terminés. Le coût estimé divise le prix annuel au prorata de la période par le nombre de téléchargements terminés associés par identifiant unique. Les correspondances par titre ou domaine restent indicatives. Sans identifiant commun, le coût reste inconnu. La rétention des détails limite les rapprochements et les comparaisons. Un historique incomplet peut fausser les estimations.
+
+### Profils JSON locaux
+
+Déposez un fichier par indexeur dans `config/usenet/` sur le serveur et actualisez l’onglet. Exemple fictif pour un indexeur configuré dans Prowlarr
+
+```json
+{
+  "version": 1,
+  "name": "Example",
+  "host": "api.example.invalid",
+  "monogram": "EX",
+  "defaults": { "plan": "Free", "queries": 100, "grabs": 10, "hours": 24 }
+}
+```
+
+Le domaine de l’API identifie l’indexeur. Le nom départage les profils du même domaine. `defaults` est facultatif, tout comme `logo` (PNG en base64, sans préfixe). Limites de 100 fichiers et 32 Kio par fichier. Ces profils déclaratifs ne font aucun appel réseau. Ne partagez que des valeurs génériques autorisées, sans clé, URL personnelle ni donnée de compte. Les fichiers sont exclus de Git et du contexte Docker. Les données saisies dans l’interface restent dans la base locale.
 
 ## Guides
 

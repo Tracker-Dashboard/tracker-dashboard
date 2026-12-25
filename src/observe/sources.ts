@@ -13,6 +13,8 @@ export type Entry = {
   disabled?: boolean;
   until?: number;
   limit?: number;
+  grabLimit?: number;
+  hours?: number;
 };
 export type Event = {
   key: string;
@@ -125,6 +127,8 @@ async function prowlarr(c: Client, old: State, cut: number, test: boolean): Prom
       host: domain(field('baseUrl') || x.indexerUrls?.[0]),
       until: Date.parse(st?.disabledTill) || undefined,
       limit: num(field('queryLimit')) || undefined,
+      grabLimit: num(field('grabLimit')) || undefined,
+      hours: num(field('limitsUnit')) === 1 ? 1 : 24,
     };
   });
   const events: Event[] = [],
@@ -333,6 +337,8 @@ async function sabnzbd(c: Client, old: State, cut: number, test: boolean): Promi
         kind,
         ref,
         title: safe(x.name),
+        // Never keep the download URL or its credentials.
+        host: domain(x.url) ? fingerprint(domain(x.url)) : undefined,
         category: safe(x.category || x.cat),
         ms: num(x.download_time) != null ? x.download_time * 1000 : undefined,
         down: num(x.downloaded),

@@ -1,0 +1,247 @@
+import fs from 'node:fs';
+import { getJsonSetting, setJsonSetting } from '../db.js';
+import { correlations, options, sources, sql, status } from './store.js';
+import { day, hour } from './sources.js';
+import { digest, requireValid } from './transport.js';
+
+type Account = {
+  plan?: string;
+  expires?: string;
+  annual?: number;
+  queries?: number;
+  grabs?: number;
+  hours?: number;
+};
+function validate(a: Account) {
+  requireValid(
+    a &&
+      typeof a === 'object' &&
+      !Array.isArray(a) &&
+      Object.keys(a).every((k) => ['plan', 'expires', 'annual', 'queries', 'grabs', 'hours'].includes(k)),
+  );
+  if (a.plan !== undefined) requireValid(typeof a.plan === 'string' && /^[\p{L}\d +.-]{1,32}$/u.test(a.plan));
+  if (a.expires !== undefined)
+    requireValid(
+      typeof a.expires === 'string' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(a.expires) &&
+        Number.isFinite(Date.parse(a.expires)) &&
+        new Date(a.expires).toISOString().startsWith(a.expires),
+    );
+  if (a.annual !== undefined) requireValid(Number.isFinite(a.annual) && a.annual >= 0 && a.annual <= 100000);
+  for (const n of [a.queries, a.grabs])
+    if (n !== undefined) requireValid(Number.isInteger(n) && n > 0 && n <= 100000000);
+  if (a.hours !== undefined) requireValid([1, 24].includes(a.hours));
+}
+type Profile = {
+  version: 1;
+  name: string;
+  host: string;
+  monogram: string;
+  defaults?: Account;
+  logo?: string;
+};
+function profiles() {
+  const dir = 'config/usenet';
+  const items: Profile[] = [];
+  let invalid = 0;
+  if (!fs.existsSync(dir)) return { items, invalid };
+  try {
+    for (const file of fs
+      .readdirSync(dir, { withFileTypes: true })
+      .filter((f) => f.isFile() && f.name.endsWith('.json'))
+      .slice(0, 100)) {
+      try {
+        const path = dir + '/' + file.name;
+        requireValid(fs.statSync(path).size <= 32768);
+        const p: Profile = JSON.parse(fs.readFileSync(path, 'utf8'));
+        requireValid(
+          p.version === 1 &&
+            Object.keys(p).every((k) =>
+              ['version', 'name', 'host', 'monogram', 'defaults', 'logo'].includes(k),
+            ) &&
+            typeof p.name === 'string' &&
+            p.name.trim() &&
+            p.name.length <= 100 &&
+            typeof p.host === 'string' &&
+            /^[a-z0-9.-]{1,253}$/i.test(p.host) &&
+            typeof p.monogram === 'string' &&
+            /^[\p{L}\d]{1,4}$/u.test(p.monogram),
+        );
+        if (p.logo !== undefined)
+          requireValid(typeof p.logo === 'string' && /^iVBORw0KGgo[A-Za-z0-9+/]+=*$/.test(p.logo));
+        if (p.defaults !== undefined) {
+          validate(p.defaults);
+          requireValid(p.defaults.expires === undefined);
+        }
+        items.push(p);
+      } catch {
+        invalid++;
+      }
+    }
+  } catch {
+    invalid++;
+  }
+  return { items, invalid };
+}
+
+function catalog() {
+  return sources()
+    .filter((s) => s.type === 'prowlarr')
+    .flatMap((s) => {
+      const st = status(s.id);
+      return (st.catalog || [])
+        .filter((c) => c.protocol.toLowerCase() === 'usenet')
+        .map((c) => ({
+          ...c,
+          key: s.id + ':' + c.id,
+          source: s.id,
+          collector: s.name,
+          last: st.last,
+          stale:
+            !s.enabled ||
+            !!st.error ||
+            !st.last ||
+            Date.now() - st.last > Math.max(3 * s.minutes, 30) * 60000,
+        }));
+    });
+}
+export function updateAccount(key: string, account: Account) {
+  requireValid(catalog().some((c) => c.key === key));
+  validate(account);
+  setJsonSetting('usenet.account.' + key, account);
+}
+
+function comparisons(keys: Set<string>, from: number) {
+  const stats = new Map<string, { samples: number; unique: number; shared: number }>();
+  for (const row of sql(
+    "SELECT data FROM obs_runs WHERE status='ok' AND at>=? ORDER BY at DESC LIMIT 50",
+  ).all(from)) {
+    const run = JSON.parse(String(row.data));
+    const selected = run.keys.filter((k: string) => keys.has(k));
+    if (selected.length < 2) continue;
+    for (const key of selected) {
+      const metric = stats.get(key) || { samples: 0, unique: 0, shared: 0 };
+      metric.samples++;
+      for (const group of run.groups) {
+        const members = group.entries
+          .map((e: { source: string }) => e.source)
+          .filter((k: string) => keys.has(k));
+        if (members.includes(key)) members.length === 1 ? metric.unique++ : metric.shared++;
+      }
+      stats.set(key, metric);
+    }
+  }
+  return stats;
+}
+export function usenet(days: number) {
+  requireValid([7, 30, 90, 365].includes(days));
+  const now = Date.now(),
+    from = Math.floor(now / day) * day - (days - 1) * day;
+  const list = catalog(),
+    { items, invalid } = profiles();
+  const stats = comparisons(new Set(list.map((c) => c.key)), from);
+  const sab = sources()
+    .filter((s) => s.type === 'sab')
+    .map((s) => s.id);
+  // Only an unambiguous ID can contribute to the price per completion.
+  const hosts = new Map<string, string | null>();
+  for (const c of list)
+    if (c.host) {
+      const hash = digest(c.host).slice(0, 12);
+      hosts.set(hash, hosts.has(hash) ? null : c.key);
+    }
+  const done = new Map<string, { confirmed: number; probable: number }>();
+  if (sab.length)
+    for (const row of sql(`WITH terminal AS MATERIALIZED (
+    SELECT json_extract(details,'$.host') host,${correlations} FROM obs_events e
+    WHERE kind IN ('done','failed') AND kind='done' AND at>=? AND at<=? AND details IS NOT NULL
+    AND source IN (SELECT value FROM json_each(?)))
+    SELECT exact,probable,host,count(*) n FROM terminal GROUP BY 1,2,3`).all(
+      from,
+      now,
+      JSON.stringify(sab),
+    )) {
+      const byHost = hosts.get(String(row.host));
+      if (!row.exact && row.probable && byHost && row.probable !== byHost) continue;
+      const key = String(row.exact || row.probable || byHost || '');
+      if (!key) continue;
+      const stats = done.get(key) || { confirmed: 0, probable: 0 };
+      stats[row.exact ? 'confirmed' : 'probable'] += Number(row.n);
+      done.set(key, stats);
+    }
+  const activity =
+    sql(`SELECT bucket-bucket%86400000 at,sum(calls) calls,sum(searches) searches,sum(grabs) grabs,
+    sum(errors) errors,sum(ms) ms,sum(timed) timed FROM obs_hours WHERE bucket>=? AND bucket<=?
+    AND source=? AND idx=? GROUP BY 1 ORDER BY 1`);
+  const measured = sql(
+    'SELECT sum(measured) measured,sum(positive) positive,sum(hits) hits FROM obs_search WHERE bucket>=? AND bucket<=? AND source=? AND idx=?',
+  );
+  // Read the rolling windows once, including RSS and comparison traffic.
+  const usage = list.length
+    ? sql(`SELECT source,idx,
+    count(*) FILTER(WHERE kind IN ('search','rss')) queries,count(*) FILTER(WHERE kind='grab') grabs,
+    count(*) FILTER(WHERE kind IN ('search','rss') AND at>?) hourlyQueries,
+    count(*) FILTER(WHERE kind='grab' AND at>?) hourlyGrabs
+    FROM obs_events WHERE at>? AND at<=? AND kind IN ('search','rss','grab') GROUP BY source,idx`).all(
+        now - hour,
+        now - hour,
+        now - day,
+        now,
+      )
+    : [];
+  const block = sql('SELECT seen FROM obs_blocks WHERE source=? AND idx=? AND until=?');
+  const rows = list.map((c) => {
+    const matched = items.filter((p) => p.host.toLowerCase() === c.host?.toLowerCase());
+    const profile =
+      matched.length === 1 ? matched[0] : matched.find((p) => p.name.toLowerCase() === c.name.toLowerCase());
+    const account = getJsonSetting<Account>('usenet.account.' + c.key, {});
+    const settings = { ...profile?.defaults, ...account };
+    const hours = settings.hours ?? c.hours ?? 24;
+    const queries = settings.queries ?? c.limit,
+      grabs = settings.grabs ?? c.grabLimit;
+    const used = usage.find((x) => x.source === c.source && x.idx === c.id);
+    const remaining = (limit?: number, n?: unknown) =>
+      limit && used ? Math.max(0, limit - Number(n)) : null;
+    const history = activity.all(from, now, c.source, c.id);
+    const origin = done.get(c.key);
+    const until = c.until && c.until > now ? c.until : undefined;
+    const prolonged = until && Number(block.get(c.source, c.id, until)?.seen) <= now - hour;
+    const confirmed = Number(origin?.confirmed) || null;
+    const cost = confirmed && settings.annual != null ? (settings.annual * days) / 365 / confirmed : null;
+    return {
+      key: c.key,
+      name: c.name,
+      collector: c.collector,
+      stale: c.stale,
+      last: c.last,
+      disabled: c.disabled,
+      until,
+      prolonged,
+      local: !!profile,
+      logo: profile?.logo,
+      monogram: profile?.monogram || c.name.slice(0, 2).toUpperCase(),
+      account,
+      settings,
+      hours,
+      queries,
+      grabs,
+      queryLeft: remaining(queries, hours === 1 ? used?.hourlyQueries : used?.queries),
+      grabLeft: remaining(grabs, hours === 1 ? used?.hourlyGrabs : used?.grabs),
+      history,
+      ...measured.get(from, now, c.source, c.id),
+      confirmed,
+      probable: Number(origin?.probable) || null,
+      cost,
+      comparison: stats.get(c.key),
+    };
+  });
+  return {
+    rows,
+    invalid,
+    from,
+    now,
+    sab: sources().some((s) => s.type === 'sab' && s.enabled),
+    raw: options().raw,
+    summary: options().summary,
+  };
+}

@@ -1,3 +1,4 @@
+import { usenet, updateAccount } from './usenet.js';
 import { hydranosEndpoint } from '../hydranos.js';
 import { QbitError, normalizeApiKey } from '../qbitSession.js';
 import { cleanCrossSeedBaseUrl } from '../crossSeed.js';
@@ -276,6 +277,11 @@ export function install(app: Express, notify: (count: number) => Promise<void>) 
       requireValid(req.is('application/json') && req.headers['x-td-observe'] === '1');
       const b = req.body;
       switch (b.action) {
+        case 'usenet':
+          return res.json(usenet(b.days));
+        case 'usenetAccount':
+          updateAccount(b.key,b.account);
+          return res.json({ok:true});
         case 'report': {
           const to = integer(b.to, 1, Date.now() + day),
             from = integer(b.from, 1, to - 1);
