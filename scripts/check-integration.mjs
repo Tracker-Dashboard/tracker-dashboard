@@ -680,7 +680,7 @@ const trawlComposeBlock = compose.match(
 
 const shipsFlareSolverrSidecar = (
   compose.includes('tracker-dashboard-flaresolverr:')
-  && compose.includes('ghcr.io/flaresolverr/flaresolverr:latest')
+  && compose.includes('ghcr.io/smeinecke/flaresolverr:latest')
   && trawlComposeBlock.includes('ghcr.io/germondai/trawl:baseline')
   && trawlComposeBlock.includes('PORT: 8192')
   && trawlComposeBlock.includes('LOG_LEVEL: warn')

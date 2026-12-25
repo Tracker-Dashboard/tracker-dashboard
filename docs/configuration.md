@@ -180,12 +180,21 @@ Les lectures en mode navigateur utilisent **Chromium** (Playwright) par défaut.
 
 Tracker Dashboard peut utiliser **[FlareSolverr](https://github.com/FlareSolverr/FlareSolverr)** en dernier recours lorsqu'un tracker renvoie explicitement un challenge Cloudflare ou anti-bot. Si FlareSolverr échoue ou reste injoignable, l'application tente ensuite **[TRAWL](https://github.com/germondai/trawl)** via son API compatible FlareSolverr. Les sidecars reçoivent uniquement l'URL, les cookies et le proxy du tracker concerné, résolvent le challenge dans une session temporaire, renvoient le HTML puis détruisent cette session. Les erreurs de credentials, de réseau ou d'extraction ne déclenchent pas ces navigateurs supplémentaires. Un tracker connu pour nécessiter ce repli, comme YGGReborn, peut le déclarer en priorité après les lectures HTTP légères.
 
+L’image par défaut provient de [smeinecke/FlareSolverr](https://github.com/smeinecke/FlareSolverr). Sa reconstruction hebdomadaire intègre les mises à jour de sécurité disponibles. L’[image officielle](https://github.com/FlareSolverr/FlareSolverr) reste compatible.
+
+**Le changement est facultatif.** La mise à jour du tableau de bord laisse votre Compose intact. Mettez d’abord Tracker Dashboard à jour, puis remplacez la valeur de `image` du service `tracker-dashboard-flaresolverr` par `ghcr.io/smeinecke/flaresolverr:latest`. Pour revenir à l’image officielle, utilisez `ghcr.io/flaresolverr/flaresolverr:latest`. Recréez uniquement ce service dans Dockge-Enhanced ou lancez les commandes ci-dessous. Conservez vos réglages réseau et proxy.
+
+```sh
+docker compose pull tracker-dashboard-flaresolverr
+docker compose up -d --no-deps tracker-dashboard-flaresolverr
+```
+
 Le fichier `docker-compose.yml` fourni inclut déjà FlareSolverr et TRAWL. Pour une stack existante, ajoutez d'abord FlareSolverr :
 
 ```yaml
 services:
   tracker-dashboard-flaresolverr:
-    image: ghcr.io/flaresolverr/flaresolverr:latest
+    image: ghcr.io/smeinecke/flaresolverr:latest
     container_name: tracker-dashboard-flaresolverr
     restart: unless-stopped
     network_mode: "container:tracker-dashboard"

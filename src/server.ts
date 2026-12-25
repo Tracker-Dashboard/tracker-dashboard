@@ -2874,6 +2874,7 @@ export async function start(): Promise<void> {
     const imageSource = process.env.APP_IMAGE_SOURCE?.trim() || 'local';
     res.json({
       imageSource,
+      showFlareSolverrNotice: getJsonSetting('flaresolverr_smeinecke_notice_v1', false),
       legacyImage: imageSource.toLowerCase() === 'ghcr.io/aerya/tracker-dashboard',
     });
   });

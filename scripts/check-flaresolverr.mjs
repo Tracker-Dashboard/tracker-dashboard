@@ -1,7 +1,13 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { equal, rejects } from 'node:assert/strict';
 import http from 'node:http';
 import { fetchWithFlareSolverr, getFlareSolverrStatus, getTrawlStatus, isFlareSolverrCandidate } from '../dist/flareSolverr.js';
 
 const calls = [];
+const assignedSession = 'local.v1.0123456789abcdef0123456789abcdef';
+let omitSession = false;
 const server = http.createServer(async (request, response) => {
   if (request.method === 'GET') {
     response.setHeader('Content-Type', 'application/json');
@@ -16,7 +22,7 @@ const server = http.createServer(async (request, response) => {
   response.setHeader('Content-Type', 'application/json');
 
   if (payload.cmd === 'sessions.create') {
-    response.end(JSON.stringify({ status: 'ok', session: payload.session }));
+    response.end(JSON.stringify({ status: 'ok', session: omitSession ? undefined : assignedSession }));
     return;
   }
   if (payload.cmd === 'sessions.destroy') {
@@ -75,6 +81,9 @@ try {
   if (calls[0]?.cmd !== 'sessions.create' || calls.at(-1)?.cmd !== 'sessions.destroy') {
     throw new Error('FlareSolverr session lifecycle is incomplete');
   }
+  if ('session' in calls[0] || calls.slice(1).some(call => call.session !== assignedSession)) {
+    throw new Error('Use the server-assigned session for both requests and cleanup');
+  }
   if (calls[0]?.proxy?.url !== 'http://proxy.local:8887') {
     throw new Error('Tracker proxy was not forwarded to FlareSolverr');
   }
@@ -96,6 +105,15 @@ try {
   if (!bestEffortResult.html.includes('Upload') || bestEffortResult.extraHtml !== undefined) {
     throw new Error('FlareSolverr extra fetch failures must remain best-effort');
   }
+
+  omitSession = true;
+  const before = calls.length;
+  await rejects(
+    fetchWithFlareSolverr(tracker, { username: '', password: '' }, {
+      baseUrl, cookieRaw: '', proxy: { enabled: false },
+    }), /identifiant de session manquant/
+  );
+  if (calls.length !== before + 1) throw new Error('Do not fetch without a session');
 
   const status = await getFlareSolverrStatus(baseUrl);
   if (!status.available || status.version !== 'test') {
@@ -158,6 +176,9 @@ try {
     if (fallbackResult.provider !== 'trawl' || !fallbackResult.html.includes('TRAWL fallback')) {
       throw new Error('TRAWL must be tried when FlareSolverr fails');
     }
+    if (!trawlCalls[0]?.session || trawlCalls.at(-1)?.session !== trawlCalls[0].session) {
+      throw new Error('TRAWL must keep its client-generated session');
+    }
     if (!trawlCalls.some(call => call.cmd === 'request.get')) {
       throw new Error('TRAWL fallback did not receive the tracker request');
     }
@@ -176,4 +197,34 @@ try {
   console.log('FlareSolverr checks OK: proxy, cookies, session lifecycle and extra fetch.');
 } finally {
   await new Promise(resolve => server.close(resolve));
+}
+
+// Une installation neuve ne doit pas recevoir l'annonce après son premier redémarrage.
+const initialDir = process.cwd();
+const sandbox = mkdtempSync(join(tmpdir(), 'td-flare-notice-'));
+try {
+  process.chdir(sandbox);
+  const key = 'flaresolverr_smeinecke_notice_v1';
+  async function checkNotice(step, expected, setup) {
+    const { getDb, getJsonSetting } = await import('../dist/db.js?' + step);
+    const db = getDb();
+    try {
+      equal(getJsonSetting(key, null), expected, step);
+      setup?.(db);
+    } finally {
+      db.close();
+    }
+  }
+  await checkNotice('fresh', false, db => {
+    db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run('example', 'true');
+  });
+  await checkNotice('restart', false, db => {
+    // Simuler le schéma précédent dans lequel la clé n'existait pas.
+    db.prepare('DELETE FROM settings WHERE key = ?').run(key);
+  });
+  await checkNotice('upgrade', true);
+  await checkNotice('upgrade-restart', true);
+} finally {
+  process.chdir(initialDir);
+  rmSync(sandbox, { recursive: true, force: true });
 }

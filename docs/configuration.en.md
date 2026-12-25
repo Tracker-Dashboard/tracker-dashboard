@@ -181,12 +181,21 @@ Browser-mode fetches use **Chromium** (Playwright) by default. An option under *
 
 Tracker Dashboard can use **[FlareSolverr](https://github.com/FlareSolverr/FlareSolverr)** as a last resort when a tracker explicitly returns a Cloudflare or anti-bot challenge. If FlareSolverr fails or cannot be reached, the application then tries **[TRAWL](https://github.com/germondai/trawl)** through its FlareSolverr-compatible API. These sidecars receive only the relevant tracker's URL, cookies and proxy, solve the challenge in a temporary session, return the HTML and destroy the session. Credential, network and extraction errors do not trigger these additional browsers. A tracker known to need this fallback, such as YGGReborn, can prioritize it after lightweight HTTP fetches.
 
+The default image comes from [smeinecke/FlareSolverr](https://github.com/smeinecke/FlareSolverr). Its weekly rebuilds pick up available security updates. The [official image](https://github.com/FlareSolverr/FlareSolverr) remains supported.
+
+**Switching is optional.** Updating the dashboard leaves your Compose file unchanged. Update Tracker Dashboard first, then set the `image` of `tracker-dashboard-flaresolverr` to `ghcr.io/smeinecke/flaresolverr:latest`. To switch back, use `ghcr.io/flaresolverr/flaresolverr:latest`. Recreate only that service in Dockge-Enhanced or run the commands below. Keep your existing network and proxy settings.
+
+```sh
+docker compose pull tracker-dashboard-flaresolverr
+docker compose up -d --no-deps tracker-dashboard-flaresolverr
+```
+
 The included `docker-compose.yml` already contains FlareSolverr and TRAWL. For an existing stack, first add FlareSolverr:
 
 ```yaml
 services:
   tracker-dashboard-flaresolverr:
-    image: ghcr.io/flaresolverr/flaresolverr:latest
+    image: ghcr.io/smeinecke/flaresolverr:latest
     container_name: tracker-dashboard-flaresolverr
     restart: unless-stopped
     network_mode: "container:tracker-dashboard"
