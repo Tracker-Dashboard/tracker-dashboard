@@ -95,8 +95,8 @@
     return `<div class="stack">
     ${s.at ? `<small>${escape(s.host)} · ${timestamp(s.at)} · ${s.auto ? tr('Chaque jour', 'Daily') : tr('Manuel', 'Manual')}</small>` : ''}
     ${s.apiError ? `<strong class="warn">${tr('API indisponible ou compteurs absents', 'API unavailable or counters missing')}</strong>` : ''}
-    ${s.webError ? `<strong class="warn">${s.loginRequired ? tr('Le site redirige vers la connexion. Renouvelle le cookie de session.', 'The site redirected to sign-in. Refresh the session cookie.') : tr('Connexion à vérifier. Contrôle le proxy et la session.', 'Check login, proxy and session.')}</strong>` : ''}
-    ${s.web ? `<small class="good">${tr('Session vérifiée', 'Session verified')}</small>` : ''}
+    ${s.webError ? `<strong class="warn">${tr('Connexion à vérifier. Contrôle le proxy et la session.', 'Check login, proxy and session.')}</strong>` : ''}
+    ${s.web || s.readings ? `<small class="good">${tr('Session vérifiée', 'Session verified')}</small>` : ''}
     ${
       r.quotas !== false && (live.queries || live.grabs || live.unlimited)
         ? `<dl>${live.queries ? `<div><dt>${tr('Site · API restantes', 'Site · API left')}</dt><dd>${quota(live.queryLeft, live.queries)}</dd></div>` : ''}
@@ -112,8 +112,7 @@
     ${s.sessionOnly ? `<small>${tr('Proxy obligatoire. Valide la vérification manuelle de Triboo puis renseigne uniquement PHPSESSID=…', 'Proxy required. Complete the manual Triboo check then enter only PHPSESSID=…')}</small>` : `<small>${tr('Proxy global obligatoire pour la connexion et les appels API.', 'Global proxy required for login and API requests.')}</small>`}
     ${s.apiSupported ? `<small>${tr('Une synchronisation par clé API consomme une recherche.', 'Each API sync uses one search.')}</small>${field('apiKey', tr('Clé API', 'API key'))}` : ''}
     ${s.form ? `<div class="fields">${field('username', s.emailLogin ? tr('Adresse e-mail', 'Email address') : tr('Identifiant', 'Username'), s.emailLogin ? 'email' : 'text')}${field('password', tr('Mot de passe', 'Password'))}</div>` : ''}
-    ${s.host === 'www.tabula-rasa.pw' ? `<small>${tr('Utilise le cookie tabularasa=… du compte connecté sur ce domaine.', 'Use the tabularasa=… cookie from the signed-in account on this domain.')}</small>` : ''}
-    ${field('cookie', tr('Cookie de session', 'Session cookie'))}
+    ${s.apiOnly ? '' : field('cookie', s.rendered ? tr('Valeur du cookie de session', 'Session cookie value') : tr('Cookie de session', 'Session cookie'))}
     <label class="row"><input type="checkbox" name="auto">${tr('Synchroniser chaque jour. Arrêt en cas d’échec.', 'Sync daily. Stop on failure.')}</label>
     <small>${tr('Enregistrer remplace tous les accès de cette fiche. Les champs laissés vides seront effacés.', 'Saving replaces all credentials on this card. Blank fields will be cleared.')}</small>
     <button class="cta">${tr('Enregistrer et tester', 'Save and test')}</button><span role="status"></span></form>
@@ -123,7 +122,7 @@
     const a = row.account;
     const field = (k, label, attrs = '') =>
       `<label>${label}<input name="${k}" value="${escape(a[k])}" ${attrs}></label>`;
-    return `<details><summary>${tr('Modifier mon abonnement', 'Edit subscription')}</summary>
+    return `<details data-editor><summary>${tr('Modifier mon abonnement', 'Edit subscription')}</summary>
  <form class="stack" data-key="${escape(row.key)}"><div class="fields">
  ${field('plan', tr('Formule', 'Plan'), 'maxlength="32" placeholder="Free, VIP, Lifetime"')}
  ${field('expires', tr('Échéance', 'Expiry'), 'type="date"')}
@@ -227,7 +226,7 @@
  ${stat(tr('Prix annuel', 'Annual price'), n(a.annual, ' €'))}
  ${stat(tr('Coût / terminé', 'Cost / completion'), n(r.cost, ' €'))}</dl>
  ${r.standalone ? '' : `<small>${tr('Dernière collecte', 'Last collection')} · ${timestamp(r.last)}</small>`}
- ${r.snapshot ? `<details class="nz-local"><summary>${tr('Relevé local', 'Local snapshot')} · ${timestamp(r.snapshot.at)}</summary><dl>${r.snapshot.fields.map((f) => `<div><dt>${escape(f.label)}</dt><dd class="${f.warning ? 'warn' : ''}">${escape(f.value)}</dd></div>`).join('')}</dl></details>` : ''}
+ ${r.snapshot ? `<details class="nz-local"><summary>${r.sync?.readings ? tr('Relevé automatique', 'Automatic reading') : tr('Relevé local', 'Local snapshot')} · ${timestamp(r.snapshot.at)}</summary><dl>${r.snapshot.fields.map((f) => `<div><dt>${escape(f.label)}</dt><dd class="${f.warning ? 'warn' : ''}">${escape(f.value)}</dd></div>`).join('')}</dl></details>` : ''}
  ${connection(r)}${editor(r)}</article>`;
   }
   let mode,
@@ -265,15 +264,54 @@
       return tr('À vérifier', 'Check');
     return '';
   }
-  function nameplate(r) {
-    return `<span class="identity"><span class="badge">${r.logo ? `<img width="32" height="32" alt="" src="data:image/png;base64,${r.logo}">` : escape(r.monogram)}</span><strong>${escape(r.name)}</strong></span>`;
+  function logo(r) {
+    return r.logo ? `<img width="22" height="22" alt="" src="data:image/png;base64,${r.logo}">` : '';
   }
-  function compact(r, data) {
+  function tile(r) {
+    const status = health(r),
+      id = escape(r.key);
+    const button = (action, label, icon, cls = '') =>
+      `<button class="card-refresh ${cls}" title="${label}" aria-label="${label}" data-item="${id}" data-action="${action}">${icon}</button>`;
+    const cells = [
+      [tr('Recherches', 'Searches'), n(metric(r, 'searches'))],
+      ['NZB', n(metric(r, 'grabs'))],
+      [tr('Avec résultats', 'With results'), ratio(r.positive, r.measured), 'good'],
+      [tr('Latence', 'Latency'), n(metric(r, 'ms'), ' ms')],
+      ...(r.quotas === false
+        ? [[tr('Erreurs', 'Errors'), n(metric(r, 'errors'))]]
+        : [[tr('API restantes', 'API left'), n(metric(r, 'api'))]]),
+      [
+        tr('Échéance', 'Expiry'),
+        r.sync?.web?.lifetime && !r.settings.expires ? tr('À vie', 'Lifetime') : date(r.settings.expires),
+      ],
+    ];
+    return `<div class="card ${status ? 'card--err' : 'card--ok'}">
+      <div class="card-header card-header--2l">
+        <span class="tracker-name-line tracker-name-line--split"><span class="card-name" title="${escape(r.name)}">${logo(r)}${escape(r.name)}</span><span class="tracker-marks-line"></span></span>
+        <div class="card-header-actions">
+          ${button('open', tr('Ouvrir la fiche', 'Open details'), CARD_ICON_FICHE, 'card-fiche-btn')}
+          ${button('edit', tr('Modifier mon abonnement', 'Edit subscription'), '✎', 'card-edit-btn')}
+          ${button('refresh', r.sync?.configured ? tr('Synchroniser', 'Sync') : tr('Actualiser', 'Refresh'), CARD_ICON_REFRESH)}
+        </div>
+      </div>
+      <div class="card-badges"><span class="badge badge-memberclass">Usenet</span>${r.settings.plan ? `<span class="badge badge-memberclass">${escape(r.settings.plan)}</span>` : ''}${status ? `<span class="badge badge-error">${status}</span>` : ''}</div>
+      <div class="stats">${cells.map(([label, value, color]) => statCell(label, escape(value), '', color)).join('')}</div>
+      <div class="card-footer">${tr('Dernière collecte', 'Last collection')} · ${timestamp(r.sync?.at || r.last)}</div>
+    </div>`;
+  }
+  function compact(r) {
     const status = health(r);
-    return `<button class="compact-card" data-item="${escape(r.key)}" aria-expanded="${selected === r.key}">
-      <span class="compact-head">${nameplate(r)}</span>
-      <span class="compact-middle"><span><small>${tr('Recherches', 'Searches')}</small><b>${n(metric(r, 'searches'))}</b></span><span class="compact-spark">${trend(r.history, data.from)}</span></span>
-      <span class="compact-foot"><span>${n(metric(r, 'grabs'))} NZB</span><span class="${status ? 'warn' : 'good'}">${status || escape(r.settings.plan) || tr('Actif', 'Active')}</span></span></button>`;
+    const points = r.history
+      .map((x) => ({ day: new Date(x.at).toISOString(), ratio: x.searches }))
+      .sort((a, b) => a.day.localeCompare(b.day));
+    return `<button type="button" class="compact-card" data-item="${escape(r.key)}" aria-expanded="${selected === r.key}">
+      <span class="compact-head">${logo(r)}<strong>${escape(r.name)}</strong></span>
+      <span class="compact-middle"><span><small>${tr('Recherches', 'Searches')}</small><b>${n(metric(r, 'searches'))}</b></span><span class="compact-spark">${compactPlot(points)}</span></span>
+      <span class="compact-foot"><span>NZB <b>${n(metric(r, 'grabs'))}</b></span><span class="${status ? 'warn' : ''}">${status || escape(r.settings.plan) || tr('Actif', 'Active')}</span></span></button>`;
+  }
+  function grid(rows, format) {
+    if (format === 'rows') return table(rows);
+    return `<div class="nz-grid ${format === 'compact' ? 'nz-small' : ''}">${rows.map(format === 'compact' ? compact : tile).join('')}</div>`;
   }
   function table(rows) {
     const cols = [
@@ -287,10 +325,11 @@
       ['api', tr('API restantes¹', 'API left¹')],
       ['expiry', tr('Échéance', 'Expiry')],
     ];
-    return `<div class="scroll panel nz-table"><table><thead><tr>${cols.map(([key, label]) => `<th aria-sort="${key === sortKey ? (direction === 1 ? 'ascending' : 'descending') : 'none'}"><button data-order="${key}">${label}${key === sortKey ? (direction === 1 ? ' ↑' : ' ↓') : ''}</button></th>`).join('')}<th>${tr('État', 'Status')}</th></tr></thead><tbody>${rows
+    return `<div class="nz-grid grid--rows"><table class="rows-table"><thead><tr><th>${tr('MàJ', 'Update')}</th>${cols.map(([key, label]) => `<th aria-sort="${key === sortKey ? (direction === 1 ? 'ascending' : 'descending') : 'none'}"><button data-order="${key}">${label}${key === sortKey ? (direction === 1 ? ' ↑' : ' ↓') : ''}</button></th>`).join('')}<th>${tr('État', 'Status')}</th></tr></thead><tbody>${rows
       .map(
-        (r) => `<tr>
-      <td><button data-item="${escape(r.key)}" aria-expanded="${selected === r.key}">${nameplate(r)}</button></td>
+        (r) => `<tr class="row-main">
+      <td><button class="row-refresh" data-action="refresh" data-item="${escape(r.key)}">${tr('MàJ', 'Update')}</button></td>
+      <td class="cell-name"><button class="nz-name" data-item="${escape(r.key)}" aria-expanded="${selected === r.key}">${logo(r)}${escape(r.name)}</button><button class="row-fiche-btn" data-item="${escape(r.key)}">${tr('Fiche', 'Details')}</button></td>
       <td>${escape(r.settings.plan) || '–'}</td><td>${n(metric(r, 'searches'))}</td><td>${ratio(r.positive, r.measured)}</td>
       <td>${n(metric(r, 'grabs'))}</td><td>${n(metric(r, 'ms'), ' ms')}</td><td>${n(metric(r, 'errors'))}</td>
       <td>${n(metric(r, 'api'))}</td><td>${r.sync?.web?.lifetime && !r.settings.expires ? tr('À vie', 'Lifetime') : date(r.settings.expires)}</td>
@@ -300,19 +339,18 @@
         '',
       )}</tbody></table></div><small>${tr('¹ Dernier relevé du site ou estimation Prowlarr.', '¹ Latest site reading or Prowlarr estimate.')}</small>`;
   }
+  function compareRows(a, b) {
+    const x = metric(a, sortKey),
+      y = metric(b, sortKey);
+    if (x == null || y == null) return Number(x == null) - Number(y == null);
+    return direction * (typeof x === 'number' ? x - y : x.localeCompare(y, tdLocale(), { numeric: true }));
+  }
   function display() {
     const area = root.querySelector('.nz-content');
     if (!area) return;
     const rows = dataSet.rows
       .filter((r) => r.name.toLowerCase().includes(filter.trim().toLowerCase()))
-      .sort((a, b) => {
-        const x = metric(a, sortKey),
-          y = metric(b, sortKey);
-        if (x == null || y == null) return Number(x == null) - Number(y == null);
-        return (
-          direction * (typeof x === 'number' ? x - y : x.localeCompare(y, tdLocale(), { numeric: true }))
-        );
-      });
+      .sort(compareRows);
     const target = rows.find((r) => r.key === selected);
     const wide = readViewPreference(pref('wide-' + mode));
     root.classList.toggle('nz-wide', wide === null ? mode === 'compact' : wide === '1');
@@ -322,27 +360,25 @@
       b.setAttribute('aria-pressed', String(b.dataset.format === mode));
     });
     root.querySelector('.nz-size').hidden = mode !== 'cards';
-    area.classList.toggle('nz-split', !!target && mode !== 'cards');
+    area.classList.toggle('nz-split', !!target);
     const content = !rows.length
       ? `<p>${tr('Aucun indexeur trouvé', 'No indexers found')}</p>`
-      : mode === 'rows'
-        ? table(rows)
-        : `<div class="cards ${mode === 'compact' ? 'nz-small' : ''}">${rows.map((r) => (mode === 'compact' ? compact(r, dataSet) : card(r, dataSet))).join('')}</div>`;
+      : grid(rows, mode);
     area.innerHTML =
       `<div class="nz-main">${content}</div>` +
-      (target && mode !== 'cards'
-        ? `<aside class="nz-side"><button data-close aria-label="${tr('Fermer', 'Close')}">×</button>${card(target, dataSet)}</aside>`
+      (target
+        ? `<aside class="obs nz-side"><button data-close aria-label="${tr('Fermer', 'Close')}">×</button>${card(target, dataSet)}</aside>`
         : '');
   }
   function controls() {
-    const size = Math.max(300, Math.min(600, Number(readViewPreference(pref('size'))) || 375));
-    root.style.setProperty('--nz-size', size + 'px');
+    const size = clampCardWidthPct(Number(readViewPreference(pref('size'))) || currentCardWidthPct());
+    root.style.setProperty('--card-width', Math.round((CARD_WIDTH_BASE_PX * size) / 100) + 'px');
     return `<div class="between nz-tools"><div class="row">${formats()
       .map(([k, label]) => `<button data-format="${k}">${label}</button>`)
       .join('')}</div>
-    <div class="row"><label class="nz-size">${tr('Taille', 'Size')} <input type="range" min="300" max="600" step="5" data-size value="${size}"></label>
+    <div class="row"><label class="nz-size">${tr('Taille', 'Size')} <input type="range" min="80" max="160" step="5" data-size value="${size}"></label>
     <label class="row"><input type="checkbox" data-wide>${tr('Pleine largeur', 'Full width')}</label>
-    <input type="search" data-find aria-label="${tr('Rechercher', 'Search')}" placeholder="${tr('Rechercher…', 'Search…')}" value="${escape(filter)}"></div></div><div class="nz-content"></div>`;
+    <input type="search" data-find aria-label="${tr('Rechercher', 'Search')}" placeholder="${tr('Rechercher…', 'Search…')}" value="${escape(filter)}"></div></div>`;
   }
   root.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && selected) root.querySelector('[data-close]')?.click();
@@ -359,7 +395,7 @@
     }
     if (e.target.matches('[data-size]')) {
       saveViewPreference(pref('size'), e.target.value);
-      root.style.setProperty('--nz-size', e.target.value + 'px');
+      root.style.setProperty('--card-width', Math.round((CARD_WIDTH_BASE_PX * e.target.value) / 100) + 'px');
     }
   });
   async function open() {
@@ -373,7 +409,7 @@
       const rows = data.rows,
         history = rows.flatMap((r) => r.history);
       const kpi = (title, v) => `<div class="kpi"><small>${title}</small><strong>${v}</strong></div>`;
-      root.innerHTML = `<div class="between"><h2>Usenet</h2><div class="row">${[7, 30, 90, 365].map((d) => `<button data-days="${d}" aria-pressed="${days === d}" class="${days === d ? 'on' : ''}">${d} ${tr('j', 'd')}</button>`).join('')}<button data-days="${days}" aria-label="${tr('Actualiser', 'Refresh')}">↻</button></div></div>
+      root.innerHTML = `<div class="obs"><div class="stack"><div class="between"><h2>Usenet</h2><div class="row">${[7, 30, 90, 365].map((d) => `<button data-days="${d}" aria-pressed="${days === d}" class="${days === d ? 'on' : ''}">${d} ${tr('j', 'd')}</button>`).join('')}<button data-days="${days}" aria-label="${tr('Actualiser', 'Refresh')}">↻</button></div></div>
  <div class="between"><a data-panel="settings" href="#/observe">${tr('Collecteurs', 'Collectors')} ↗</a><button data-sync="usenetTriboo" data-enable="${!rows.some((r) => r.standalone)}">${rows.some((r) => r.standalone) ? tr('Retirer Triboo', 'Remove Triboo') : tr('Ajouter Triboo', 'Add Triboo')}</button><a data-panel="compare"  href="#/observe">${tr('Comparer les indexeurs', 'Compare indexers')} ↗</a></div>
  ${data.invalid ? `<span class="warn">${tr('Profils locaux invalides', 'Invalid local profiles')} · ${data.invalid}</span>` : ''}
  ${
@@ -391,8 +427,12 @@
  <p>${tr('Conservation en jours (détails / agrégats)', 'Retention in days (details / summaries)')} · ${data.raw} / ${data.summary}</p></details>
  ${controls()}`
      : `<p class="panel">${tr('Ajoute un collecteur Prowlarr dans Observabilité, puis lance une collecte avec tes indexeurs Usenet.', 'Add a Prowlarr collector in Observability and collect your Usenet indexers.')}</p>`
- }`;
+ }</div></div><div class="nz-content"></div>`;
       display();
+      if (jump) {
+        reveal(jump);
+        jump = null;
+      }
     } catch {
       if (id === version)
         root.innerHTML = `<button data-days="${days}">${tr('Chargement impossible. Réessayer', 'Load failed. Retry')}</button>`;
@@ -402,6 +442,7 @@
     const choice = e.target.closest('[data-format],[data-order],[data-item],[data-close]');
     if (choice) {
       const { format, order, item } = choice.dataset;
+      if (choice.dataset.action === 'refresh') return refresh(choice, dataSet);
       const previous = selected;
       if (format) {
         mode = format;
@@ -410,9 +451,9 @@
       } else if (order) {
         direction = sortKey === order ? -direction : ['name', 'plan', 'expiry'].includes(order) ? 1 : -1;
         sortKey = order;
-      } else selected = item && item !== selected ? item : null;
+      } else selected = item && (item !== selected || choice.dataset.action === 'edit') ? item : null;
       display();
-      if (item && selected) root.querySelector('[data-close]')?.focus();
+      if (item && selected) reveal(choice.dataset.action);
       else if (order) root.querySelector('[data-order="' + order + '"]')?.focus();
       else if (previous && !format)
         Array.from(root.querySelectorAll('[data-item]'))
@@ -473,5 +514,84 @@
       form.querySelector('button').disabled = false;
     }
   });
-  window.tdUsenet = { open };
+  const toggle = document.getElementById('nz-toggle'),
+    mixed = document.getElementById('nz-mixed');
+  function reveal(action) {
+    const editor = root.querySelector('[data-editor]');
+    if (action === 'edit' && editor) {
+      editor.open = true;
+      editor.querySelector('input')?.focus();
+    } else root.querySelector('[data-close]')?.focus();
+  }
+  async function refresh(button, data) {
+    button.disabled = true;
+    const key = button.dataset.item;
+    try {
+      if (data.rows.find((r) => r.key === key)?.sync?.configured) await api('usenetSync', { key });
+      if (mixed.contains(button)) await dashboard(presentationMode);
+      else if (root.contains(button)) await open();
+    } catch {
+      button.textContent = '!';
+      button.title = tr('Échec de la synchronisation', 'Sync failed');
+    } finally {
+      button.disabled = false;
+    }
+  }
+  let revision = 0,
+    jump,
+    mixedData;
+  function renderMixed() {
+    if (!mixedData || mixed.hidden) return;
+    const rows = mixedData.rows;
+    mixed.innerHTML =
+      `<div class="obs"><div class="between"><h2>Usenet · ${tr('30 jours', '30 days')}</h2><a href="#/usenet">${tr('Tous les indexeurs', 'All indexers')} →</a></div></div>` +
+      (rows.length ? grid(rows, viewMode) : `<p>${tr('Aucun indexeur trouvé', 'No indexers found')}</p>`);
+  }
+  async function dashboard(presentation) {
+    const id = ++revision;
+    toggle.hidden = presentation;
+    const enabled = !presentation && readViewPreference(pref('mixed')) === '1';
+    toggle.setAttribute('aria-pressed', String(enabled));
+    toggle.textContent = enabled ? '✓ Usenet' : '+ Usenet';
+    mixed.hidden = !enabled;
+    if (!enabled) {
+      mixedData = null;
+      mixed.replaceChildren();
+      return;
+    }
+    try {
+      const data = await api('usenet', { days: 30 });
+      if (id !== revision) return;
+      data.rows.sort(compareRows);
+      mixedData = data;
+      renderMixed();
+    } catch {
+      if (id === revision) {
+        mixedData = null;
+        mixed.textContent = tr('Usenet indisponible', 'Usenet unavailable');
+      }
+    }
+  }
+  toggle.addEventListener('click', () => {
+    saveViewPreference(pref('mixed'), toggle.getAttribute('aria-pressed') === 'true' ? '0' : '1');
+    dashboard(false);
+  });
+  mixed.addEventListener('click', (e) => {
+    const order = e.target.closest('[data-order]')?.dataset.order;
+    if (order) {
+      direction = sortKey === order ? -direction : ['name', 'plan', 'expiry'].includes(order) ? 1 : -1;
+      sortKey = order;
+      mixedData.rows.sort(compareRows);
+      renderMixed();
+      return;
+    }
+    const item = e.target.closest('[data-item]');
+    if (!item) return;
+    filter = '';
+    if (item.dataset.action === 'refresh') return refresh(item, mixedData);
+    selected = item.dataset.item;
+    jump = item.dataset.action || 'open';
+    location.hash = '/usenet';
+  });
+  window.tdUsenet = { open, dashboard, renderMixed };
 })();

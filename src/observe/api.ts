@@ -1,4 +1,4 @@
-import { usenet, updateAccount, accountAction, scheduledAccounts } from './usenet.js';
+import { maskLocal, usenet, updateAccount, accountAction, scheduledAccounts } from './usenet.js';
 import { hydranosEndpoint } from '../hydranos.js';
 import { QbitError, normalizeApiKey } from '../qbitSession.js';
 import { cleanCrossSeedBaseUrl } from '../crossSeed.js';
@@ -286,7 +286,7 @@ export function install(app: Express, notify: (count: number) => Promise<void>) 
           await accountAction(b);
           return res.json({ok:true});
         case 'usenet':
-          return res.json(usenet(b.days));
+          return res.json(maskLocal(usenet(b.days)));
         case 'usenetAccount':
           updateAccount(b.key,b.account);
           return res.json({ok:true});
@@ -294,7 +294,7 @@ export function install(app: Express, notify: (count: number) => Promise<void>) 
           const to = integer(b.to, 1, Date.now() + day),
             from = integer(b.from, 1, to - 1);
           requireValid(to - from <= 366 * day);
-          return res.json(report(from, to, integer(b.offset || 0, 0, 1000000), String(b.filter || '')));
+          return res.json(maskLocal(report(from, to, integer(b.offset || 0, 0, 1000000), String(b.filter || ''))));
         }
         case 'import': {
           const existing = (getJsonSetting<any>('beta_settings', {}).qbitClients || []).find(

@@ -1,3 +1,4 @@
+import { validateLayout, type Layout } from './rendered.js';
 import {
   changeSchedule,
   configureAccount,
@@ -51,6 +52,8 @@ type Profile = {
   account?: string;
   marker?: string;
   quotas?: boolean;
+  alias?: string;
+  layout?: Layout;
   snapshot?: { at: string; fields: { label: string; value: string; warning?: boolean }[] };
 };
 function profiles() {
@@ -82,6 +85,8 @@ function profiles() {
                 'marker',
                 'quotas',
                 'snapshot',
+                'alias',
+                'layout',
               ].includes(k),
             ) &&
             typeof p.name === 'string' &&
@@ -132,6 +137,12 @@ function profiles() {
               ),
           );
         }
+        if (p.alias !== undefined)
+          requireValid(typeof p.alias === 'string' && /^[\p{L}\d -]{3,48}$/u.test(p.alias));
+        if (p.layout !== undefined) {
+          requireValid(!p.login && !p.account && !p.snapshot);
+          validateLayout(p.layout);
+        }
         items.push(p);
       } catch {
         invalid++;
@@ -143,6 +154,29 @@ function profiles() {
   return { items, invalid };
 }
 
+export function maskLocal<T>(data: T): T {
+  const items = profiles().items.filter((p) => p.alias);
+  if (!items.length) return data;
+  const labels = new Map<string, string>();
+  for (const p of items) {
+    labels.set(p.host.toLowerCase(), p.alias!);
+    labels.set(p.name.toLowerCase(), p.alias!);
+  }
+  for (const c of catalog()) {
+    const alias = labels.get(c.host?.toLowerCase() || '');
+    if (alias && c.name) labels.set(c.name.toLowerCase(), alias);
+  }
+  const words = [...labels.keys()]
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length)
+    .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const re = new RegExp('(?<![a-z0-9])(?:' + words.join('|') + ')(?![a-z0-9])', 'gi');
+  return JSON.parse(
+    JSON.stringify(data, (_, v) =>
+      typeof v === 'string' ? v.replace(re, (k) => labels.get(k.toLowerCase()) || k) : v,
+    ),
+  );
+}
 function catalog() {
   const list = sources()
     .filter((s) => s.type === 'prowlarr')
@@ -202,7 +236,7 @@ export async function accountAction(b: any) {
   requireValid(site && c.enabled && !c.disabled && !(Number(c.until) > Date.now()));
   if (b.action === 'usenetSchedule') return changeSchedule(c.key, site, b.auto);
   if (b.action === 'usenetConfigure') {
-    requireValid(b.host === site.host);
+    requireValid(b.host === (site.alias ?? site.host));
     configureAccount(c.key, site, b.login, b.auto);
   }
   await syncAccount(c.key, site);
@@ -329,7 +363,7 @@ export function usenet(days: number) {
       key: c.key,
       sync,
       standalone: c.standalone,
-      name: c.name,
+      name: profile?.alias ?? c.name,
       collector: c.collector,
       stale: c.stale,
       last: c.last,
@@ -338,7 +372,7 @@ export function usenet(days: number) {
       prolonged,
       local: !!profile,
       quotas: profile?.quotas !== false,
-      snapshot: profile?.snapshot,
+      snapshot: sync?.readings ? { at: sync.at, fields: sync.readings } : profile?.snapshot,
       logo: profile?.logo,
       monogram: profile?.monogram || c.name.slice(0, 2).toUpperCase(),
       account,

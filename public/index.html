@@ -446,7 +446,7 @@
       .settings-layout { grid-template-columns: 1fr; }
     }
 
-    #grid {
+    #grid, .nz-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(var(--card-width, 320px), var(--card-width, 320px)));
       justify-content: center;
@@ -467,7 +467,7 @@
       width: min(100%, 2010px);
     }
     /* En vue lignes, le conteneur passe en bloc pour laisser le tableau prendre toute la largeur */
-    #grid.grid--rows, #beta-grid.grid--rows {
+    #grid.grid--rows, .nz-grid.grid--rows, #beta-grid.grid--rows {
       display: block;
       width: min(100%, 2010px);
       overflow-x: auto;
@@ -2465,6 +2465,7 @@
       <button type="button" class="btn-test" id="dashboard-direction" disabled
               onclick="sortDashboard(dashboardSort.key)" title="Inverser le tri" aria-label="Inverser le tri">↕</button>
       <div class="dashboard-options">
+        <button type="button" id="nz-toggle" aria-pressed="false" aria-controls="nz-mixed" hidden>+ Usenet</button>
         <small id="priority-warning" hidden>Seuils indisponibles, priorités partielles</small>
         <button type="button" id="priorities" aria-pressed="false" onclick="togglePriorities()">
           <span aria-hidden="true">⚑</span> <span>Priorités</span> <b>0</b>
@@ -2484,6 +2485,7 @@
       <button type="button" class="compact-refresh" onclick="refreshTracker(this.dataset.tracker, this)">Actualiser</button>
     </dialog>
   </div>
+  <div id="nz-mixed" hidden></div>
   </section>
   <script src="/compact.js"></script>
 
@@ -2827,7 +2829,7 @@
   <section class="tab-view" data-view="observe"><div id="obs" class="obs"></div></section>
   <link rel="stylesheet" href="/observe.css">
   <script src="/observe.js"></script>
-  <section class="tab-view" data-view="usenet"><div id="usenet" class="obs stack"></div></section>
+  <section class="tab-view" data-view="usenet"><div id="usenet"></div></section>
   <link rel="stylesheet" href="/usenet.css">
   <script src="/usenet.js"></script>
   <section class="tab-view" data-view="graphs">
@@ -6690,6 +6692,7 @@
 
     if (isBetaView()) loadBetaData();
     if (currentView === "observe") window.tdObserve.open();
+    if (currentView === "dashboard") window.tdUsenet?.dashboard(presentationMode);
     if (currentView === "usenet") window.tdUsenet.open();
     renderGrid();
     renderBetaTrackerList();
@@ -6821,6 +6824,7 @@
     saveViewPreference('tracker-dashboard-view', viewMode);
     document.getElementById('dashboard-body').classList.toggle('compact-layout', viewMode === 'compact');
     setDashboardWidth();
+    window.tdUsenet?.renderMixed();
     // Le curseur de taille n'a de sens qu'en vue cartes.
     const cardsize = document.getElementById('cardsize-control');
     if (cardsize) cardsize.hidden = viewMode !== 'cards';
@@ -7900,6 +7904,7 @@
 
     const grid = getActiveGrid();
     presentationMode = Boolean(data.presentationMode);
+    if (currentView === "dashboard") window.tdUsenet?.dashboard(presentationMode);
     renderPresentationToggle();
     invalidateTrends();
     if (!data.stats?.length || (!presentationMode && trackerCount === 0)) {

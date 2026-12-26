@@ -1,3 +1,5 @@
+import type { Layout, Reading } from './rendered.js';
+import { collectReadings } from '../browserBackend.js';
 import { webValues, type ProfileStats as Values } from './usenetProfile.js';
 export { webValues } from './usenetProfile.js';
 import axios from 'axios';
@@ -15,9 +17,12 @@ export type Site = {
   marker?: string;
   sessionOnly?: boolean;
   emailLogin?: boolean;
+  apiOnly?: boolean;
+  layout?: Layout;
+  alias?: string;
 };
 const sites = new Map<string, Site>([
-  ['tabula-rasa.pw', { host: 'www.tabula-rasa.pw', api: '/api/v1/api' }],
+  ['tabula-rasa.pw', { host: 'www.tabula-rasa.pw', apiOnly: true, api: '/api/v1/api' }],
   ['nzbfinder.ws', { host: 'nzbfinder.ws', api: '/api' }],
   ['usenet-crawler.com', { host: 'www.usenet-crawler.com', emailLogin: true, api: '/api', login: '/login' }],
   ['api.nzbplanet.net', { host: 'nzbplanet.net', login: '/login' }],
@@ -26,12 +31,26 @@ const sites = new Map<string, Site>([
 ]);
 export function siteFor(
   host: string,
-  local?: { marker?: string; host: string; login?: string; account?: string },
+  local?: {
+    alias?: string;
+    layout?: Layout;
+    marker?: string;
+    host: string;
+    login?: string;
+    account?: string;
+  },
 ): Site | undefined {
   const standard = sites.get(host);
   if (standard) return standard;
   if (!local || host !== local.host.toLowerCase() || !/^([a-z0-9-]+\.)+[a-z]{2,63}$/.test(host)) return;
-  return { host, marker: local.marker, login: local.login, account: local.account };
+  return {
+    host,
+    alias: local.alias,
+    layout: local.layout,
+    marker: local.marker,
+    login: local.login,
+    account: local.account,
+  };
 }
 
 export function apiValues(xml: string): Values {
@@ -66,7 +85,7 @@ type State = {
   web?: Values;
   apiError?: boolean;
   webError?: boolean;
-  loginRequired?: boolean;
+  readings?: Reading[];
   partial?: boolean;
   profileStatus?: number;
   profileIssue?: 'verification' | 'throttle' | 'unavailable' | 'unrecognized';
@@ -79,7 +98,7 @@ function state(key: string, site: Site) {
 export function info(key: string, site: Site) {
   const s = state(key, site);
   return {
-    host: site.host,
+    host: site.alias ?? site.host,
     form: !!site.login,
     emailLogin: !!site.emailLogin,
     apiSupported: !!site.api,
@@ -87,11 +106,13 @@ export function info(key: string, site: Site) {
     configured: !!s,
     auto: s?.auto,
     at: s?.at,
+    readings: s?.readings,
     api: s?.api,
     web: s?.web,
     apiError: s?.apiError,
     webError: s?.webError,
-    loginRequired: s?.loginRequired,
+    apiOnly: site.apiOnly,
+    rendered: !!site.layout,
     partial: s?.partial,
     profileStatus: s?.profileStatus,
     profileIssue: s?.profileIssue,
@@ -107,6 +128,8 @@ export function configureAccount(key: string, site: Site, input: Login, auto: bo
     requireValid(typeof v === 'string' && v.length <= (k === 'cookie' ? 8192 : 512) && !/[\r\n\0]/.test(v));
     login[k] = k === 'password' ? v : v.trim();
   }
+  if (site.apiOnly) requireValid(login.apiKey && !login.cookie && !login.username && !login.password);
+  if (site.layout) requireValid(login.cookie && !login.apiKey && !login.username && !login.password);
   requireValid(!login.apiKey || site.api);
   requireValid((!login.username && !login.password) || (site.login && login.username && login.password));
   if (site.host === 'triboo.top') requireValid(/^PHPSESSID=[a-zA-Z0-9,-]+$/.test(login.cookie || ''));
@@ -134,7 +157,7 @@ export async function collectAccount(site: Site, login: Login, client = axios) {
   const proxy = buildProxyConfig(settings);
   requireValid(proxy.httpsAgent);
   let lastPage: string | undefined;
-  let loginRequired = false;
+
   async function request(path: string, body?: URLSearchParams, api = false, redirects = 0): Promise<string> {
     const u = new URL(path, base);
     requireValid(u.origin === base && !u.username && !u.password && redirects <= 5);
@@ -172,10 +195,6 @@ export async function collectAccount(site: Site, login: Login, client = axios) {
           !target.password &&
           !/logout|signout|deconnexion|download|delete|rotate/i.test(target.pathname),
       );
-      if (site.host === 'www.tabula-rasa.pw' && !api && /^\/login\/?$/.test(target.pathname)) {
-        loginRequired = true;
-        throw new Error('login required');
-      }
       return request(target.href, undefined, false, redirects + 1);
     }
     if (!api && !body) lastPage = base + u.pathname;
@@ -190,18 +209,50 @@ export async function collectAccount(site: Site, login: Login, client = axios) {
       result.apiError = true;
     }
   }
+  if (site.apiOnly) {
+    delete login.cookie;
+    if (!login.apiKey) result.apiError = true;
+    return result;
+  }
+  if (site.layout) {
+    try {
+      requireValid(login.cookie && ['http', 'https'].includes(settings.type));
+      const value = login.cookie.startsWith(site.layout.cookie + '=')
+        ? login.cookie.slice(site.layout.cookie.length + 1)
+        : login.cookie;
+      requireValid(/^[\x21-\x7e]{1,4096}$/.test(value) && !/[;",\\]/.test(value));
+      const fields = await collectReadings({
+        host: site.host,
+        layout: site.layout,
+        value,
+        proxy: {
+          server: settings.type + '://' + settings.host + ':' + settings.port,
+          username: settings.username || undefined,
+          password: settings.password || undefined,
+        },
+      });
+      requireValid(
+        Array.isArray(fields) &&
+          fields.length > 0 &&
+          fields.length <= 70 &&
+          fields.every(
+            (f) =>
+              typeof f.label === 'string' &&
+              f.label.length < 80 &&
+              typeof f.value === 'string' &&
+              /^[0-9 :.-]{1,30}$/.test(f.value),
+          ),
+      );
+      result.readings = fields;
+    } catch {
+      result.webError = true;
+    }
+    return result;
+  }
   if (login.cookie || login.username) {
     try {
-      for (const part of login.cookie?.split(';') || []) {
-        let pair = part.trim();
-        // Preserve existing URL escapes when the session was copied from storage.
-        if (site.host === 'www.tabula-rasa.pw' && pair.startsWith('tabularasa=')) {
-          const value = pair.slice('tabularasa='.length);
-          requireValid(value.length > 0);
-          pair = 'tabularasa=' + value.replace(/[+=/]/g, (c) => encodeURIComponent(c));
-        }
-        await jar.setCookie(pair + '; Path=/; Secure', base);
-      }
+      for (const part of login.cookie?.split(';') || [])
+        await jar.setCookie(part.trim() + '; Path=/; Secure', base);
       const read = async (landing?: string) => {
         const html = landing || (await request(site.account || '/'));
         const values = webValues(site.host, html, site.marker);
@@ -309,7 +360,6 @@ export async function collectAccount(site: Site, login: Login, client = axios) {
       if (!site.sessionOnly && cookie && cookie.length <= 8192) login.cookie = cookie;
     } catch {
       result.webError = true;
-      if (loginRequired) result.loginRequired = true;
     }
   }
   return result;

@@ -237,3 +237,8 @@ export async function getBrowserRuntimeStatus(): Promise<BrowserRuntimeStatus> {
     return { mode: 'remote', configured: Boolean(process.env.BROWSER_RUNTIME_URL), available: false, url: RUNTIME_URL, expectedApiVersion: BROWSER_RUNTIME_API_VERSION, expectedRevision: EXPECTED_REVISION || undefined, error: err instanceof Error ? err.message : String(err) };
   }
 }
+
+export async function collectReadings(input:import('./observe/rendered.js').RenderRequest){
+ const response=await remotePost<{fields:import('./observe/rendered.js').Reading[]}>('/readings',input,55000)
+ return response.fields
+}

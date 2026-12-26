@@ -4,6 +4,19 @@ import { chromium } from 'playwright';
 const destination = process.env.TD_PREVIEW_DIR;
 const now = Date.UTC(2026, 11, 26, 10),
   from = Date.UTC(2026, 10, 27);
+const stats = ['Aurora', 'Cobalt', 'Meridian'].map((name, i) => ({
+  name,
+  id: name.toLowerCase(),
+  enabled: true,
+  status: 'ok',
+  lastUpdated: new Date(now).toISOString(),
+  fields: {
+    uploadedBytes: [12, 7, 21, 6][i] * 2 ** 40,
+    downloadedBytes: (i + 1) * 2 ** 40,
+    seeding: 129 + i * 57,
+    seedBonus: 10520 + i * 3350,
+  },
+}));
 const data = {
   now,
   from,
@@ -104,6 +117,21 @@ const data = {
           ].includes(route)
         )
           return r.fulfill({ path: path.resolve('public' + (route === '/' ? '/index.html' : route)) });
+        if (route === '/api/beta/settings') return r.fulfill({ json: { ok: true, settings: {} } });
+        if (route === '/api/dashboard/trends')
+          return r.fulfill({
+            json: {
+              points: stats.flatMap((s, i) =>
+                data.rows[i].history.map((h) => ({
+                  id: s.id,
+                  day: new Date(h.at).toISOString(),
+                  ratio: h.searches / 5,
+                })),
+              ),
+            },
+          });
+        if (route === '/api/config') return r.fulfill({ json: { trackers: stats } });
+        if (route === '/api/stats') return r.fulfill({ json: { stats } });
         return r.fulfill({ json: route === '/api/observe' ? data : {} });
       });
       await page.addInitScript(() => localStorage.setItem('tracker-dashboard-flare-smeinecke-v1', '1'));
@@ -118,10 +146,16 @@ const data = {
         assert(await root.evaluate((x) => x.scrollWidth <= x.clientWidth + 1), mode + width);
         if (mode === 'rows') {
           await root.locator('[data-order=searches]').click();
-          assert.equal(await root.locator('[data-item]').first().getAttribute('data-item'), 's:0');
+          assert.equal(
+            await root
+              .locator('[data-item]:not([data-action=refresh],.row-fiche-btn)')
+              .first()
+              .getAttribute('data-item'),
+            's:0',
+          );
         }
-        if (mode !== 'cards') {
-          await root.locator('[data-item]').first().click();
+        {
+          await root.locator('[data-item]:not([data-action=refresh],.row-fiche-btn)').first().click();
           await root.locator('.nz-side').waitFor();
           assert(await root.evaluate((x) => x.scrollWidth <= x.clientWidth + 1));
           if (destination && width > 500 && mode === 'compact')
@@ -131,11 +165,45 @@ const data = {
         }
       }
       await root.locator('[data-find]').fill('planet');
-      assert.equal(await root.locator('[data-item]').count(), 1);
+      assert.equal(await root.locator('[data-item]:not([data-action=refresh],.row-fiche-btn)').count(), 1);
       await root.locator('[data-wide]').uncheck();
       await page.reload();
       await root.locator('.nz-small').waitFor();
       assert.equal(await root.locator('[data-wide]').isChecked(), false);
+      await page.evaluate(() => (location.hash = '/dashboard'));
+      const toggle = page.locator('#nz-toggle'),
+        mixed = page.locator('#nz-mixed');
+      await toggle.click();
+      await mixed.locator('[data-item]').first().waitFor();
+      assert.equal(await mixed.locator('.card').count(), data.rows.length);
+      await page.locator('#grid .card').first().waitFor();
+      await page.evaluate(() => window.scrollTo(0, 0));
+      for (const [format, selector] of [
+        ['cards', '.card'],
+        ['rows', '.rows-table'],
+        ['compact', '.compact-card'],
+      ]) {
+        await page.evaluate((m) => applyViewMode(m), format);
+        await mixed.locator(selector).first().waitFor();
+        const tracker = page.locator('#grid ' + selector).first();
+        await tracker.waitFor();
+        if (format !== 'rows') {
+          const a = await tracker.boundingBox(),
+            b = await mixed.locator(selector).first().boundingBox();
+          assert(
+            Math.abs(a.height - b.height) < 2 && Math.abs(a.width - b.width) < 2,
+            JSON.stringify({ width, format, a, b }),
+          );
+        }
+        if (destination && width > 500)
+          await page.screenshot({ path: destination + '/mixed-' + format + '.png' });
+      }
+      assert(await mixed.evaluate((x) => x.scrollWidth <= x.clientWidth + 1));
+      await mixed.locator('[data-item]').first().click();
+      await root.locator('.nz-side').waitFor();
+      await page.evaluate(() => (location.hash = '/dashboard'));
+      await toggle.click();
+      assert(await mixed.isHidden());
       assert.deepEqual(errors, []);
       console.log(width, lang, 'OK');
       await page.close();

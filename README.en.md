@@ -56,6 +56,10 @@ Of the [79 built-in trackers](docs/trackers.md), 27 offer an API option for stat
 
 ## Usenet
 
+Use **+ Usenet** on the dashboard to show the last 30 days of indexer activity below your torrents. Both groups follow the same Cards, Rows or Compact layout and width controls. The browser remembers this choice. Open a card for subscription settings, account details and quota sources. The separate **Usenet** tab keeps its own date range and layout.
+
+[Usenet cards](screens/usenet-cards.png) · [Combined dashboard](screens/usenet-mixed-cards.png)
+
 Choose **Cards** for details, **Rows** to sort columns, or **Compact** to compare trends. Click a name or compact card to open its details. Press Escape to close. Search filters indexers while keeping period totals unchanged. The browser remembers card size and full width separately from tracker views.
 
 Enable Prowlarr in **Observability > Collectors** and run a collection. The **Usenet** tab shows indexers over 7, 30, 90 or 365 UTC days. Opening the page runs no searches. Hit rate excludes errors, unknown counts, RSS and comparison queries. Exclusive and shared releases cover only Usenet indexers compared in the latest 50 successful comparisons during the period. Running a comparison may consume quota.
@@ -71,7 +75,7 @@ Web logins and direct Usenet indexer API requests require the global Tracker Das
 Check the domain shown on each supported card before entering credentials. Secrets are encrypted with the local `config/observe.key` key. Back it up with the database and restrict dashboard access. Saving replaces the credentials on that card. Optional daily sync pauses on the first failure. Viewing the tab never contacts an indexer.
 
 - **Quotas**. Tabula Rasa, NZBFinder and Usenet Crawler may report API and NZB limits and usage through [Newznab](https://newznab.readthedocs.io/en/latest/misc/api.html). Enter the site API key separately to enable this feature. Each sync uses one search. Site counters reflect the last sync and appear separately from Prowlarr estimates. Tracker Dashboard does not read the Prowlarr database.
-- **Web session**. Cards display recognized fields from authenticated HTML. Pages that load data only through JavaScript require another source. Prowlarr can also supply a configured VIP expiry. Manual entries take precedence. NZBPlanet and Usenet Crawler support simple form login. Use your account email address for Usenet Crawler. NZBPlanet keeps sidebar counters and the membership badge if the profile is unavailable. For both sites, the collector spaces out requests. A temporary 503 may trigger one extra profile read without resubmitting the login form. The card reports HTTP errors and any manual verification required. Other built-in sites use a session cookie. Interactive checks require manual input. For Tabula Rasa, use `tabularasa=…` from an active session on `www.tabula-rasa.pw`. A redirect to sign-in is reported separately. Newznab quotas remain available with a valid API key.
+- **Web session**. Cards display recognized fields from authenticated HTML. Prowlarr can also supply a configured VIP expiry. Manual entries take precedence. NZBPlanet and Usenet Crawler support simple form login. Use your account email address for Usenet Crawler. NZBPlanet keeps sidebar counters and the membership badge if the profile is unavailable. For both sites, the collector spaces out requests. A temporary 503 may trigger one extra profile read without resubmitting the login form. The card reports HTTP errors and any manual verification required. Other built-in sites use a session cookie. Interactive checks require manual input. Tabula Rasa uses the Newznab API key only. No cookie is required.
 - **Profile details**. Depending on the site, cards show membership, account dates, daily counters and lifetime downloads. NZBPlanet adds retention, invites and badges. NZBFinder shows payment dates and amounts without transaction IDs. altHUB provides 30 days of activity. A past Premium expiry is separate from the current expiry. Tabula Rasa uses Newznab quotas and ignores advertised plans. Triboo adds account status and 90-day statistics without storing titles.
 - **Triboo**. Use **Add Triboo** even without Prowlarr. Configure a proxy in Tracker Dashboard and sign in manually on [triboo.top](https://triboo.top/) through the same network exit. Enter only `PHPSESSID=…` in the session field. The card reads the NZB quota from the member menu without downloading files. There is no direct network fallback. Renew expired sessions manually.
 
@@ -80,6 +84,10 @@ Local profiles support two optional relative HTTPS paths on the declared host. T
 Profiles may include a timestamped local snapshot such as `"snapshot": {"at":"2026-01-15T12:00:00Z","fields":[{"label":"Points","value":"42"}]}`. These fields appear in the details and stay unchanged until you replace the file. Remove this block before sharing a profile.
 
 ### Local JSON profiles
+
+Set `alias` to replace the indexer name and host in Usenet and Observability reports. Choose a neutral monogram. This display setting depends on the local file and does not anonymize the source database.
+
+For a dynamic profile, replace `login`, `account` and `snapshot` with a `layout` object. Set `route` to a relative path, `cookie` to the cookie name, `ready` to a CSS selector and `fields` to a list of objects with `label` and `selector`. Each field reads the first integer by default. Use `index` to select another integer starting at zero. Supply the session value in the account form only. The matching browser service runs the page in an isolated session through the global HTTP or HTTPS proxy. A failed daily sync pauses the schedule.
 
 Place one file per indexer in `config/usenet/` on the server and refresh the tab. This fictional example matches an indexer configured in Prowlarr
 

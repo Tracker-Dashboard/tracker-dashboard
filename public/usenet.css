@@ -10,7 +10,7 @@
 #usenet .identity h3 {
   margin: 0;
 }
-#usenet .badge {
+#usenet article .badge {
   flex: none;
   display: grid;
   place-items: center;
@@ -76,54 +76,19 @@
   width: auto;
   margin: 0;
 }
-#usenet {
+:is(#usenet, #nz-mixed) {
+  width: min(100%, 2010px);
+  min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   container-type: inline-size;
 }
-#usenet.nz-wide {
+#usenet.nz-wide,
+.dashboard-wide #nz-mixed,
+#usenet .obs,
+#nz-mixed .obs {
   width: 100%;
-}
-#usenet .cards {
-  grid-template-columns: repeat(auto-fill, minmax(min(var(--nz-size, 375px), 100%), 1fr));
-  align-items: start;
-}
-#usenet .nz-small {
-  grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
-}
-#usenet .compact-card {
-  display: grid;
-  background: var(--surface);
-  padding: 16px;
-  gap: 14px;
-  border-radius: 14px;
-  min-width: 0;
-  white-space: normal;
-}
-#usenet .compact-middle,
-#usenet .compact-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-#usenet .compact-head {
-  display: flex;
-  min-width: 0;
-}
-#usenet .identity {
-  min-width: 0;
-}
-#usenet .identity strong {
-  overflow-wrap: anywhere;
-}
-#usenet .compact-card .badge,
-#usenet .nz-table .badge {
-  width: 32px;
-  height: 32px;
-  font-size: 12px;
-  border-radius: 9px;
 }
 #usenet .nz-content,
 #usenet .nz-main {
@@ -168,34 +133,6 @@
   accent-color: var(--accent);
   padding: 0;
 }
-#usenet .nz-table {
-  padding: 2px 12px;
-  margin-bottom: 8px;
-  max-height: 68vh;
-}
-#usenet .nz-table button {
-  padding: 4px;
-  background: none;
-  border: 0;
-  color: inherit;
-  white-space: nowrap;
-}
-#usenet .nz-table button:hover,
-#usenet .nz-table [aria-expanded='true'] {
-  color: var(--accent);
-}
-#usenet .nz-table :is(td, th):first-child {
-  position: sticky;
-  left: 0;
-  background: var(--surface);
-  z-index: 2;
-}
-#usenet .nz-table th:first-child {
-  z-index: 3;
-}
-#usenet .nz-table tr:hover td {
-  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
-}
 #usenet .nz-local dl {
   margin-top: 12px;
 }
@@ -232,4 +169,78 @@
   #usenet .nz-tools button {
     padding: 7px 9px;
   }
+}
+
+#nz-toggle[hidden],
+#nz-mixed[hidden] {
+  display: none;
+}
+#nz-toggle[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+#nz-mixed {
+  margin-top: 24px;
+}
+#nz-mixed h2 {
+  font-size: 18px;
+  margin: 0;
+}
+#nz-mixed .compact-card {
+  width: 100%;
+  min-width: 0;
+}
+
+.nz-grid .rows-table button:is([data-order], .nz-name) {
+  background: none;
+  border: none;
+  font: inherit;
+  text-transform: inherit;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  white-space: nowrap;
+}
+.nz-grid .rows-table button:hover {
+  color: var(--accent);
+}
+.nz-grid .warn {
+  color: var(--yellow);
+}
+.nz-grid .good {
+  color: var(--accent);
+}
+.nz-grid .compact-head {
+  min-width: 0;
+}
+.nz-grid .compact-foot span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nz-grid .card-footer {
+  overflow-wrap: anywhere;
+}
+.nz-grid .card-name img,
+.nz-grid .compact-head img {
+  margin-right: 5px;
+}
+.nz-grid .card-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nz-grid .stat-value {
+  overflow-wrap: anywhere;
+}
+#nz-mixed a {
+  color: var(--accent);
+}
+
+.nz-grid .rows-table .nz-name {
+  font-weight: 600;
+}
+.nz-grid.grid--rows {
+  max-width: 100%;
+  min-width: 0;
 }

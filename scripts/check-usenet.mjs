@@ -9,7 +9,7 @@ try {
   process.chdir(tmp);
   const { migrate, sql, save, purge, removeSource } = await import('../dist/observe/store.js');
   const { setJsonSetting, getJsonSetting } = await import('../dist/db.js');
-  const { usenet, updateAccount } = await import('../dist/observe/usenet.js');
+  const { usenet, updateAccount, maskLocal } = await import('../dist/observe/usenet.js');
   migrate();
   const p = { id: 'p', type: 'prowlarr', enabled: true, name: 'Lab', minutes: 10 },
     sab = { ...p, id: 's', type: 'sab' };
@@ -66,6 +66,12 @@ try {
       url: 'https://example.invalid',
     }),
   );
+  const profileFile = 'config/usenet/test.json';
+  const original = fs.readFileSync(profileFile, 'utf8');
+  fs.writeFileSync(profileFile, JSON.stringify({ ...JSON.parse(original), alias: 'Demo' }));
+  assert.equal(maskLocal('Lab - lab.invalid'), 'Demo - Demo');
+  assert.equal(usenet(7).rows[0].name, 'Demo');
+  fs.writeFileSync(profileFile, original);
   assert.throws(() => usenet(8));
   assert.throws(() => updateAccount('p:3', {}));
   for (const invalid of [{ expires: '2026-02-31' }, { annual: -1 }, { hours: 12 }, { secret: 'test' }])
@@ -318,36 +324,39 @@ try {
     2,
   );
   const tabula = siteFor('tabula-rasa.pw');
-  for (const value of ['abc+/==', 'abc%2B%2F%3D%3D']) {
-    let calls = 0;
-    const seen = [];
-    const result = await collectAccount(
-      tabula,
-      { cookie: 'tabularasa=' + value, apiKey: 'sample' },
-      {
-        request: async (opts) => {
-          calls++;
-          seen.push(opts.headers.Cookie);
-          if (new URL(opts.url).pathname === '/api/v1/api') return { data: limits, headers: {}, status: 200 };
-          return { data: '', headers: { location: '/login' }, status: 302 };
-        },
-      },
-    );
-    assert.equal(calls, 2);
-    assert.deepEqual(seen, [undefined, 'tabularasa=abc%2B%2F%3D%3D']);
-    assert.equal(result.loginRequired, true);
-    assert.equal(result.webError, true);
-    assert.equal(result.api.queryLeft, 2);
-  }
-  const validSession = await collectAccount(
-    tabula,
-    { cookie: 'tabularasa=test' },
-    {
-      request: async () => ({ data: signed, headers: {}, status: 200 }),
+  assert.throws(() => configureAccount('demo', tabula, { cookie: 'sample' }, true));
+  const oldLogin = { apiKey: 'sample', cookie: 'previous=test' };
+  let apiCalls = 0;
+  const tabulaQuota = await collectAccount(tabula, oldLogin, {
+    request: async (opts) => {
+      apiCalls++;
+      assert.equal(opts.headers.Cookie, undefined);
+      assert.equal(new URL(opts.url).pathname, '/api/v1/api');
+      return { data: limits, headers: {}, status: 200 };
     },
+  });
+  assert.equal(apiCalls, 1);
+  assert.equal(tabulaQuota.api.queryLeft, 2);
+  assert.equal(oldLogin.cookie, undefined);
+  const { readings, validateLayout } = await import('../dist/observe/rendered.js');
+  const layout = {
+    route: '/profile',
+    ready: '.total',
+    cookie: 'session',
+    fields: [
+      { selector: '.total', label: 'Available', index: 1, minus: 0 },
+      { selector: '.dates', label: 'Expiry', kind: 'batches', total: 0, optional: true },
+    ],
+  };
+  validateLayout(layout);
+  assert.throws(() => validateLayout({ ...layout, route: '//other' }));
+  assert.throws(() => validateLayout({ ...layout, ready: '<script>' }));
+  assert.throws(() => readings(layout, [['2 / 10'], []]));
+  assert.throws(() => readings(layout, [['2 / 10'], ['9 - 5 mai 2027']]));
+  assert.deepEqual(
+    readings(layout, [['2 / 10'], ['8 - 5 mai 2027']]).map((x) => x.value),
+    ['8', '8'],
   );
-  assert.deepEqual(validSession.web, {});
-  assert.equal(validSession.loginRequired, undefined);
   const crawlerSite = siteFor('usenet-crawler.com');
   assert.equal(info('demo', crawlerSite).emailLogin, true);
   const previousCalls = calls.length;
