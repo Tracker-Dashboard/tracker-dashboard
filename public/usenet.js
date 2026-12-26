@@ -95,7 +95,7 @@
     return `<div class="stack">
     ${s.at ? `<small>${escape(s.host)} · ${timestamp(s.at)} · ${s.auto ? tr('Chaque jour', 'Daily') : tr('Manuel', 'Manual')}</small>` : ''}
     ${s.apiError ? `<strong class="warn">${tr('API indisponible ou compteurs absents', 'API unavailable or counters missing')}</strong>` : ''}
-    ${s.webError ? `<strong class="warn">${tr('Connexion à vérifier. Contrôle le proxy et la session.', 'Check login, proxy and session.')}</strong>` : ''}
+    ${s.webError ? `<strong class="warn">${s.loginRequired ? tr('Le site redirige vers la connexion. Renouvelle le cookie de session.', 'The site redirected to sign-in. Refresh the session cookie.') : tr('Connexion à vérifier. Contrôle le proxy et la session.', 'Check login, proxy and session.')}</strong>` : ''}
     ${s.web ? `<small class="good">${tr('Session vérifiée', 'Session verified')}</small>` : ''}
     ${
       r.quotas !== false && (live.queries || live.grabs || live.unlimited)
@@ -112,6 +112,7 @@
     ${s.sessionOnly ? `<small>${tr('Proxy obligatoire. Valide la vérification manuelle de Triboo puis renseigne uniquement PHPSESSID=…', 'Proxy required. Complete the manual Triboo check then enter only PHPSESSID=…')}</small>` : `<small>${tr('Proxy global obligatoire pour la connexion et les appels API.', 'Global proxy required for login and API requests.')}</small>`}
     ${s.apiSupported ? `<small>${tr('Une synchronisation par clé API consomme une recherche.', 'Each API sync uses one search.')}</small>${field('apiKey', tr('Clé API', 'API key'))}` : ''}
     ${s.form ? `<div class="fields">${field('username', s.emailLogin ? tr('Adresse e-mail', 'Email address') : tr('Identifiant', 'Username'), s.emailLogin ? 'email' : 'text')}${field('password', tr('Mot de passe', 'Password'))}</div>` : ''}
+    ${s.host === 'www.tabula-rasa.pw' ? `<small>${tr('Utilise le cookie tabularasa=… du compte connecté sur ce domaine.', 'Use the tabularasa=… cookie from the signed-in account on this domain.')}</small>` : ''}
     ${field('cookie', tr('Cookie de session', 'Session cookie'))}
     <label class="row"><input type="checkbox" name="auto">${tr('Synchroniser chaque jour. Arrêt en cas d’échec.', 'Sync daily. Stop on failure.')}</label>
     <small>${tr('Enregistrer remplace tous les accès de cette fiche. Les champs laissés vides seront effacés.', 'Saving replaces all credentials on this card. Blank fields will be cleared.')}</small>

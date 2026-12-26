@@ -66,6 +66,7 @@ type State = {
   web?: Values;
   apiError?: boolean;
   webError?: boolean;
+  loginRequired?: boolean;
   partial?: boolean;
   profileStatus?: number;
   profileIssue?: 'verification' | 'throttle' | 'unavailable' | 'unrecognized';
@@ -90,6 +91,7 @@ export function info(key: string, site: Site) {
     web: s?.web,
     apiError: s?.apiError,
     webError: s?.webError,
+    loginRequired: s?.loginRequired,
     partial: s?.partial,
     profileStatus: s?.profileStatus,
     profileIssue: s?.profileIssue,
@@ -132,6 +134,7 @@ export async function collectAccount(site: Site, login: Login, client = axios) {
   const proxy = buildProxyConfig(settings);
   requireValid(proxy.httpsAgent);
   let lastPage: string | undefined;
+  let loginRequired = false;
   async function request(path: string, body?: URLSearchParams, api = false, redirects = 0): Promise<string> {
     const u = new URL(path, base);
     requireValid(u.origin === base && !u.username && !u.password && redirects <= 5);
@@ -169,6 +172,10 @@ export async function collectAccount(site: Site, login: Login, client = axios) {
           !target.password &&
           !/logout|signout|deconnexion|download|delete|rotate/i.test(target.pathname),
       );
+      if (site.host === 'www.tabula-rasa.pw' && !api && /^\/login\/?$/.test(target.pathname)) {
+        loginRequired = true;
+        throw new Error('login required');
+      }
       return request(target.href, undefined, false, redirects + 1);
     }
     if (!api && !body) lastPage = base + u.pathname;
@@ -185,8 +192,16 @@ export async function collectAccount(site: Site, login: Login, client = axios) {
   }
   if (login.cookie || login.username) {
     try {
-      for (const part of login.cookie?.split(';') || [])
-        await jar.setCookie(part.trim() + '; Path=/; Secure', base);
+      for (const part of login.cookie?.split(';') || []) {
+        let pair = part.trim();
+        // Preserve existing URL escapes when the session was copied from storage.
+        if (site.host === 'www.tabula-rasa.pw' && pair.startsWith('tabularasa=')) {
+          const value = pair.slice('tabularasa='.length);
+          requireValid(value.length > 0);
+          pair = 'tabularasa=' + value.replace(/[+=/]/g, (c) => encodeURIComponent(c));
+        }
+        await jar.setCookie(pair + '; Path=/; Secure', base);
+      }
       const read = async (landing?: string) => {
         const html = landing || (await request(site.account || '/'));
         const values = webValues(site.host, html, site.marker);
@@ -294,6 +309,7 @@ export async function collectAccount(site: Site, login: Login, client = axios) {
       if (!site.sessionOnly && cookie && cookie.length <= 8192) login.cookie = cookie;
     } catch {
       result.webError = true;
+      if (loginRequired) result.loginRequired = true;
     }
   }
   return result;

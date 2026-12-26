@@ -317,6 +317,37 @@ try {
     ).api.queryLeft,
     2,
   );
+  const tabula = siteFor('tabula-rasa.pw');
+  for (const value of ['abc+/==', 'abc%2B%2F%3D%3D']) {
+    let calls = 0;
+    const seen = [];
+    const result = await collectAccount(
+      tabula,
+      { cookie: 'tabularasa=' + value, apiKey: 'sample' },
+      {
+        request: async (opts) => {
+          calls++;
+          seen.push(opts.headers.Cookie);
+          if (new URL(opts.url).pathname === '/api/v1/api') return { data: limits, headers: {}, status: 200 };
+          return { data: '', headers: { location: '/login' }, status: 302 };
+        },
+      },
+    );
+    assert.equal(calls, 2);
+    assert.deepEqual(seen, [undefined, 'tabularasa=abc%2B%2F%3D%3D']);
+    assert.equal(result.loginRequired, true);
+    assert.equal(result.webError, true);
+    assert.equal(result.api.queryLeft, 2);
+  }
+  const validSession = await collectAccount(
+    tabula,
+    { cookie: 'tabularasa=test' },
+    {
+      request: async () => ({ data: signed, headers: {}, status: 200 }),
+    },
+  );
+  assert.deepEqual(validSession.web, {});
+  assert.equal(validSession.loginRequired, undefined);
   const crawlerSite = siteFor('usenet-crawler.com');
   assert.equal(info('demo', crawlerSite).emailLogin, true);
   const previousCalls = calls.length;
