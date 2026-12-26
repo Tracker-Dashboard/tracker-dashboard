@@ -77,14 +77,24 @@
     if (!items.length && !history) return '';
     return `<details class="nzb-profile"><summary>${tr('Détails du compte', 'Account details')}</summary><dl>${items.join('')}</dl>${history}</details>`;
   }
+  // The profile is read after the Newznab request and can include that request.
+  // Select a whole reading per quota so limits and balances never come from different sources.
+  function siteQuota(sync, kind) {
+    const { web, api } = sync ?? {};
+    const calls = kind === 'api';
+    const complete = (s) => calls
+      ? s?.queries > 0 && s.queryLeft != null
+      : s?.unlimited || (s?.grabs > 0 && s.grabLeft != null);
+    const source = complete(web) || !complete(api) ? web : api;
+    return { source, origin: source === web ? tr('Profil', 'Profile') : 'API' };
+  }
   function connection(r) {
     const s = r.sync;
     if (!s) return '';
     const button = (action, label) =>
       `<button type="button" data-auto="${!s.auto}" data-sync="${action}" data-key="${escape(r.key)}">${label}</button>`;
-    const live = { ...s.web, ...s.api };
-    const source = s.api?.queries ? 'API' : tr('Profil', 'Profile');
-    const grabsSource = s.api?.grabs ? 'API' : tr('Profil', 'Profile');
+    const { source: calls, origin: callsOrigin } = siteQuota(s, 'api');
+    const { source: nzb, origin: nzbOrigin } = siteQuota(s, 'nzb');
     const issue = {
       verification: tr('Vérification manuelle demandée.', 'Manual verification required.'),
       throttle: tr('Limite de requêtes atteinte.', 'Request limit reached.'),
@@ -101,9 +111,9 @@
     ${s.webError ? `<strong class="warn">${tr('Connexion à vérifier. Contrôle le proxy et la session.', 'Check login, proxy and session.')}</strong>` : ''}
     ${!s.webError && (s.web || s.readings) ? `<small class="good">${tr('Session vérifiée', 'Session verified')}</small>` : ''}
     ${
-      r.quotas !== false && (live.queries || live.grabs || live.unlimited)
-        ? `<dl>${live.queries ? `<div><dt>${tr('Appels restants', 'Calls left')} (${source})</dt><dd>${quota(live.queryLeft, live.queries)}</dd></div>` : ''}
-    ${live.grabs || live.unlimited ? `<div><dt>${tr('NZB restants', 'NZB left')} (${grabsSource})</dt><dd>${live.unlimited ? tr('Illimité', 'Unlimited') : quota(live.grabLeft, live.grabs)}</dd></div>` : ''}</dl>`
+      r.quotas !== false && (calls?.queries || nzb?.grabs || nzb?.unlimited)
+        ? `<dl>${calls?.queries ? `<div><dt>${tr('Appels restants', 'Calls left')} (${callsOrigin})</dt><dd>${quota(calls.queryLeft, calls.queries)}</dd></div>` : ''}
+    ${nzb?.grabs || nzb?.unlimited ? `<div><dt>${tr('NZB restants', 'NZB left')} (${nzbOrigin})</dt><dd>${nzb.unlimited ? tr('Illimité', 'Unlimited') : quota(nzb.grabLeft, nzb.grabs)}</dd></div>` : ''}</dl>`
         : ''
     }
     ${s.partial ? `<small class="warn">${tr('Profil incomplet.', 'Incomplete profile.')} ${escape(issue)}${Number.isInteger(s.profileStatus) ? ' (HTTP ' + s.profileStatus + ')' : ''}</small>` : ''}
@@ -191,18 +201,11 @@
             : tr('Échéance proche', 'Expiry approaching'),
         );
     }
-    const site = { ...r.sync?.web, ...r.sync?.api };
-    if (
-      (r.queryLeft != null && r.queryLeft <= r.queries * 0.1) ||
-      (site?.queryLeft != null && site.queryLeft <= site.queries * 0.1)
-    )
-      alerts.push(tr('Quota API faible', 'Low API quota'));
-    if (
-      (r.grabLeft != null && r.grabLeft <= r.grabs * 0.1) ||
-      (site?.grabLeft != null && site.grabLeft <= site.grabs * 0.1)
-    )
-      alerts.push(tr('Quota NZB faible', 'Low NZB quota'));
-    const meters = meter(consumption(r, 'api')) + meter(consumption(r, 'nzb'));
+    const calls = consumption(r, 'api');
+    const nzb = consumption(r, 'nzb');
+    if (calls?.pct >= 90) alerts.push(tr('Quota API faible', 'Low API quota'));
+    if (nzb?.pct >= 90) alerts.push(tr('Quota NZB faible', 'Low NZB quota'));
+    const meters = meter(calls) + meter(nzb);
     const stat = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
     const count = (k) => n(h.length ? sum(h, k) : null);
     const quota = (v, m) => (m ? n(v) + ' / ' + n(m) : '–');
@@ -325,7 +328,8 @@
     const label = api ? 'API' : 'NZB';
     const sources = [[r.counters, tr('Relevé local', 'Local reading')]];
     if (r.quotas !== false) {
-      sources.push([r.sync?.api, 'API'], [r.sync?.web, tr('Profil', 'Profile')]);
+      const { source, origin } = siteQuota(r.sync, kind);
+      sources.push([source, origin]);
       if (!r.disabled && !r.stale && !r.standalone) sources.push([r, 'Prowlarr']);
     }
     for (const [source, origin] of sources) {

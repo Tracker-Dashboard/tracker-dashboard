@@ -68,18 +68,20 @@ const data = {
       queries: 1000,
       queryLeft: 851 - 100 * i,
       grabs: 100,
-      grabLeft: 90 - i,
+      grabLeft: i === 4 ? 1 : 90 - i,
       hours: 24,
       stale: i === 6,
       cost: 0.11,
       sync: {
         web: {
           lifetime: i === 2, registered: '2024-01-02',
+          ...(i === 1 ? { queryUsed: 801, queries: 1000, queryLeft: 199, grabUsed: 2 } : {}),
+          ...(i === 4 ? { queryUsed: 900, queries: 1000, queryLeft: 100, grabUsed: 0, grabs: 10, grabLeft: 10 } : {}),
           ...(i === 2 ? { unlimited: true, grabUsed: 5 } : {}),
           ...(i === 6 ? { queryUsed: 8, grabUsed: 0 } : {}),
         },
         api: i < 5 ? {
-          queryLeft: [420, 200, 980, 30, 0][i], queries: 1000,
+          queryLeft: [420, 200, 980, 30, 101][i], queries: 1000,
           ...(i === 2 ? {} : { grabs: 100, grabLeft: [100, 60, 0, 20, 10][i] }),
         } : undefined,
         host: 'example.invalid',
@@ -191,6 +193,13 @@ const data = {
         assert.equal(await entry('altHUB').locator('.nz-fill').first().evaluate(e => e.style.width), '58%');
         assert.equal(await entry('altHUB').locator('.nz-fill').last().evaluate(e => e.style.width), '0%');
         assert.equal(await entry('NZBFinder').locator('.nz-fill.medium').count(), 1);
+        const finder = entry('NZBFinder').locator('.nz-meter');
+        assert.equal(await finder.first().locator('.nz-fill').evaluate(e => e.style.width), '80.1%');
+        assert.match(await finder.first().getAttribute('title'), lang === 'fr' ? /^Profil ·/ : /^Profile ·/);
+        assert.equal(await finder.last().locator('.nz-fill').evaluate(e => e.style.width), '40%');
+        assert.match(await finder.last().getAttribute('title'), /^API ·/);
+        const crawler = entry('Usenet Crawler').locator('.nz-fill');
+        assert.deepEqual(await crawler.evaluateAll(es => es.map(e => e.style.width)), ['90%', '0%']);
         assert.equal(await entry('Tabula Rasa').locator('.nz-fill.high').count(), 1);
         assert.equal(await entry('Nova Demo').locator('.nz-meter').count(), 0);
         assert.equal(await entry('Orion Demo').locator('.nz-track').count(), 0);
@@ -234,6 +243,22 @@ const data = {
           assert.equal(await root.locator('.nz-side').count(), 0);
         }
       }
+      const side = root.locator('.nz-side');
+      const profile = lang === 'fr' ? 'Profil' : 'Profile';
+      const calls = lang === 'fr' ? 'Appels restants' : 'Calls left';
+      const grabs = lang === 'fr' ? 'NZB restants' : 'NZB left';
+      const balance = async label => (await side.getByText(label, { exact: true })
+        .evaluate(e => e.nextElementSibling.textContent)).replace(/[\s,]/g, '');
+      await root.locator('.compact-card').filter({ hasText: 'NZBFinder' }).click();
+      assert.equal(await balance(calls + ' (' + profile + ')'), '199/1000');
+      assert.equal(await balance(grabs + ' (API)'), '60/100');
+      await page.keyboard.press('Escape');
+      await root.locator('.compact-card').filter({ hasText: 'Usenet Crawler' }).click();
+      assert.equal(await balance(calls + ' (' + profile + ')'), '100/1000');
+      assert.equal(await balance(grabs + ' (' + profile + ')'), '10/10');
+      assert.match(await side.innerText(), lang === 'fr' ? /Quota API faible/ : /Low API quota/);
+      assert.doesNotMatch(await side.innerText(), lang === 'fr' ? /Quota NZB faible/ : /Low NZB quota/);
+      await page.keyboard.press('Escape');
       await root.locator('[data-find]').fill('planet');
       assert.equal(await root.locator('[data-item]:not([data-action=refresh],.row-fiche-btn)').count(), 1);
       await root.locator('[data-wide]').uncheck();
