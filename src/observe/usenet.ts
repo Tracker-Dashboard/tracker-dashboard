@@ -276,6 +276,11 @@ function catalog(items = profiles().items) {
   }
   return list;
 }
+// Only expose a host, never a configured API URL, credentials or an aliased domain.
+function websiteHost(host?: string, profile?: Profile) {
+  if (!host || profile?.alias || !/^([a-z0-9-]+\.)+[a-z]{2,63}$/i.test(host)) return;
+  return siteFor(host, profile)?.host ?? (host === 'api.dognzb.cr' ? 'dognzb.cr' : host);
+}
 function iconId(host: string | undefined, items: Profile[]) {
   if (!host || items.some((p) => p.host.toLowerCase() === host && (p.alias || p.logo))) return;
   return integrated.find((d) => d.host === host)?.id;
@@ -304,6 +309,7 @@ export function indexerSettings() {
     })),
     active: catalog(items).map((c) => ({
       name: profileFor(items, c.host || '', c.name)?.alias ?? c.name,
+      websiteHost: websiteHost(c.host, profileFor(items, c.host || '', c.name)),
       key: c.key,
       standalone: c.standalone,
     })),
@@ -481,6 +487,7 @@ export function usenet(days: number) {
       sync,
       standalone: c.standalone,
       name: profile?.alias ?? c.name,
+      websiteHost: websiteHost(c.host, profile),
       collector: c.collector,
       stale: c.stale,
       last: c.last,

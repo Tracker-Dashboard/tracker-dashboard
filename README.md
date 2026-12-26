@@ -56,7 +56,9 @@ Sauvegardez le dossier `./config`. Il contient vos accès, vos réglages et votr
 
 ## Usenet
 
-Sur le dashboard, **+ Usenet** affiche les indexeurs sur 30 jours sous les torrents. Les deux groupes suivent le même format (Cartes, Lignes ou Compactes) et les mêmes réglages de largeur. Le navigateur mémorise ce choix. Ouvrez une fiche pour consulter le compte, modifier l’abonnement et vérifier la source des quotas. L’onglet **Usenet** garde sa propre période et son propre affichage.
+Sur le dashboard, activez **+ Usenet** puis choisissez **Sections séparées** (par défaut) ou **Grille commune**. Le navigateur mémorise ce choix pour les vues **Cartes**, **Lignes** et **Compactes**. L’activité Usenet couvre les 30 derniers jours. L’onglet **Usenet** conserve sa propre période et son propre affichage.
+
+Dans la grille commune, la recherche et le tri par **Nom** s’appliquent aux deux types de sites. Avec les autres tris, les indexeurs se répartissent entre les trackers sans changer leur ordre relatif. En vue Lignes, les libellés verts correspondent aux indexeurs. Pour réorganiser les trackers par glisser-déposer, revenez aux sections séparées en vue Cartes.
 
 Les trois vues indiquent la formule, l’échéance ou la mention "À vie" quand le compte les fournit. Les jauges affichent la consommation API et NZB sur la période du quota. Le vert passe au jaune à 75 % et au rouge à 90 %. Le signe ≈ identifie les estimations Prowlarr, utilisées en l’absence de relevé du site. Elles excluent les recherches en cache. Une consommation sans plafond connu reste en chiffres seuls. Le symbole ∞ indique un accès illimité. Les recherches et téléchargements suivent la période choisie dans l’onglet, ou les 30 derniers jours sur le dashboard mixte.
 
@@ -64,9 +66,9 @@ Dans **Configuration > Indexeurs Usenet**, ajoutez un indexeur intégré ou un p
 
 Les logos des indexeurs intégrés sont mis en cache via le proxy global sans transmettre les identifiants du compte. Cliquez sur **Rafraîchir les logos** pour réessayer. Les PNG locaux sont prioritaires. Pour les profils avec alias, seul le monogramme local s’affiche et aucune icône distante n’est demandée.
 
-[Cartes Usenet](screens/usenet-cards.png) · [Dashboard mixte](screens/usenet-mixed-cards.png)
+[Cartes Usenet](screens/usenet-cards.png) · [Sections séparées](screens/usenet-mixed-cards.png) · [Grille commune](screens/usenet-joined-cards.png)
 
-Choisissez **Cartes** pour le détail, **Lignes** pour trier les colonnes ou **Compactes** pour comparer les tendances. Cliquez sur un nom ou une carte compacte pour ouvrir sa fiche. Échap la referme. La recherche filtre les indexeurs sans changer les totaux de la période. La taille des cartes et la pleine largeur sont mémorisées dans le navigateur, séparément des vues des trackers.
+Choisissez **Cartes** pour le détail, **Lignes** pour trier les colonnes ou **Compactes** pour comparer les tendances. Cliquez sur le nom d’un indexeur pour ouvrir son site dans un nouvel onglet. Un alias masque le lien. Utilisez le bouton **Fiche** ou cliquez ailleurs sur la carte compacte pour consulter le compte et modifier l’abonnement. Échap la referme. La recherche filtre les indexeurs sans changer les totaux de la période. La taille des cartes et la pleine largeur sont mémorisées dans le navigateur, séparément des vues des trackers.
 
 Dans **Observabilité > Collecteurs**, activez Prowlarr et lancez une collecte. L’onglet **Usenet** affiche ensuite les indexeurs sur 7, 30, 90 ou 365 jours UTC. Ouvrir la page ne lance aucune recherche. Le taux de recherches avec résultats exclut les erreurs, les résultats inconnus, les flux RSS et les recherches du comparateur. Les exclusivités et les doublons concernent uniquement les indexeurs Usenet comparés dans les 50 dernières comparaisons réussies de la période. Lancer une comparaison consomme potentiellement du quota.
 

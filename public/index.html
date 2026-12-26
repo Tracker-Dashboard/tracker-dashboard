@@ -2466,7 +2466,8 @@
       <button type="button" class="btn-test" id="dashboard-direction" disabled
               onclick="sortDashboard(dashboardSort.key)" title="Inverser le tri" aria-label="Inverser le tri">↕</button>
       <div class="dashboard-options">
-        <button type="button" id="nz-toggle" aria-pressed="false" aria-controls="nz-mixed" hidden>+ Usenet</button>
+        <button type="button" id="nz-toggle" aria-pressed="false" aria-controls="grid nz-mixed" hidden>+ Usenet</button>
+        <select id="nz-layout" hidden></select>
         <small id="priority-warning" hidden>Seuils indisponibles, priorités partielles</small>
         <button type="button" id="priorities" aria-pressed="false" onclick="togglePriorities()">
           <span aria-hidden="true">⚑</span> <span>Priorités</span> <b>0</b>
@@ -2475,6 +2476,7 @@
     </div>
   </div>
   <div id="schedule-panel"></div>
+  <div id="nz-legend" hidden></div>
   <div id="dashboard-body">
     <div id="grid"></div>
     <dialog id="compact-detail" aria-labelledby="compact-title">
@@ -6762,7 +6764,7 @@
   // la saisie en cours et le focus dans un textarea d'incident.
   function renderGrid() {
     const grid = getActiveGrid();
-    if (!grid || latestSortedStats.length === 0) return;
+    if (!grid || (!latestSortedStats.length && !grid.classList.contains('nz-joined') && !window.tdUsenet?.joined())) return;
 
     captureIncidentNotes();
     const active = document.activeElement;
@@ -6775,10 +6777,13 @@
     // Le drag & drop des tuiles n'est proposé que sur le dashboard, en vue
     // cartes, et sans filtre actif (sinon l'ordre persiste serait ambigu).
     const searchQuery = (document.getElementById('dashboard-tracker-search')?.value || '').trim();
-    dragReorderEnabled = currentView === 'dashboard' && viewMode === 'cards' && !searchQuery && !dashboardSort.key && !prioritiesOnly;
+    const joined = currentView === 'dashboard' && window.tdUsenet?.joined();
+    dragReorderEnabled = !joined && currentView === 'dashboard' && viewMode === 'cards' && !searchQuery && !dashboardSort.key && !prioritiesOnly;
 
     grid.classList.toggle('grid--rows', viewMode === 'rows');
-    grid.innerHTML = stats.length === 0
+    grid.classList.toggle('nz-joined', !!joined);
+    grid.innerHTML = joined ? window.tdUsenet.combined(stats, searchQuery)
+      : stats.length === 0
       ? '<div class="error-body">Aucun tracker dans ce filtre.</div>'
       : viewMode === 'rows' ? renderRowsView(stats)
       : stats.map(viewMode === 'compact' ? renderCompact : renderCard).join('');
@@ -7317,34 +7322,22 @@
     return `<span class="sort-ind active">${dashboardSort.dir === 'asc' ? '↑' : '↓'}</span>`;
   }
 
-  function th(key, label) {
-    if (!key) return `<th>${label}</th>`;
-    return `<th class="sortable" onclick="sortDashboard('${key}')">${label} ${sortIndicator(key)}</th>`;
+  function th(key, label, secondary) {
+    const extra = secondary ? `<span class="nz-column">${escapeHtml(secondary)}</span>` : '';
+    if (!key) return `<th>${label}${extra}</th>`;
+    return `<th class="sortable" onclick="sortDashboard('${key}')">${label} ${sortIndicator(key)}${extra}</th>`;
   }
 
-  function renderRowsView(stats) {
-    return `
-      <table class="rows-table">
-        <thead>
-          <tr>
-            ${th('', 'MàJ')}
-            ${th('name', 'Tracker')}
-            ${th('lastconn', 'Dern. conn.')}
-            ${th('lastdl', 'Dern. DL')}
-            ${th('', 'Conn. auto')}
-            ${th('download', 'Download')}
-            ${th('upload', 'Upload')}
-            ${th('ratio', 'Ratio')}
-            ${th('buffer', 'Buffer')}
-            ${th('seeding', 'Seeding')}
-            ${th('bonus', 'Bonus')}
-            ${th('status', 'Statut')}
-          </tr>
-        </thead>
-        <tbody>
-          ${stats.map(renderRow).join('')}
-        </tbody>
-      </table>`;
+  function renderRowsView(stats, render = renderRow, usenetLabels = []) {
+    const columns = [
+      ['', 'MàJ'], ['name', 'Tracker'], ['lastconn', 'Dern. conn.'], ['lastdl', 'Dern. DL'],
+      ['', 'Conn. auto'], ['download', 'Download'], ['upload', 'Upload'], ['ratio', 'Ratio'],
+      ['buffer', 'Buffer'], ['seeding', 'Seeding'], ['bonus', 'Bonus'], ['status', 'Statut'],
+    ];
+    return `<table class="rows-table">
+      <thead><tr>${columns.map(([key, label], i) => th(key, label, usenetLabels[i])).join('')}</tr></thead>
+      <tbody>${stats.map(render).join('')}</tbody>
+    </table>`;
   }
 
   function renderSkeleton(n) {
@@ -7921,6 +7914,7 @@
     }
 
     if (!presentationMode && trackerCount === 0) {
+      if (currentView === 'dashboard' && window.tdUsenet?.joined()) return renderGrid();
       grid.innerHTML = '<div class="error-body">Aucun tracker configuré.</div>';
       return;
     }

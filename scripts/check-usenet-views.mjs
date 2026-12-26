@@ -46,6 +46,7 @@ const data = {
     return {
       name,
       icon: i === 0 ? '/logo.png' : undefined,
+      websiteHost: i === 6 ? 'example.invalid/?token=test' : i === 7 ? undefined : 'site' + i + '.invalid',
       monogram: ['AH', 'NF', 'NP', 'TR', 'UC', 'AT', 'OR', 'NV'][i],
       history,
       key: 's:' + i,
@@ -185,10 +186,26 @@ const data = {
       await page.addInitScript(() => localStorage.setItem('tracker-dashboard-flare-smeinecke-v1', '1'));
       await page.goto('https://dashboard.invalid/#/usenet');
       const root = page.locator('#usenet');
+      async function capture(file) {
+        const size = page.viewportSize();
+        const height = await page.locator('.content-area').evaluate(el => {
+          el.scrollTop = 0;
+          return el.scrollHeight;
+        });
+        if (width > 500) await page.setViewportSize({ width, height: Math.max(height, size.height) });
+        await page.mouse.move(1, 1);
+        await page.screenshot({ path: destination + '/' + file + '.png', animations: 'disabled' });
+        await page.setViewportSize(size);
+      }
       await root.locator('.nz-tools').waitFor();
       async function checkSummary(area, mode) {
         const entries = area.locator('.nz-grid ' + ({ cards: '.card', rows: '.row-main', compact: '.compact-card' })[mode]);
         const entry = name => entries.filter({ hasText: name }).first();
+        const link = entry('altHUB').getByRole('link', { name: 'altHUB' });
+        assert.equal(await link.getAttribute('href'), 'https://site0.invalid/');
+        assert.equal(await link.getAttribute('target'), '_blank');
+        assert.equal(await link.getAttribute('rel'), 'noopener noreferrer');
+        assert.equal(await entry('Orion Demo').locator('a.nz-site').count(), 0);
         assert.equal(await entry('altHUB').locator('.nz-fill').count(), 2);
         assert.equal(await entry('altHUB').locator('.nz-fill').first().evaluate(e => e.style.width), '58%');
         assert.equal(await entry('altHUB').locator('.nz-fill').last().evaluate(e => e.style.width), '0%');
@@ -213,20 +230,20 @@ const data = {
         await checkSummary(root, mode);
         await page.evaluate(() => window.scrollTo(0, 0));
         if (destination && lang === 'fr' && (width > 500 || mode === 'compact'))
-          await page.screenshot({ path: destination + '/' + (width > 500 ? mode : 'mobile') + '.png' });
+          await capture(width > 500 ? mode : 'mobile');
         assert(await root.evaluate((x) => x.scrollWidth <= x.clientWidth + 1), mode + width);
         if (mode === 'rows') {
           await root.locator('[data-order=searches]').click();
           assert.equal(
             await root
-              .locator('[data-item]:not([data-action=refresh],.row-fiche-btn)')
+              .locator('[data-item]:not([data-action=refresh],[data-action=edit])')
               .first()
               .getAttribute('data-item'),
             's:0',
           );
         }
         {
-          await root.locator('[data-item]:not([data-action=refresh],.row-fiche-btn)').first().click();
+          await root.locator('[data-item]:not([data-action=refresh],[data-action=edit])').first().click();
           await root.locator('.nz-side').waitFor();
           const badge = root.locator('.nz-side img.badge');
           await badge.waitFor();
@@ -260,7 +277,7 @@ const data = {
       assert.doesNotMatch(await side.innerText(), lang === 'fr' ? /Quota NZB faible/ : /Low NZB quota/);
       await page.keyboard.press('Escape');
       await root.locator('[data-find]').fill('planet');
-      assert.equal(await root.locator('[data-item]:not([data-action=refresh],.row-fiche-btn)').count(), 1);
+      assert.equal(await root.locator('[data-item]:not([data-action=refresh],[data-action=edit])').count(), 1);
       await root.locator('[data-wide]').uncheck();
       await page.reload();
       await root.locator('.nz-small').waitFor();
@@ -292,14 +309,64 @@ const data = {
           );
         }
         if (destination && width > 500)
-          await page.screenshot({ path: destination + '/mixed-' + format + '.png' });
+          await capture('mixed-' + format);
       }
       assert(await mixed.evaluate((x) => x.scrollWidth <= x.clientWidth + 1));
-      await mixed.locator('[data-item]').first().click();
+      const layout = page.locator('#nz-layout');
+      const shared = page.locator('#grid');
+      assert.equal(await layout.inputValue(), 'separate');
+      assert.equal(await layout.locator('option[value=joined]').textContent(), lang === 'fr' ? 'Grille commune' : 'Shared grid');
+      await layout.selectOption('joined');
+      assert(await mixed.isHidden());
+      for (const [mode, selector] of [['cards', '.card'], ['rows', '.row-main'], ['compact', '.compact-card']]) {
+        await page.evaluate(m => applyViewMode(m), mode);
+        const entries = shared.locator(selector);
+        assert.equal(await entries.count(), stats.length + data.rows.length);
+        const kinds = await entries.evaluateAll(nodes => nodes.map(n => n.classList.contains('nz-entry')));
+        assert(kinds.slice(0, -1).some((k, i) => k && !kinds[i + 1]));
+        assert.equal(await shared.locator('a.nz-site').count(), 6);
+        assert.equal(await shared.locator('[draggable=true]').count(), 0);
+        if (mode === 'rows') {
+          assert.equal(await shared.locator('table').count(), 1);
+          assert.equal(await shared.locator('tr.nz-entry').first().locator('td').count(), 12);
+        }
+        if (destination && width > 500) await capture('joined-' + mode);
+        const site = shared.locator('a.nz-site').first();
+        await site.click({ trial: true });
+        assert.equal(await site.evaluate(a => {
+          const box = a.getBoundingClientRect();
+          return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.closest('a') === a;
+        }), true);
+        const search = page.locator('#dashboard-tracker-search');
+        await search.fill('NZBFinder');
+        assert.equal(await entries.count(), 1);
+        assert.equal(await shared.locator('.nz-entry a.nz-site').innerText(), 'NZBFinder');
+        await search.fill('Cobalt');
+        assert.equal(await entries.count(), 1);
+        await search.fill('');
+      }
+      await page.reload();
+      await shared.locator('.nz-entry').first().waitFor();
+      assert.equal(await layout.inputValue(), 'joined');
+      await page.locator('#dashboard-sort').selectOption('name');
+      assert.match(await shared.locator('.compact-card').first().innerText(), /altHUB/);
+      await page.locator('#dashboard-direction').click();
+      assert.match(await shared.locator('.compact-card').first().innerText(), /Usenet Crawler/);
+      await layout.selectOption('separate');
+      assert.equal(await shared.locator('.nz-entry').count(), 0);
+      assert.equal(await mixed.locator('.compact-card').count(), data.rows.length);
+      await layout.selectOption('joined');
+      await page.evaluate(() => window.tdUsenet.dashboard(true));
+      assert.equal(await shared.locator('.nz-entry').count(), 0);
+      assert(await layout.isHidden());
+      await page.evaluate(() => window.tdUsenet.dashboard(false));
+      await shared.locator('.nz-open').first().click();
       await root.locator('.nz-side').waitFor();
       await page.evaluate(() => (location.hash = '/dashboard'));
       await toggle.click();
       assert(await mixed.isHidden());
+      assert.equal(await shared.locator('.nz-entry').count(), 0);
+      assert(await layout.isHidden());
       await page.evaluate(() => (location.hash = '/settings/usenet'));
       const settings = page.locator('#nz-settings');
       await settings.locator('select').waitFor();

@@ -94,6 +94,7 @@ try {
   fs.writeFileSync(profileFile, JSON.stringify({ ...JSON.parse(original), alias: 'Demo' }));
   assert.equal(maskLocal('Lab - lab.invalid'), 'Demo - Demo');
   assert.equal(usenet(7).rows[0].name, 'Demo');
+  assert.equal(usenet(7).rows[0].websiteHost, undefined);
   fs.writeFileSync(profileFile, original);
   assert.throws(() => usenet(8));
   assert.throws(() => updateAccount('p:3', {}));
@@ -105,6 +106,7 @@ try {
     assert.equal(rows.length, 2);
     assert.equal(invalid, 1);
     const [r, other] = rows;
+    assert.equal(r.websiteHost, 'lab.invalid');
     assert.equal(r.settings.plan, 'Free');
     assert.equal(r.snapshot.fields[0].value, '42');
     assert.equal(other.snapshot, undefined);
@@ -273,6 +275,7 @@ try {
   await toggle('nzbplanet', true);
   const added = usenet(7).rows.find((r) => r.key === 'web:nzbplanet');
   assert.equal(added.sync.host, 'nzbplanet.net');
+  assert.equal(added.websiteHost, 'nzbplanet.net');
   assert.equal(added.sync.form, true);
   updateAccount(added.key, { annual: 12 });
   await toggle('nzbplanet', false);

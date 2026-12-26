@@ -56,7 +56,9 @@ Of the [79 built-in trackers](docs/trackers.md), 27 offer an API option for stat
 
 ## Usenet
 
-Use **+ Usenet** on the dashboard to show the last 30 days of indexer activity below your torrents. Both groups follow the same Cards, Rows or Compact layout and width controls. The browser remembers this choice. Open a card for subscription settings, account details and quota sources. The separate **Usenet** tab keeps its own date range and layout.
+On the dashboard, enable **+ Usenet** and choose **Separate sections** (default) or **Shared grid**. The browser remembers your choice across **Cards**, **Rows** and **Compact** views. Usenet activity covers the last 30 days. The **Usenet** tab keeps its own date range and layout.
+
+In the shared grid, search and sorting by **Name** apply to both types of sites. Other sorts distribute indexers among trackers while preserving tracker order. In Rows, green column labels describe indexer data. To reorder trackers by dragging cards, switch back to separate sections in Cards.
 
 All three views show the plan and expiry date or "Lifetime" when available. API and NZB meters show usage within the quota window. Green changes to yellow at 75% and red at 90%. The ≈ symbol marks Prowlarr estimates when the site provides no reading. They exclude cached searches. Usage without a known limit appears as a count. The ∞ symbol means unlimited. Searches and grabs follow the selected date range in the tab or the last 30 days on the combined dashboard.
 
@@ -64,9 +66,9 @@ In **Configuration > Usenet indexers**, add a built-in indexer or a local JSON p
 
 Built-in favicons are cached locally using the global proxy without account credentials. Use **Refresh logos** to retry. Local PNGs take priority. Aliased profiles use neutral initials and skip remote icons.
 
-[Usenet cards](screens/usenet-cards.png) · [Combined dashboard](screens/usenet-mixed-cards.png)
+[Usenet cards](screens/usenet-cards.png) · [Separate sections](screens/usenet-mixed-cards.png) · [Shared grid](screens/usenet-joined-cards.png)
 
-Choose **Cards** for details, **Rows** to sort columns, or **Compact** to compare trends. Click a name or compact card to open its details. Press Escape to close. Search filters indexers while keeping period totals unchanged. The browser remembers card size and full width separately from tracker views.
+Choose **Cards** for details, **Rows** to sort columns, or **Compact** to compare trends. Click an indexer name to open its website in a new tab. Aliased profiles hide this link. Use **Details** or click elsewhere on a compact card to view account details and edit your subscription. Press Escape to close. Search filters indexers while keeping period totals unchanged. The browser remembers card size and full width separately from tracker views.
 
 Enable Prowlarr in **Observability > Collectors** and run a collection. The **Usenet** tab shows indexers over 7, 30, 90 or 365 UTC days. Opening the page runs no searches. Hit rate excludes errors, unknown counts, RSS and comparison queries. Exclusive and shared releases cover only Usenet indexers compared in the latest 50 successful comparisons during the period. Running a comparison may consume quota.
 

@@ -22,6 +22,12 @@
     if (!res.ok) throw Error();
     return res.json();
   }
+  function siteName(row) {
+    const name = escape(row.name);
+    const host = row.websiteHost;
+    if (typeof host !== 'string' || !/^([a-z0-9-]+\.)+[a-z]{2,63}$/i.test(host)) return name;
+    return `<a class="nz-site" href="https://${host}/" target="_blank" rel="noopener noreferrer" title="${host}">${name}</a>`;
+  }
   function profileDetails(w) {
     if (!w) return '';
     const items = [];
@@ -211,7 +217,7 @@
     const quota = (v, m) => (m ? n(v) + ' / ' + n(m) : '–');
     return `<article class="panel stack">
  <div class="between"><div class="identity">${icon(r) ? `<img class="badge" alt="" src="${icon(r)}">` : `<span class="badge" data-monogram="${escape(r.key)}">${escape(r.monogram)}</span>`}
- <div><h3>${escape(r.name)}</h3><small>${escape(r.collector)}${r.local ? ' · ' + tr('Profil local', 'Local profile') : ''}</small></div></div>
+ <div><h3>${siteName(r)}</h3><small>${escape(r.collector)}${r.local ? ' · ' + tr('Profil local', 'Local profile') : ''}</small></div></div>
  <span class="${health(r) ? 'warn' : 'good'}">${state}</span></div>
  ${credits(r) ? `<strong>${escape(credits(r))}</strong>` : ''}
  ${alerts.length ? `<strong class="warn">${alerts.join(' · ')}</strong>` : ''}
@@ -407,9 +413,9 @@
       if (r.settings.annual != null) cells.push(stat(tr('Prix annuel', 'Annual cost'), n(r.settings.annual, ' €')));
       cells.push(stat(tr('Synchronisation', 'Sync'), r.sync?.auto ? tr('Chaque jour', 'Daily') : tr('Manuelle', 'Manual')));
     }
-    return `<div class="card ${status && !needsSetup(r) ? 'card--err' : 'card--ok'}">
+    return `<div class="card nz-entry ${status && !needsSetup(r) ? 'card--err' : 'card--ok'}">
       <div class="card-header card-header--2l">
-        <span class="tracker-name-line tracker-name-line--split"><span class="card-name" title="${escape(r.name)}">${logo(r)}${escape(r.name)}</span><span class="tracker-marks-line"></span></span>
+        <span class="tracker-name-line tracker-name-line--split"><span class="card-name" title="${escape(r.name)}">${logo(r)}${siteName(r)}</span><span class="tracker-marks-line"></span></span>
         <div class="card-header-actions">
           ${button('open', tr('Ouvrir la fiche', 'Open details'), CARD_ICON_FICHE, 'card-fiche-btn')}
           ${button('edit', tr('Modifier mon abonnement', 'Edit subscription'), '✎', 'card-edit-btn')}
@@ -432,22 +438,30 @@
     const activity = r.standalone ? tr('Autonome', 'Standalone')
       : `${n(metric(r, 'searches'))} ${tr('rech.', 'searches')} · ${n(metric(r, 'grabs'))} NZB`;
     const extra = summary || (status !== head ? status : '');
-    return `<button type="button" class="compact-card" data-item="${escape(r.key)}" aria-expanded="${selected === r.key}">
-      <span class="compact-head">${logo(r)}<strong title="${escape(r.name)}">${escape(r.name)}</strong>
+    return `<div class="compact-card nz-entry">
+      <button class="nz-open" type="button" data-item="${escape(r.key)}" aria-expanded="${selected === r.key}" aria-label="${tr('Ouvrir la fiche', 'Open details')} · ${escape(r.name)}"></button>
+      <span class="compact-head">${logo(r)}<strong title="${escape(r.name)}">${siteName(r)}</strong>
         ${head ? `<span class="nz-plan ${status ? 'warn' : ''}" title="${escape([plan(r), status].filter(Boolean).join(' · '))}">${escape(head)}</span>` : ''}</span>
       ${api || nzb || summary
         ? `<span class="nz-mini">${meter(api)}${meter(nzb)}${(!api || !nzb) && extra ? `<span class="nz-note">${escape(extra)}</span>` : ''}</span>`
         : `<span class="compact-middle"><span><small>${r.standalone ? tr('Échéance', 'Expiry') : tr('Recherches', 'Searches')}</small><b>${r.standalone ? expiry(r) || '–' : n(metric(r, 'searches'))}</b></span><span class="compact-spark">${compactPlot(points)}</span></span>`}
-      <span class="compact-foot"><span>${!r.standalone && !api && !nzb && !summary ? 'NZB ' + n(metric(r, 'grabs')) : activity}</span>${shortStamp(r)}</span></button>`;
+      <span class="compact-foot"><span>${!r.standalone && !api && !nzb && !summary ? 'NZB ' + n(metric(r, 'grabs')) : activity}</span>${shortStamp(r)}</span></div>`;
   }
-  function grid(rows, format) {
+  function activityNote(rows) {
     const delayed = [...new Set(rows.filter(r => r.stale && !r.disabled).map(r => r.collector))];
-    const note = delayed.length ? `<div class="nz-stale">${escape(delayed.join(', '))} · ${tr(
+    return delayed.length ? `<div class="nz-stale">${escape(delayed.join(', '))} · ${tr(
       'Historique à actualiser. Les quotas du site suivent la synchronisation du compte.',
       'Activity needs refreshing. Site quotas follow the account sync.',
     )}</div>` : '';
+  }
+  function grid(rows, format) {
+    const note = activityNote(rows);
     if (format === 'rows') return note + table(rows);
     return note + `<div class="nz-grid ${format === 'compact' ? 'nz-small' : ''}">${rows.map(format === 'compact' ? compact : tile).join('')}</div>`;
+  }
+  function rowIdentity(r) {
+    return `<td><button class="row-refresh" data-action="refresh" data-item="${escape(r.key)}">${tr('MàJ', 'Update')}</button></td>
+      <td class="cell-name"><span class="nz-name">${logo(r)}${siteName(r)}</span><button class="row-fiche-btn" data-item="${escape(r.key)}" aria-expanded="${selected === r.key}">${tr('Fiche', 'Details')}</button></td>`;
   }
   function table(rows) {
     const cols = [
@@ -466,8 +480,7 @@
     return `<div class="nz-grid grid--rows"><table class="rows-table"><thead><tr><th>${tr('MàJ', 'Update')}</th>${cols.map(([key, label]) => `<th aria-sort="${key === sortKey ? (direction === 1 ? 'ascending' : 'descending') : 'none'}"><button data-order="${key}">${label}${key === sortKey ? (direction === 1 ? ' ↑' : ' ↓') : ''}</button></th>`).join('')}<th>${tr('État', 'Status')}</th></tr></thead><tbody>${rows
       .map(
         (r) => `<tr class="row-main">
-      <td><button class="row-refresh" data-action="refresh" data-item="${escape(r.key)}">${tr('MàJ', 'Update')}</button></td>
-      <td class="cell-name"><button class="nz-name" data-item="${escape(r.key)}" aria-expanded="${selected === r.key}">${logo(r)}${escape(r.name)}</button><button class="row-fiche-btn" data-item="${escape(r.key)}">${tr('Fiche', 'Details')}</button></td>
+      ${rowIdentity(r)}
       <td>${escape([r.settings.plan, credits(r)].filter(Boolean).join(' · ') || '–')}</td>
       <td>${meter(consumption(r, 'api')) || '–'}</td><td>${meter(consumption(r, 'nzb')) || '–'}</td>
       <td>${expiry(r) || '–'}</td><td>${n(metric(r, 'searches'))}</td><td>${ratio(r.positive, r.measured)}</td>
@@ -685,7 +698,7 @@
     const key = button.dataset.item;
     try {
       if (data.rows.find((r) => r.key === key)?.sync?.configured) await api('usenetSync', { key });
-      if (mixed.contains(button)) await dashboard(presentationMode);
+      if (mixed.contains(button) || mainGrid.contains(button)) await dashboard(presentationMode);
       else if (root.contains(button)) await open();
     } catch {
       button.textContent = '!';
@@ -694,11 +707,73 @@
       button.disabled = false;
     }
   }
+  const mainGrid = document.getElementById('grid');
+  const layout = document.getElementById('nz-layout');
+  const legend = document.getElementById('nz-legend');
+  layout.setAttribute('aria-label', tr('Disposition Usenet', 'Usenet layout'));
+  layout.add(new Option(tr('Sections séparées', 'Separate sections'), 'separate'));
+  layout.add(new Option(tr('Grille commune', 'Shared grid'), 'joined'));
+  layout.addEventListener('change', () => {
+    saveViewPreference(pref('layout'), layout.value);
+    renderMixed();
+    renderGrid();
+  });
+  function joined() {
+    return !!mixedData && !layout.hidden && layout.value === 'joined' && !presentationMode;
+  }
   let revision = 0,
     jump,
     mixedData;
+  function joinedRow(r) {
+    return `<tr class="row-main nz-entry">
+      ${rowIdentity(r)}
+      <td class="cell-muted">${timestamp(lastReading(r))}</td>
+      <td>${escape([r.settings.plan, credits(r)].filter(Boolean).join(' · ') || '–')}</td>
+      <td>${expiry(r) || '–'}</td>
+      <td>${meter(consumption(r, 'api')) || '–'}</td>
+      <td>${meter(consumption(r, 'nzb')) || '–'}</td>
+      <td>${ratio(r.positive, r.measured)}</td>
+      <td>${n(metric(r, 'searches'))}</td>
+      <td>${n(metric(r, 'grabs'))}</td>
+      <td>${n(metric(r, 'ms'), ' ms')}</td>
+      <td class="${health(r) ? 'warn' : 'good'}">${health(r) || tr('Actif', 'Active')}</td>
+    </tr>`;
+  }
+  function combined(stats, search) {
+    const term = search.toLowerCase();
+    const rows = prioritiesOnly ? [] : mixedData.rows.filter(r =>
+      !term || `${r.name} ${r.websiteHost || ''} Usenet`.toLowerCase().includes(term));
+    const total = stats.length + rows.length;
+    if (!total) return `<div class="error-body">${tr('Aucun site dans ce filtre.', 'No sites match this filter.')}</div>`;
+    const entries = stats.map(stat => ({ stat, name: stat.name }));
+    const sites = rows.map(row => ({ row, name: row.name }));
+    if (dashboardSort.key === 'name') {
+      const dir = dashboardSort.dir === 'desc' ? -1 : 1;
+      entries.push(...sites);
+      entries.sort((a, b) => dir * a.name.localeCompare(b.name, tdLocale(), { sensitivity: 'base', numeric: true }));
+    } else {
+      // Keep tracker order and space indexers evenly without comparing unrelated metrics.
+      sites.forEach((site, i) => entries.splice(Math.floor((i + 0.5) * total / sites.length), 0, site));
+    }
+    if (viewMode === 'rows') return renderRowsView(entries,
+      ({ row, stat }) => row ? joinedRow(row) : renderRow(stat),
+      ['', tr('Indexeur', 'Indexer'), tr('Collecte', 'Last sync'), tr('Formule', 'Plan'),
+        tr('Échéance', 'Expiry'), tr('Appels API', 'API calls'), tr('NZB utilisés', 'NZB used'),
+        tr('Avec résultats', 'With results'), tr('Recherches', 'Searches'), 'NZB', tr('Latence', 'Latency'), '']);
+    const tracker = viewMode === 'compact' ? renderCompact : renderCard;
+    const indexer = viewMode === 'compact' ? compact : tile;
+    return entries.map(({ row, stat }) => row ? indexer(row) : tracker(stat)).join('');
+  }
   function renderMixed() {
-    if (!mixedData || mixed.hidden) return;
+    legend.hidden = !joined();
+    mixed.hidden = layout.hidden || joined();
+    if (!mixedData) return;
+    if (joined()) {
+      mixed.replaceChildren();
+      legend.innerHTML = `<span>Usenet · ${tr('30 jours', '30 days')}</span> ${activityNote(mixedData.rows)}
+        <a href="#/usenet">${tr('Tous les indexeurs', 'All indexers')} →</a>`;
+      return;
+    }
     const rows = mixedData.rows;
     mixed.innerHTML =
       `<div class="obs"><div class="between"><h2>Usenet · ${tr('30 jours', '30 days')}</h2><a href="#/usenet">${tr('Tous les indexeurs', 'All indexers')} →</a></div></div>` +
@@ -710,10 +785,15 @@
     const enabled = !presentation && readViewPreference(pref('mixed')) === '1';
     toggle.setAttribute('aria-pressed', String(enabled));
     toggle.textContent = enabled ? '✓ Usenet' : '+ Usenet';
-    mixed.hidden = !enabled;
+    layout.value = readViewPreference(pref('layout')) === 'joined' ? 'joined' : 'separate';
+    layout.hidden = !enabled;
+    mixed.hidden = !enabled || layout.value === 'joined';
     if (!enabled) {
       mixedData = null;
       mixed.replaceChildren();
+      legend.hidden = true;
+      legend.replaceChildren();
+      if (mainGrid.classList.contains('nz-joined')) renderGrid();
       return;
     }
     try {
@@ -723,10 +803,14 @@
       data.rows.sort(compareRows);
       mixedData = data;
       renderMixed();
-      fillIcons(mixed, data);
+      if (joined() || mainGrid.classList.contains('nz-joined')) renderGrid();
+      fillIcons(joined() ? mainGrid : mixed, data);
     } catch {
       if (id === revision) {
         mixedData = null;
+        legend.hidden = true;
+        mixed.hidden = false;
+        if (mainGrid.classList.contains('nz-joined')) renderGrid();
         mixed.textContent = tr('Usenet indisponible', 'Usenet unavailable');
       }
     }
@@ -735,7 +819,8 @@
     saveViewPreference(pref('mixed'), toggle.getAttribute('aria-pressed') === 'true' ? '0' : '1');
     dashboard(false);
   });
-  mixed.addEventListener('click', (e) => {
+  function mixedClick(e) {
+    if (!mixedData) return;
     const order = e.target.closest('[data-order]')?.dataset.order;
     if (order) {
       direction = sortKey === order ? -direction : ['name', 'plan', 'expiry'].includes(order) ? 1 : -1;
@@ -751,6 +836,10 @@
     selected = item.dataset.item;
     jump = item.dataset.action || 'open';
     location.hash = '/usenet';
+  }
+  mixed.addEventListener('click', mixedClick);
+  mainGrid.addEventListener('click', (e) => {
+    if (joined() && e.target.closest('.nz-entry')) mixedClick(e);
   });
   const config = document.getElementById('nz-settings');
   async function settings() {
@@ -776,7 +865,7 @@
           <small>${tr('Les logos intégrés passent par le proxy global, sans identifiants.', 'Built-in logos use the global proxy without account credentials.')}</small>
           ${data.active
             .map(
-              (row) => `<div class="between"><strong>${escape(row.name)}</strong><div class="row">
+              (row) => `<div class="between"><strong>${siteName(row)}</strong><div class="row">
              <small>${row.standalone ? tr('Autonome', 'Standalone') : 'Prowlarr'}</small>
              <button data-configure="${escape(row.key)}">${tr('Configurer', 'Configure')}</button>
              ${row.standalone ? `<button data-remove="${escape(row.key.slice(4))}">${tr('Retirer', 'Remove')}</button>` : ''}
@@ -843,5 +932,5 @@
       }
     }
   });
-  window.tdUsenet = { open, dashboard, renderMixed, settings };
+  window.tdUsenet = { open, dashboard, renderMixed, joined, combined, settings };
 })();
