@@ -3,6 +3,7 @@
 // reprise dans la traduction par {1}, {2}… dans l'ordre d'apparition.
 (window.TD_I18N = window.TD_I18N || {}).en = {
   exact: {
+    "Pleine largeur": "Full width",
     "Couleur dominante": "Accent color",
     "Personnalisée": "Custom",
     "Restaurer le vert": "Restore green",

@@ -2196,6 +2196,10 @@
       <span class="nav-subcontrol-icon" aria-hidden="true">▥</span> <span>Compactes</span>
     </button>
   </div>
+  <label class="nav-subcontrol dashboard-width">
+    <span>Pleine largeur</span>
+    <input id="dashboard-full-width" type="checkbox" onchange="setDashboardWidth(this.checked)" />
+  </label>
   <div class="nav-subcontrol nav-cardsize" id="cardsize-control" title="Taille des cartes (100% = taille par défaut)">
     <input id="cardsize-range" type="range" min="80" max="160" step="5" value="100" oninput="applyCardWidth(this.value)" onchange="saveCardWidth(this.value)" aria-label="Taille des cartes" />
     <span id="cardsize-value">100%</span>
@@ -6758,7 +6762,6 @@
     dragReorderEnabled = currentView === 'dashboard' && viewMode === 'cards' && !searchQuery && !dashboardSort.key && !prioritiesOnly;
 
     grid.classList.toggle('grid--rows', viewMode === 'rows');
-    document.getElementById('dashboard-body').classList.toggle('compact-layout', viewMode === 'compact');
     grid.innerHTML = stats.length === 0
       ? '<div class="error-body">Aucun tracker dans ce filtre.</div>'
       : viewMode === 'rows' ? renderRowsView(stats)
@@ -6775,12 +6778,26 @@
     }
   }
 
+  function setDashboardWidth(enabled) {
+    const key = 'tracker-dashboard-full-width-' + viewMode;
+    if (enabled === undefined) {
+      const saved = localStorage.getItem(key);
+      enabled = saved === null ? viewMode === 'compact' : saved === '1';
+    } else {
+      localStorage.setItem(key, enabled ? '1' : '0');
+    }
+    document.getElementById('dashboard-full-width').checked = enabled;
+    document.querySelector('[data-view="dashboard"]').classList.toggle('dashboard-wide', enabled);
+  }
+
   function applyViewMode(mode) {
     viewMode = ['rows', 'compact'].includes(mode) ? mode : 'cards';
     document.querySelectorAll('.dashboard-modes button').forEach(button => {
       button.setAttribute('aria-pressed', String(button.dataset.mode === viewMode));
     });
     localStorage.setItem('tracker-dashboard-view', viewMode);
+    document.getElementById('dashboard-body').classList.toggle('compact-layout', viewMode === 'compact');
+    setDashboardWidth();
     // Le curseur de taille n'a de sens qu'en vue cartes.
     const cardsize = document.getElementById('cardsize-control');
     if (cardsize) cardsize.hidden = viewMode !== 'cards';
