@@ -241,7 +241,8 @@ export async function collectAccount(site: Site, login: Login, client = axios) {
             form.attr('method')?.toLowerCase() === 'post' &&
             form.find('input[name=username]').length &&
             form.find('input[name=password]').length &&
-            !/captcha|turnstile|fingerprint|one-time-code/i.test(page),
+            // A decorative Font Awesome icon is not a fingerprint challenge.
+            !/captcha|turnstile|fingerprint|one-time-code/i.test(page.replace(/\bfa-fingerprint\b/g, '')),
         );
         const action = new URL(form.attr('action') || site.login, base + site.login);
         requireValid(action.origin === base && action.pathname === site.login && !action.search);

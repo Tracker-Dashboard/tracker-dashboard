@@ -155,7 +155,7 @@ try {
       assert.equal(opts.maxRedirects, 0);
       if (opts.url.endsWith('/login') && opts.method === 'GET')
         return {
-          data: '<form method="post"><input type="hidden" name="csrf" value="token"><input name="username"><input name="password" type="password"></form>',
+          data: '<i class="fa-solid fa-fingerprint"></i><form method="post"><input type="hidden" name="csrf" value="token"><input name="username"><input name="password" type="password"></form>',
           headers: { 'set-cookie': ['seed=one; Path=/'] },
           status: 200,
         };
@@ -217,6 +217,22 @@ try {
   );
   assert.equal(blocked.webError, true);
   assert.equal(attempts, 1);
+  const challenge = await collectAccount(
+    remote,
+    { username: 'reader', password: 'test-secret' },
+    {
+      request: async () => {
+        attempts++;
+        return {
+          status: 200,
+          headers: {},
+          data: '<form method="post"><input name="username"><input name="password" type="password"><input name="fingerprint"></form>',
+        };
+      },
+    },
+  );
+  assert.equal(challenge.webError, true);
+  assert.equal(attempts, 2);
   assert.equal(
     (
       await collectAccount(
