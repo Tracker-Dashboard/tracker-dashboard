@@ -65,6 +65,8 @@ for (const file of ['public/index.html', 'public/login.html']) {
 const notText = /^[\w.$-]+$|^[a-z]+:\/\/|[{};]\s*$|=>|<\/?[a-z]/i;
 // Textes à ne pas traduire : reconnaissance des pages des trackers, aide Prometheus.
 const untranslated = new Set([
+  // Libellés lus dans le HTML des profils Usenet, jamais affichés tels quels.
+  "réussis", "membre depuis", "dernière connexion", "dernière activité", "type de compte", "échéance",
   'Vérification que vous n&#39;êtes pas un robot',
   'Verification que vous n&#39;etes pas un robot',
   "Pièces d'or",

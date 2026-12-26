@@ -2206,6 +2206,7 @@
   </div>
 
   <a class="nav-item" data-nav="observe" href="#/observe"><span class="nav-icon">◉</span> Observabilité</a>
+  <a class="nav-item" data-nav="usenet" href="#/usenet"><span class="nav-icon">◫</span> Usenet</a>
   <a class="nav-item" data-nav="graphs" href="#/graphs">
     <span class="nav-icon">▤</span> Graphiques
   </a>
@@ -2826,6 +2827,9 @@
   <section class="tab-view" data-view="observe"><div id="obs" class="obs"></div></section>
   <link rel="stylesheet" href="/observe.css">
   <script src="/observe.js"></script>
+  <section class="tab-view" data-view="usenet"><div id="usenet" class="obs stack"></div></section>
+  <link rel="stylesheet" href="/usenet.css">
+  <script src="/usenet.js"></script>
   <section class="tab-view" data-view="graphs">
         <div class="beta-stack" style="width:100%">
         <section class="beta-panel" style="padding:10px 14px">
@@ -6569,6 +6573,7 @@
     'tracker-new': 'add-tracker/expert',      // #/trackers/<tracker>/edit en édition
     'tracker-guided': 'add-tracker/guided',
     'observe': 'observe',
+    'usenet': 'usenet',
     'qbit': 'qbit',
     'proxies': 'proxies',
     'visual-settings': 'settings/visual',
@@ -6685,6 +6690,7 @@
 
     if (isBetaView()) loadBetaData();
     if (currentView === "observe") window.tdObserve.open();
+    if (currentView === "usenet") window.tdUsenet.open();
     renderGrid();
     renderBetaTrackerList();
     renderTrackerConfigNav();
