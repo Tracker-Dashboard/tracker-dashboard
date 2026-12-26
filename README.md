@@ -12,6 +12,7 @@ Suivez le ratio, le buffer, les points bonus et les torrents en seed de vos trac
 
 ## Dernières nouveautés
 
+- **26 décembre 2026 · Tri du dashboard** Sur mobile et ordinateur, utilisez "Trier par" à côté de la recherche pour afficher les ratios les plus faibles ou les plus gros volumes envoyés en premier. La flèche inverse le tri. Le navigateur mémorise votre choix pour les cartes et les lignes. Sélectionnez "Ordre manuel" et videz la recherche pour déplacer à nouveau les cartes.
 - **25 décembre 2026 · [Usenet](#usenet)** Suivez vos indexeurs Prowlarr, leurs quotas estimés et vos abonnements depuis un onglet dédié.
 - **25 décembre 2026 · YGGReborn** Le compteur de torrents en partage utilise la nouvelle adresse de la page des torrents actifs. La prochaine collecte le met à jour sans modifier votre compte.
 - **25 décembre 2026 · FlareSolverr** Les nouvelles installations utilisent [smeinecke/FlareSolverr](https://github.com/smeinecke/FlareSolverr), dont l’image est reconstruite chaque semaine. Vous pouvez conserver l’image officielle ou [changer d’image](docs/configuration.md#repli-cloudflare-flaresolverr-puis-trawl).
