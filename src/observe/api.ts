@@ -1,3 +1,4 @@
+import { indexerSettings, refreshIndexerIcons, maskLocal, usenet, updateAccount, accountAction, scheduledAccounts } from './usenet.js';
 import { hydranosEndpoint } from '../hydranos.js';
 import { QbitError, normalizeApiKey } from '../qbitSession.js';
 import { cleanCrossSeedBaseUrl } from '../crossSeed.js';
@@ -270,17 +271,35 @@ export function install(app: Express, notify: (count: number) => Promise<void>) 
     }
   };
   setInterval(tick, 30000).unref();
+  setInterval(() => { void scheduledAccounts().catch(() => {}); }, 60000).unref();
   app.post('/api/observe', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     try {
       requireValid(req.is('application/json') && req.headers['x-td-observe'] === '1');
       const b = req.body;
       switch (b.action) {
+        case 'usenetSettings':
+          return res.json(indexerSettings());
+        case 'usenetIcons':
+          return res.json(await refreshIndexerIcons(b.force===true));
+        case 'usenetToggle':
+        case 'usenetSchedule':
+        case 'usenetConfigure':
+        case 'usenetSync':
+        case 'usenetForget':
+        case 'usenetTriboo':
+          await accountAction(b);
+          return res.json({ok:true});
+        case 'usenet':
+          return res.json(maskLocal(usenet(b.days)));
+        case 'usenetAccount':
+          updateAccount(b.key,b.account);
+          return res.json({ok:true});
         case 'report': {
           const to = integer(b.to, 1, Date.now() + day),
             from = integer(b.from, 1, to - 1);
           requireValid(to - from <= 366 * day);
-          return res.json(report(from, to, integer(b.offset || 0, 0, 1000000), String(b.filter || '')));
+          return res.json(maskLocal(report(from, to, integer(b.offset || 0, 0, 1000000), String(b.filter || ''))));
         }
         case 'import': {
           const existing = (getJsonSetting<any>('beta_settings', {}).qbitClients || []).find(

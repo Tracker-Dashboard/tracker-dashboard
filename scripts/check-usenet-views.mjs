@@ -1,0 +1,268 @@
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+const destination = process.env.TD_PREVIEW_DIR;
+const now = Date.UTC(2026, 11, 26, 10),
+  from = Date.UTC(2026, 10, 27);
+const stats = ['Aurora', 'Cobalt', 'Meridian'].map((name, i) => ({
+  name,
+  id: name.toLowerCase(),
+  enabled: true,
+  status: 'ok',
+  lastUpdated: new Date(now).toISOString(),
+  fields: {
+    uploadedBytes: [12, 7, 21, 6][i] * 2 ** 40,
+    downloadedBytes: (i + 1) * 2 ** 40,
+    seeding: 129 + i * 57,
+    seedBonus: 10520 + i * 3350,
+  },
+}));
+const data = {
+  now,
+  from,
+  raw: 90,
+  summary: 365,
+  sab: true,
+  rows: [
+    'altHUB',
+    'NZBFinder',
+    'NZBPlanet',
+    'Tabula Rasa',
+    'Usenet Crawler',
+    'Atlas Demo',
+    'Orion Demo',
+    'Nova Demo',
+  ].map((name, i) => {
+    const history = Array.from({ length: 30 }, (_, j) => ({
+      at: from + j * 86400000,
+      searches: Math.round((32 - 3 * i) * (1 + Math.sin(j * 0.7 + i) * 0.3 + Math.cos(j * 2.7 + i) * 0.5)),
+      calls: 51 - i * 4,
+      grabs: (j + i) % 4 === 0 ? 2 : i % 3,
+      ms: (280 + 37 * i) * 5,
+      timed: 5,
+      errors: i === 3 && j % 3 === 0 ? 1 : 0,
+    }));
+    const measured = history.reduce((a, x) => a + x.searches, 0);
+    return {
+      name,
+      monogram: ['AH', 'NF', 'NP', 'TR', 'UC', 'AT', 'OR', 'NV'][i],
+      history,
+      key: 's:' + i,
+      collector: 'Prowlarr',
+      last: now - i * 60000,
+      settings: {
+        plan: ['Premium', 'Basic', 'LULT', 'VIP', 'BFF', 'Free', 'Pro', 'VIP'][i],
+        annual: [15, 10, null, 12, 10, 0, 20, 10][i],
+        expires: i === 2 ? null : '2027-0' + (i + 1) + '-18',
+      },
+      account: {},
+      positive: Math.round(measured * (0.91 - 0.052 * i)),
+      measured,
+      hits: measured * 3,
+      confirmed: 10 + i,
+      probable: 2,
+      comparison: { unique: 10 - i, shared: 13 + i, samples: 30 },
+      queries: 1000,
+      queryLeft: 851 - 100 * i,
+      grabs: 100,
+      grabLeft: 90 - i,
+      hours: 24,
+      stale: i === 6,
+      cost: 0.11,
+      sync: {
+        web: { lifetime: i === 2, registered: '2024-01-02' },
+        host: 'example.invalid',
+        at: now,
+        auto: true,
+        configured: true,
+      },
+    };
+  }),
+};
+(async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, chromiumSandbox: true });
+  try {
+    for (const [lang, width] of [
+      ['fr', 1580],
+      ['fr', 390],
+      ['en', 360],
+    ]) {
+      const page = await browser.newPage({
+        locale: lang,
+        colorScheme: 'dark',
+        viewport: { width, height: width > 500 ? 1050 : 880 },
+      });
+      page.setDefaultTimeout(3000);
+      let added = false,
+        empty = false;
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      await page.route('**/*', (r) => {
+        const route = new URL(r.request().url()).pathname;
+        if (
+          [
+            '/',
+            '/i18n.js',
+            '/i18n/en.js',
+            '/logo.png',
+            '/logo-dark.png',
+            '/aerya.webp',
+            '/zup.jpg',
+            '/compact.js',
+            '/accent.js',
+            '/responsive.css',
+            '/compact.css',
+            '/observe.css',
+            '/observe.js',
+            '/usenet.css',
+            '/usenet.js',
+          ].includes(route)
+        )
+          return r.fulfill({ path: path.resolve('public' + (route === '/' ? '/index.html' : route)) });
+        if (route === '/api/beta/settings') return r.fulfill({ json: { ok: true, settings: {} } });
+        if (route === '/api/dashboard/trends')
+          return r.fulfill({
+            json: {
+              points: stats.flatMap((s, i) =>
+                data.rows[i].history.map((h) => ({
+                  id: s.id,
+                  day: new Date(h.at).toISOString(),
+                  ratio: h.searches / 5,
+                })),
+              ),
+            },
+          });
+        if (route === '/api/observe') {
+          const { action, id, enabled } = r.request().postDataJSON();
+          if (action === 'usenetSettings')
+            return r.fulfill({ json: { options: [{ id: 'sample', name: 'Sample' }], active: data.rows } });
+          if (action === 'usenetToggle') {
+            assert.equal(id, 'sample');
+            assert.equal(enabled, true);
+            return r.fulfill({ json: { ok: true } });
+          }
+          if (action === 'usenetIcons') return r.fulfill({ json: { available: 1, total: 1, icons: [] } });
+          if (action === 'usenet')
+            return r.fulfill({
+              json: empty
+                ? { ...data, rows: [] }
+                : added
+                  ? {
+                      ...data,
+                      rows: [
+                        ...data.rows,
+                        {
+                          ...data.rows[0], name: 'Sample', key: 'web:sample', standalone: true,
+                          snapshot: {at: now, fields: [
+                            {label:'Duration',value:'4',warning:true,spanDays:8},
+                            {label:'First',value:'2'}, {label:'Last',value:'1'},
+                          ]},
+                        },
+                      ],
+                    }
+                  : data,
+            });
+        }
+        if (route === '/api/config') return r.fulfill({ json: { trackers: stats } });
+        if (route === '/api/stats') return r.fulfill({ json: { stats } });
+        return r.fulfill({ json: route === '/api/observe' ? data : {} });
+      });
+      await page.addInitScript(() => localStorage.setItem('tracker-dashboard-flare-smeinecke-v1', '1'));
+      await page.goto('https://dashboard.invalid/#/usenet');
+      const root = page.locator('#usenet');
+      await root.locator('.nz-tools').waitFor();
+      for (const mode of ['cards', 'rows', 'compact']) {
+        await root.locator('[data-format=' + mode + ']').click();
+        await page.evaluate(() => window.scrollTo(0, 0));
+        if (destination && lang === 'fr' && (width > 500 || mode === 'compact'))
+          await page.screenshot({ path: destination + '/' + (width > 500 ? mode : 'mobile') + '.png' });
+        assert(await root.evaluate((x) => x.scrollWidth <= x.clientWidth + 1), mode + width);
+        if (mode === 'rows') {
+          await root.locator('[data-order=searches]').click();
+          assert.equal(
+            await root
+              .locator('[data-item]:not([data-action=refresh],.row-fiche-btn)')
+              .first()
+              .getAttribute('data-item'),
+            's:0',
+          );
+        }
+        {
+          await root.locator('[data-item]:not([data-action=refresh],.row-fiche-btn)').first().click();
+          await root.locator('.nz-side').waitFor();
+          assert(await root.evaluate((x) => x.scrollWidth <= x.clientWidth + 1));
+          if (destination && width > 500 && mode === 'compact')
+            await page.screenshot({ path: destination + '/detail.png' });
+          await page.keyboard.press('Escape');
+          assert.equal(await root.locator('.nz-side').count(), 0);
+        }
+      }
+      await root.locator('[data-find]').fill('planet');
+      assert.equal(await root.locator('[data-item]:not([data-action=refresh],.row-fiche-btn)').count(), 1);
+      await root.locator('[data-wide]').uncheck();
+      await page.reload();
+      await root.locator('.nz-small').waitFor();
+      assert.equal(await root.locator('[data-wide]').isChecked(), false);
+      await page.evaluate(() => (location.hash = '/dashboard'));
+      const toggle = page.locator('#nz-toggle'),
+        mixed = page.locator('#nz-mixed');
+      await toggle.click();
+      await mixed.locator('[data-item]').first().waitFor();
+      assert.equal(await mixed.locator('.card').count(), data.rows.length);
+      await page.locator('#grid .card').first().waitFor();
+      await page.evaluate(() => window.scrollTo(0, 0));
+      for (const [format, selector] of [
+        ['cards', '.card'],
+        ['rows', '.rows-table'],
+        ['compact', '.compact-card'],
+      ]) {
+        await page.evaluate((m) => applyViewMode(m), format);
+        await mixed.locator(selector).first().waitFor();
+        const tracker = page.locator('#grid ' + selector).first();
+        await tracker.waitFor();
+        if (format !== 'rows') {
+          const a = await tracker.boundingBox(),
+            b = await mixed.locator(selector).first().boundingBox();
+          assert(
+            Math.abs(a.height - b.height) < 2 && Math.abs(a.width - b.width) < 2,
+            JSON.stringify({ width, format, a, b }),
+          );
+        }
+        if (destination && width > 500)
+          await page.screenshot({ path: destination + '/mixed-' + format + '.png' });
+      }
+      assert(await mixed.evaluate((x) => x.scrollWidth <= x.clientWidth + 1));
+      await mixed.locator('[data-item]').first().click();
+      await root.locator('.nz-side').waitFor();
+      await page.evaluate(() => (location.hash = '/dashboard'));
+      await toggle.click();
+      assert(await mixed.isHidden());
+      await page.evaluate(() => (location.hash = '/settings/usenet'));
+      const settings = page.locator('#nz-settings');
+      await settings.locator('select').waitFor();
+      assert(await settings.evaluate((x) => x.scrollWidth <= x.clientWidth + 1));
+      await settings.locator('[data-icons]').click();
+      await settings.getByText('1 / 1', { exact: false }).waitFor();
+      if (destination && width > 500) await page.screenshot({ path: destination + '/usenet-settings.png' });
+      added = true;
+      await settings.locator('form button').click();
+      await root.locator('.nz-side form[data-host] input').first().waitFor();
+      assert.equal(await root.locator('.nz-side h3').textContent(), 'Sample');
+      const snapshot = root.locator('.nz-side .nz-local');
+      await snapshot.locator('summary').click();
+      assert.equal(await snapshot.locator('p.warn').count(), 1);
+      assert.match(await snapshot.locator('p.warn').innerText(), lang === 'fr' ? /8 jours/ : /8 days/);
+      assert.equal(await snapshot.locator('dd.warn').count(), 1);
+      assert.equal(await snapshot.locator('dd').count(), 3);
+      empty = true;
+      await root.locator('[data-days="7"]').click();
+      await root.locator('p.panel').waitFor();
+      assert.equal(await root.locator('[data-format]').count(), 0);
+      assert.deepEqual(errors, []);
+      console.log(width, lang, 'OK');
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+})();

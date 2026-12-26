@@ -90,7 +90,7 @@ async function tryDownload(url: string, trackerId: string): Promise<{ buf: Buffe
   }
 }
 
-function writeAuto(trackerId: string, buf: Buffer, ext: string): void {
+export function writeAuto(trackerId: string, buf: Buffer, ext: string): void {
   fs.mkdirSync(AUTO_DIR, { recursive: true });
   // Nettoyer les anciennes versions auto avant d'écrire
   for (const e of EXTS) {

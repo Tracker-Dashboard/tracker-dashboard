@@ -1,0 +1,270 @@
+#usenet article {
+  overflow-wrap: anywhere;
+  align-content: start;
+}
+#usenet .identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+#usenet .identity h3 {
+  margin: 0;
+}
+#usenet article .badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: var(--accent);
+  background: var(--wash);
+  font: 600 15px var(--mono);
+}
+#usenet dl,
+#usenet .fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+  margin: 0;
+}
+#usenet dt {
+  font-size: 12px;
+  color: var(--dim);
+}
+#usenet dd {
+  font: 600 15px/1.6 var(--mono);
+  margin: 0;
+}
+#usenet details {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+#usenet summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+#usenet form {
+  margin-top: 12px;
+}
+#usenet input,
+#usenet select {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+}
+#usenet .nzb-trend {
+  display: flex;
+  height: 42px;
+  align-items: end;
+  gap: 0;
+}
+#usenet .nzb-trend i {
+  flex: 1;
+  background: var(--accent);
+  border-radius: 2px;
+  box-shadow: inset -0.5px 0 var(--surface);
+  min-width: 0;
+}
+#usenet .nzb-trend i.nzb-empty {
+  background: var(--border);
+}
+#usenet .metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+}
+#usenet input[type='checkbox'] {
+  width: auto;
+  margin: 0;
+}
+:is(#usenet, #nz-mixed) {
+  width: min(100%, 2010px);
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  container-type: inline-size;
+}
+#usenet.nz-wide,
+.dashboard-wide #nz-mixed,
+#usenet .obs,
+#nz-mixed .obs {
+  width: 100%;
+}
+#usenet .nz-content,
+#usenet .nz-main {
+  min-width: 0;
+}
+#usenet .nz-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(315px, 32%);
+  gap: 16px;
+  align-items: start;
+}
+#usenet .nz-side {
+  position: sticky;
+  top: 10px;
+  overflow: auto;
+  max-height: calc(100dvh - 20px);
+}
+#usenet .nz-side article {
+  padding-top: 48px;
+}
+#usenet [data-close] {
+  position: absolute;
+  right: 10px;
+  top: 8px;
+  font-size: 20px;
+  line-height: 1;
+}
+#usenet .nz-tools input {
+  width: auto;
+  margin: 0;
+}
+#usenet .nz-tools input[type='search'] {
+  width: min(185px, 100%);
+}
+#usenet .nz-size:not([hidden]) {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+#usenet .nz-size input {
+  width: 95px;
+  accent-color: var(--accent);
+  padding: 0;
+}
+#usenet .nz-local dl {
+  margin-top: 12px;
+}
+#usenet .nz-local dd {
+  font-size: 13px;
+}
+#usenet .nzb-trend {
+  width: 100%;
+}
+#usenet .metrics .kpi:nth-child(3) strong {
+  color: var(--accent);
+}
+@container (max-width:780px) {
+  #usenet .nz-split {
+    display: flex;
+    flex-direction: column;
+  }
+  #usenet .nz-side {
+    order: -1;
+    position: relative;
+    width: 100%;
+    max-height: none;
+  }
+  #usenet .nz-main {
+    width: 100%;
+  }
+  #usenet .nz-table :is(td, th):first-child {
+    position: static;
+  }
+  #usenet .nz-tools .row {
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  #usenet .nz-tools button {
+    padding: 7px 9px;
+  }
+}
+
+#nz-toggle[hidden],
+#nz-mixed[hidden] {
+  display: none;
+}
+#nz-toggle[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+#nz-mixed {
+  margin-top: 24px;
+}
+#nz-mixed h2 {
+  font-size: 18px;
+  margin: 0;
+}
+#nz-mixed .compact-card {
+  width: 100%;
+  min-width: 0;
+}
+
+.nz-grid .rows-table button:is([data-order], .nz-name) {
+  background: none;
+  border: none;
+  font: inherit;
+  text-transform: inherit;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  white-space: nowrap;
+}
+.nz-grid .rows-table button:hover {
+  color: var(--accent);
+}
+.nz-grid .warn {
+  color: var(--yellow);
+}
+.nz-grid .good {
+  color: var(--accent);
+}
+.nz-grid .compact-head {
+  min-width: 0;
+}
+.nz-grid .compact-foot span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nz-grid .card-footer {
+  overflow-wrap: anywhere;
+}
+.nz-grid .card-name img,
+.nz-grid .compact-head img {
+  margin-right: 5px;
+}
+.nz-grid .card-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nz-grid .stat-value {
+  overflow-wrap: anywhere;
+}
+#nz-mixed a {
+  color: var(--accent);
+}
+
+.nz-grid .rows-table .nz-name {
+  font-weight: 600;
+}
+.nz-grid.grid--rows {
+  max-width: 100%;
+  min-width: 0;
+}
+.nz-mono {
+  display: inline-block;
+  vertical-align: middle;
+  text-align: center;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-right: 6px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+  font: 600 9px/16px var(--mono);
+  border-radius: 6px;
+}
+#nz-settings {
+  max-width: 950px;
+}
+#nz-settings select {
+  width: min(310px, 100%);
+  margin: 0;
+}
+#nz-settings .row {
+  flex-wrap: wrap;
+}

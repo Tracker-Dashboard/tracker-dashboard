@@ -1,0 +1,754 @@
+(() => {
+  const root = document.querySelector('#usenet');
+  const tr = (a, b) => (tdLocale().startsWith('en') ? b : a);
+  const escape = (x) =>
+    String(x ?? '').replace(
+      /[&<>"']/g,
+      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+    );
+  const n = (x, s = '') => (x == null ? '–' : x.toLocaleString(tdLocale(), { maximumFractionDigits: 2 }) + s);
+  const date = (x) => (x ? new Date(x).toLocaleDateString(tdLocale(), { timeZone: 'UTC' }) : '–');
+  const timestamp = (x) => (x ? new Date(x).toLocaleString(tdLocale()) : '–');
+  const sum = (a, k) => a.reduce((v, r) => v + (r[k] || 0), 0);
+  const ratio = (x, y) => (y ? n((100 * x) / y, ' %') : '–');
+  let days = 30,
+    version = 0;
+  async function api(action, values) {
+    const res = await fetch('/api/observe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-TD-Observe': '1' },
+      body: JSON.stringify({ action, ...values }),
+    });
+    if (!res.ok) throw Error();
+    return res.json();
+  }
+  function profileDetails(w) {
+    if (!w) return '';
+    const items = [];
+    const field = (label, value) => items.push(`<div><dt>${label}</dt><dd>${escape(value)}</dd></div>`);
+    for (const [key, fr, en] of [
+      ['registered', 'Inscription', 'Joined'],
+      ['lastLogin', 'Dernière connexion', 'Last login'],
+      ['lastActive', 'Dernière activité', 'Last active'],
+      ['starts', 'Début de l’abonnement', 'Subscription start'],
+      ['premiumEnded', 'Fin du Premium', 'Premium ended'],
+      ['lastPayment', 'Dernier paiement', 'Last payment'],
+    ])
+      if (w[key]) field(tr(fr, en), date(w[key]));
+    for (const [key, fr, en] of [
+      ['queryUsed', 'Appels API du site', 'Site API usage'],
+      ['grabUsed', 'NZB du site', 'Site NZB usage'],
+      ['totalGrabs', 'Total NZB du compte', 'Lifetime NZB grabs'],
+      ['invites', 'Invitations restantes', 'Invites left'],
+      ['comments', 'Commentaires', 'Comments'],
+      ['posts', 'Messages du forum', 'Forum posts'],
+      ['badges', 'Badges', 'Badges'],
+      ['downloads90', 'Téléchargements sur 90 j', 'Downloads over 90 days'],
+      ['successful90', 'Réussis sur 90 j', 'Successful over 90 days'],
+    ])
+      if (w[key] != null) field(tr(fr, en), n(w[key]));
+    if (w.active) field(tr('Compte', 'Account'), tr('Actif', 'Active'));
+    if (w.retention) field(tr('Rétention', 'Retention'), n(w.retention, tr(' ans', ' years')));
+    if (w.unlimited) field(tr('Plafond NZB', 'NZB limit'), tr('Illimité', 'Unlimited'));
+    if (w.activity?.length) {
+      field(tr('Appels API sur 30 j', 'API calls over 30 days'), n(sum(w.activity, 'api')));
+      field(tr('NZB sur 30 j', 'NZB grabs over 30 days'), n(sum(w.activity, 'downloads')));
+    }
+    const table = (title, headers, rows) =>
+      rows?.length
+        ? `<details><summary>${title}</summary><div class="scroll"><table><thead><tr>${headers.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map((row) => `<tr>${row.map((v) => `<td>${escape(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`
+        : '';
+    const history =
+      table(
+        tr('Activité du site', 'Site activity'),
+        ['Date', 'API', 'NZB'],
+        w.activity?.map((x) => [date(x.day), n(x.api), n(x.downloads)]),
+      ) +
+      table(
+        tr('Paiements', 'Payments'),
+        ['Date', tr('Montant', 'Amount')],
+        w.payments?.map((x) => [date(x.day), n(x.amount, ' ' + x.currency)]),
+      ) +
+      table(
+        tr('Historique des téléchargements', 'Download history'),
+        ['Date'],
+        w.downloadDates?.map((x) => [date(x)]),
+      );
+    if (!items.length && !history) return '';
+    return `<details class="nzb-profile"><summary>${tr('Détails du compte', 'Account details')}</summary><dl>${items.join('')}</dl>${history}</details>`;
+  }
+  function connection(r) {
+    const s = r.sync;
+    if (!s) return '';
+    const button = (action, label) =>
+      `<button type="button" data-auto="${!s.auto}" data-sync="${action}" data-key="${escape(r.key)}">${label}</button>`;
+    const live = { ...s.web, ...s.api };
+    const issue = {
+      verification: tr('Vérification manuelle demandée.', 'Manual verification required.'),
+      throttle: tr('Limite de requêtes atteinte.', 'Request limit reached.'),
+      unavailable: tr('Page de profil indisponible.', 'Profile page unavailable.'),
+      unrecognized: tr('Page de profil non reconnue.', 'Unrecognized profile page.'),
+    }[s.profileIssue];
+    const quota = (v, m) => (m ? n(v) + ' / ' + n(m) : '–');
+    const field = (k, label, type = 'password') =>
+      `<label>${label}<input name="${k}" type="${type}" autocomplete="${type === 'password' ? 'new-password' : 'off'}"></label>`;
+    return `<div class="stack">
+    ${s.at ? `<small>${escape(s.host)} · ${timestamp(s.at)} · ${s.auto ? tr('Chaque jour', 'Daily') : tr('Manuel', 'Manual')}</small>` : ''}
+    ${s.apiError ? `<strong class="warn">${tr('API indisponible ou compteurs absents', 'API unavailable or counters missing')}</strong>` : ''}
+    ${s.webError ? `<strong class="warn">${tr('Connexion à vérifier. Contrôle le proxy et la session.', 'Check login, proxy and session.')}</strong>` : ''}
+    ${s.web || s.readings ? `<small class="good">${tr('Session vérifiée', 'Session verified')}</small>` : ''}
+    ${
+      r.quotas !== false && (live.queries || live.grabs || live.unlimited)
+        ? `<dl>${live.queries ? `<div><dt>${tr('Site · API restantes', 'Site · API left')}</dt><dd>${quota(live.queryLeft, live.queries)}</dd></div>` : ''}
+    ${live.grabs || live.unlimited ? `<div><dt>${tr('Site · NZB restants', 'Site · NZB left')}</dt><dd>${live.unlimited ? tr('Illimité', 'Unlimited') : quota(live.grabLeft, live.grabs)}</dd></div>` : ''}</dl>`
+        : ''
+    }
+    ${s.partial ? `<small class="warn">${tr('Profil incomplet.', 'Incomplete profile.')} ${escape(issue)}${Number.isInteger(s.profileStatus) ? ' (HTTP ' + s.profileStatus + ')' : ''}</small>` : ''}
+    ${s.web && !Object.keys(s.web).length ? `<small>${tr('Aucune donnée de profil reconnue.', 'No profile data recognized.')}</small>` : ''}
+    ${profileDetails(s.web)}
+    ${s.configured ? `<div class="row">${button('usenetSync', tr('Synchroniser', 'Sync'))}${s.apiError || s.webError ? '' : button('usenetSchedule', s.auto ? tr('Suspendre', 'Pause') : tr('Activer chaque jour', 'Enable daily sync'))}${button('usenetForget', tr('Effacer les accès', 'Clear credentials'))}</div>` : ''}
+    <details><summary>${tr('Connexion et synchronisation', 'Login and sync')} · ${escape(s.host)}</summary>
+    <form class="stack" autocomplete="off" data-host="${escape(s.target ?? s.host)}" data-key="${escape(r.key)}">
+    ${s.sessionOnly ? `<small>${tr('Proxy obligatoire. Valide la vérification manuelle de Triboo puis renseigne uniquement PHPSESSID=…', 'Proxy required. Complete the manual Triboo check then enter only PHPSESSID=…')}</small>` : `<small>${tr('Proxy global obligatoire pour la connexion et les appels API.', 'Global proxy required for login and API requests.')}</small>`}
+    ${s.apiSupported ? `<small>${tr('Une synchronisation par clé API consomme une recherche.', 'Each API sync uses one search.')}</small>${field('apiKey', tr('Clé API', 'API key'))}` : ''}
+    ${s.form ? `<div class="fields">${field('username', s.emailLogin ? tr('Adresse e-mail', 'Email address') : tr('Identifiant', 'Username'), s.emailLogin ? 'email' : 'text')}${field('password', tr('Mot de passe', 'Password'))}</div>` : ''}
+    ${s.apiOnly ? '' : field('cookie', s.rendered ? tr('Valeur du cookie de session', 'Session cookie value') : tr('Cookie de session', 'Session cookie'))}
+    <label class="row"><input type="checkbox" name="auto">${tr('Synchroniser chaque jour. Arrêt en cas d’échec.', 'Sync daily. Stop on failure.')}</label>
+    <small>${tr('Enregistrer remplace tous les accès de cette fiche. Les champs laissés vides seront effacés.', 'Saving replaces all credentials on this card. Blank fields will be cleared.')}</small>
+    <button class="cta">${tr('Enregistrer et tester', 'Save and test')}</button><span role="status"></span></form>
+    </details><span role="status"></span></div>`;
+  }
+  function editor(row) {
+    const a = row.account;
+    const field = (k, label, attrs = '') =>
+      `<label>${label}<input name="${k}" value="${escape(a[k])}" ${attrs}></label>`;
+    return `<details data-editor><summary>${tr('Modifier mon abonnement', 'Edit subscription')}</summary>
+ <form class="stack" data-key="${escape(row.key)}"><div class="fields">
+ ${field('plan', tr('Formule', 'Plan'), 'maxlength="32" placeholder="Free, VIP, Lifetime"')}
+ ${field('expires', tr('Échéance', 'Expiry'), 'type="date"')}
+ ${field('annual', tr('Prix annuel (€)', 'Annual price (€)'), 'type="number" step="0.01" min="0" max="100000"')}
+ ${
+   row.quotas === false
+     ? ''
+     : `<label>${tr('Période des quotas', 'Quota window')}<select name="hours"><option value="">Auto</option>${[1, 24].map((h) => `<option value="${h}" ${a.hours === h ? 'selected' : ''}>${h} h</option>`).join('')}</select></label>
+ ${field('queries', tr('Limite API', 'API limit'), 'type="number" min="1"')}
+ ${field('grabs', tr('Limite NZB', 'NZB limit'), 'type="number" min="1"')}`
+ }</div>
+ <small>${tr('Laisser vide pour utiliser les valeurs du profil local ou de Prowlarr.', 'Leave blank to use local profile or Prowlarr values.')}</small>
+ <button class="cta">${tr('Enregistrer', 'Save')}</button><span role="status"></span></form></details>`;
+  }
+  function trend(history, from) {
+    const points = new Map(history.map((r) => [r.at, r.searches]));
+    const max = Math.max(1, ...points.values());
+    return `<span class="nzb-trend">${Array.from({ length: days }, (_, i) => {
+      const t = from + i * 86400000,
+        v = points.get(t);
+      return `<i class="${v ? '' : 'nzb-empty'}" style="height:${v ? Math.max(5, (100 * v) / max) : 4}%" title="${date(t)} · ${n(v)}"></i>`;
+    }).join('')}</span>`;
+  }
+  function snapshotFields(fields) {
+    const notes = fields.filter(f => f.warning && Number.isSafeInteger(f.spanDays)).map(f =>
+      `<p class="warn">${escape(f.label)} · ${tr(
+        `Les dates couvrent ${n(f.spanDays)} jours, au-delà de la durée annoncée. Les dates du site sont conservées.`,
+        `The dates span ${n(f.spanDays)} days, exceeding the stated duration. Dates are shown as reported by the site.`,
+      )}</p>`
+    );
+    const rows = fields.map(f => `<div><dt>${escape(f.label)}</dt><dd class="${f.warning ? 'warn' : ''}">${escape(f.value)}</dd></div>`);
+    return notes.join('') + '<dl>' + rows.join('') + '</dl>';
+  }
+  function card(r, data) {
+    const h = r.history,
+      a = r.settings,
+      c = r.comparison,
+      alerts = [];
+    const state =
+      r.sync?.webError || r.sync?.apiError
+        ? tr('À vérifier', 'Check')
+        : r.standalone
+          ? synced(r)
+            ? tr('Compte synchronisé', 'Account synced')
+            : tr('À configurer', 'Setup required')
+          : r.disabled
+            ? tr('Désactivé', 'Disabled')
+            : r.stale
+              ? tr('Collecte à vérifier', 'Check collector')
+              : r.until
+                ? tr('Suspendu jusqu’au ', 'Suspended until ') + timestamp(r.until)
+                : tr('Sans blocage', 'No block');
+    if (r.prolonged && !r.stale)
+      alerts.push(tr('Suspension depuis au moins une heure', 'Suspended for at least one hour'));
+    if (a.expires) {
+      const left = Math.round(
+        (Date.parse(a.expires) - Math.floor(data.now / 86400000) * 86400000) / 86400000,
+      );
+      if (left <= 14)
+        alerts.push(
+          left < 0
+            ? tr('Abonnement expiré', 'Subscription expired')
+            : tr('Échéance proche', 'Expiry approaching'),
+        );
+    }
+    const site = { ...r.sync?.web, ...r.sync?.api };
+    if (
+      (r.queryLeft != null && r.queryLeft <= r.queries * 0.1) ||
+      (site?.queryLeft != null && site.queryLeft <= site.queries * 0.1)
+    )
+      alerts.push(tr('Quota API faible', 'Low API quota'));
+    if (
+      (r.grabLeft != null && r.grabLeft <= r.grabs * 0.1) ||
+      (site?.grabLeft != null && site.grabLeft <= site.grabs * 0.1)
+    )
+      alerts.push(tr('Quota NZB faible', 'Low NZB quota'));
+    const stat = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
+    const count = (k) => n(h.length ? sum(h, k) : null);
+    const quota = (v, m) => (m ? n(v) + ' / ' + n(m) : '–');
+    return `<article class="panel stack">
+ <div class="between"><div class="identity">${icon(r) ? `<img class="badge" alt="" src="${icon(r)}">` : `<span class="badge" data-monogram="${escape(r.key)}">${escape(r.monogram)}</span>`}
+ <div><h3>${escape(r.name)}</h3><small>${escape(r.collector)}${r.local ? ' · ' + tr('Profil local', 'Local profile') : ''}</small></div></div>
+ <span class="${health(r) ? 'warn' : 'good'}">${state}</span></div>
+ ${alerts.length ? `<strong class="warn">${alerts.join(' · ')}</strong>` : ''}
+ ${r.standalone ? '' : `<div><div class="between"><small>${tr('Recherches par jour', 'Daily searches')}</small><small>${date(data.from)} - ${date(data.now)}</small></div>${trend(h, data.from)}</div>`}
+ <dl>
+ ${
+   r.standalone
+     ? ''
+     : `
+ ${stat(tr('Appels / recherches', 'Calls / searches'), count('calls') + ' / ' + count('searches'))}
+ ${stat(tr('Avec résultats', 'With results'), ratio(r.positive, r.measured))}
+ ${stat(tr('Résultats', 'Results'), n(r.hits))}
+ ${stat(tr('Recherches mesurées', 'Measured searches'), n(r.measured))}
+ ${stat(tr('Latence moyenne', 'Mean latency'), sum(h, 'timed') ? n(sum(h, 'ms') / sum(h, 'timed'), ' ms') : '–')}
+ ${stat(tr('Erreurs', 'Errors'), count('errors') + ' · ' + ratio(sum(h, 'errors'), sum(h, 'calls')))}
+ ${stat(tr('NZB récupérés', 'NZB grabs'), count('grabs'))}
+ ${stat(tr('Terminés / probables', 'Completed / probable'), n(r.confirmed) + ' / ' + n(r.probable))}
+ ${stat(tr('Exclusifs / partagés', 'Exclusive / shared'), n(c?.unique) + ' / ' + n(c?.shared))}
+ ${stat(tr('Comparaisons', 'Comparisons'), n(c?.samples))}
+ ${
+   r.quotas === false
+     ? ''
+     : `${stat(tr('API restantes (est.)', 'API left (est.)') + ' · ' + r.hours + ' h', quota(r.queryLeft, r.queries))}
+ ${stat(tr('NZB restants (est.)', 'NZB left (est.)') + ' · ' + r.hours + ' h', quota(r.grabLeft, r.grabs))}`
+ }
+ `
+ }
+ ${stat(tr('Formule', 'Plan'), escape(a.plan) || '–')}
+ ${stat(tr('Échéance', 'Expiry'), r.sync?.web?.lifetime && !a.expires ? tr('À vie', 'Lifetime') : date(a.expires))}
+ ${stat(tr('Prix annuel', 'Annual price'), n(a.annual, ' €'))}
+ ${stat(tr('Coût / terminé', 'Cost / completion'), n(r.cost, ' €'))}</dl>
+ ${r.standalone ? '' : `<small>${tr('Dernière collecte', 'Last collection')} · ${timestamp(r.last)}</small>`}
+ ${r.snapshot ? `<details class="nz-local"><summary>${r.sync?.readings ? tr('Relevé automatique', 'Automatic reading') : tr('Relevé local', 'Local snapshot')} · ${timestamp(r.snapshot.at)}</summary>${snapshotFields(r.snapshot.fields)}</details>` : ''}
+ ${connection(r)}${editor(r)}</article>`;
+  }
+  let mode,
+    dataSet,
+    selected,
+    sortKey = 'name',
+    direction = 1,
+    filter = '';
+  const pref = (key) => 'usenet-' + key;
+  const getMode = () =>
+    ['rows', 'compact'].includes(readViewPreference(pref('view')))
+      ? readViewPreference(pref('view'))
+      : 'cards';
+  function formats() {
+    return [
+      ['cards', tr('Cartes', 'Cards')],
+      ['rows', tr('Lignes', 'Rows')],
+      ['compact', tr('Compactes', 'Compact')],
+    ];
+  }
+  function metric(r, k) {
+    if (k === 'name') return r.name;
+    if (k === 'plan') return r.settings.plan;
+    if (k === 'hit') return r.measured ? r.positive / r.measured : null;
+    if (k === 'ms') return sum(r.history, 'timed') ? sum(r.history, 'ms') / sum(r.history, 'timed') : null;
+    if (k === 'expiry') return r.settings.expires;
+    if (k === 'api')
+      return r.quotas === false ? null : (r.sync?.api?.queryLeft ?? r.sync?.web?.queryLeft ?? r.queryLeft);
+    return r.history.length ? sum(r.history, k) : null;
+  }
+  function synced(r) {
+    return r.sync?.web || r.sync?.api || r.sync?.readings;
+  }
+  function needsSetup(r) {
+    return r.standalone && !r.sync?.configured && !synced(r);
+  }
+  function health(r) {
+    if (needsSetup(r)) return tr('À configurer', 'Setup required');
+    if (r.disabled) return tr('Désactivé', 'Disabled');
+    if (r.until) return tr('Suspendu', 'Suspended');
+    if (r.stale || r.sync?.webError || r.sync?.apiError || (r.standalone && !synced(r)))
+      return tr('À vérifier', 'Check');
+    return '';
+  }
+  function fillIcons(area, data) {
+    if (!data.rows.some((r) => !icon(r))) return;
+    api('usenetIcons', { force: false })
+      .then(({ icons }) => {
+        if (!icons) return;
+        const images = new Map(icons.map((x) => [x.key, x.icon]));
+        for (const row of data.rows) if (!icon(row)) row.icon = images.get(row.key);
+        if (data !== (area === root ? dataSet : mixedData)) return;
+        for (const el of area.querySelectorAll('[data-monogram]')) {
+          const src = images.get(el.dataset.monogram);
+          if (!src) continue;
+          const image = new Image();
+          image.alt = '';
+          image.className = el.classList.contains('badge') ? 'badge' : 'tracker-logo';
+          image.src = src;
+          el.replaceWith(image);
+        }
+      })
+      .catch(() => {});
+  }
+  function icon(r) {
+    return r.logo ? 'data:image/png;base64,' + escape(r.logo) : escape(r.icon);
+  }
+  function logo(r) {
+    return icon(r)
+      ? `<img class="tracker-logo" alt="" src="${icon(r)}">`
+      : `<span class="nz-mono" data-monogram="${escape(r.key)}" aria-hidden="true">${escape(r.monogram)}</span>`;
+  }
+  function tile(r) {
+    const status = health(r),
+      id = escape(r.key);
+    const button = (action, label, icon, cls = '') =>
+      `<button class="card-refresh ${cls}" title="${label}" aria-label="${label}" data-item="${id}" data-action="${action}">${icon}</button>`;
+    const counters = { ...r.sync?.web, ...r.sync?.api };
+    const cells = r.standalone
+      ? [
+          [tr('Formule', 'Plan'), r.settings.plan || '–'],
+          [
+            tr('Échéance', 'Expiry'),
+            r.sync?.web?.lifetime && !r.settings.expires ? tr('À vie', 'Lifetime') : date(r.settings.expires),
+          ],
+          [tr('Prix annuel', 'Annual cost'), n(r.settings.annual, ' €')],
+          [
+            tr('Synchronisation', 'Sync'),
+            r.sync?.auto ? tr('Chaque jour', 'Daily') : tr('Manuelle', 'Manual'),
+          ],
+          ...(r.quotas === false
+            ? []
+            : [
+                [tr('API restantes', 'API left'), n(counters.queryLeft)],
+                [tr('NZB restants', 'NZB left'), n(counters.grabLeft)],
+              ]),
+        ]
+      : [
+          [tr('Recherches', 'Searches'), n(metric(r, 'searches'))],
+          ['NZB', n(metric(r, 'grabs'))],
+          [tr('Avec résultats', 'With results'), ratio(r.positive, r.measured), 'good'],
+          [tr('Latence', 'Latency'), n(metric(r, 'ms'), ' ms')],
+          ...(r.quotas === false
+            ? [[tr('Erreurs', 'Errors'), n(metric(r, 'errors'))]]
+            : [[tr('API restantes', 'API left'), n(metric(r, 'api'))]]),
+          [
+            tr('Échéance', 'Expiry'),
+            r.sync?.web?.lifetime && !r.settings.expires ? tr('À vie', 'Lifetime') : date(r.settings.expires),
+          ],
+        ];
+    return `<div class="card ${status && !needsSetup(r) ? 'card--err' : 'card--ok'}">
+      <div class="card-header card-header--2l">
+        <span class="tracker-name-line tracker-name-line--split"><span class="card-name" title="${escape(r.name)}">${logo(r)}${escape(r.name)}</span><span class="tracker-marks-line"></span></span>
+        <div class="card-header-actions">
+          ${button('open', tr('Ouvrir la fiche', 'Open details'), CARD_ICON_FICHE, 'card-fiche-btn')}
+          ${button('edit', tr('Modifier mon abonnement', 'Edit subscription'), '✎', 'card-edit-btn')}
+          ${button('refresh', r.sync?.configured ? tr('Synchroniser', 'Sync') : tr('Actualiser', 'Refresh'), CARD_ICON_REFRESH)}
+        </div>
+      </div>
+      <div class="card-badges"><span class="badge badge-memberclass">Usenet</span>${r.settings.plan ? `<span class="badge badge-memberclass">${escape(r.settings.plan)}</span>` : ''}${status ? `<span class="badge ${needsSetup(r) ? 'badge-memberclass' : 'badge-error'}">${status}</span>` : ''}</div>
+      <div class="stats">${cells.map(([label, value, color]) => statCell(label, escape(value), '', color)).join('')}</div>
+      <div class="card-footer">${tr('Dernière collecte', 'Last collection')} · ${timestamp(r.sync?.at || r.last)}</div>
+    </div>`;
+  }
+  function compact(r) {
+    const status = health(r);
+    const points = r.history
+      .map((x) => ({ day: new Date(x.at).toISOString(), ratio: x.searches }))
+      .sort((a, b) => a.day.localeCompare(b.day));
+    return `<button type="button" class="compact-card" data-item="${escape(r.key)}" aria-expanded="${selected === r.key}">
+      <span class="compact-head">${logo(r)}<strong>${escape(r.name)}</strong></span>
+      <span class="compact-middle"><span><small>${r.standalone ? tr('Échéance', 'Expiry') : tr('Recherches', 'Searches')}</small><b>${r.standalone ? date(r.settings.expires) : n(metric(r, 'searches'))}</b></span><span class="compact-spark">${compactPlot(points)}</span></span>
+      <span class="compact-foot"><span>${r.standalone ? tr('Autonome', 'Standalone') : 'NZB <b>' + n(metric(r, 'grabs')) + '</b>'}</span><span class="${status ? 'warn' : ''}">${status || escape(r.settings.plan) || tr('Actif', 'Active')}</span></span></button>`;
+  }
+  function grid(rows, format) {
+    if (format === 'rows') return table(rows);
+    return `<div class="nz-grid ${format === 'compact' ? 'nz-small' : ''}">${rows.map(format === 'compact' ? compact : tile).join('')}</div>`;
+  }
+  function table(rows) {
+    const cols = [
+      ['name', tr('Indexeur', 'Indexer')],
+      ['plan', tr('Formule', 'Plan')],
+      ['searches', tr('Recherches', 'Searches')],
+      ['hit', tr('Avec résultats', 'With results')],
+      ['grabs', 'NZB'],
+      ['ms', tr('Latence', 'Latency')],
+      ['errors', tr('Erreurs', 'Errors')],
+      ['api', tr('API restantes¹', 'API left¹')],
+      ['expiry', tr('Échéance', 'Expiry')],
+    ];
+    return `<div class="nz-grid grid--rows"><table class="rows-table"><thead><tr><th>${tr('MàJ', 'Update')}</th>${cols.map(([key, label]) => `<th aria-sort="${key === sortKey ? (direction === 1 ? 'ascending' : 'descending') : 'none'}"><button data-order="${key}">${label}${key === sortKey ? (direction === 1 ? ' ↑' : ' ↓') : ''}</button></th>`).join('')}<th>${tr('État', 'Status')}</th></tr></thead><tbody>${rows
+      .map(
+        (r) => `<tr class="row-main">
+      <td><button class="row-refresh" data-action="refresh" data-item="${escape(r.key)}">${tr('MàJ', 'Update')}</button></td>
+      <td class="cell-name"><button class="nz-name" data-item="${escape(r.key)}" aria-expanded="${selected === r.key}">${logo(r)}${escape(r.name)}</button><button class="row-fiche-btn" data-item="${escape(r.key)}">${tr('Fiche', 'Details')}</button></td>
+      <td>${escape(r.settings.plan) || '–'}</td><td>${n(metric(r, 'searches'))}</td><td>${ratio(r.positive, r.measured)}</td>
+      <td>${n(metric(r, 'grabs'))}</td><td>${n(metric(r, 'ms'), ' ms')}</td><td>${n(metric(r, 'errors'))}</td>
+      <td>${n(metric(r, 'api'))}</td><td>${r.sync?.web?.lifetime && !r.settings.expires ? tr('À vie', 'Lifetime') : date(r.settings.expires)}</td>
+      <td class="${health(r) ? 'warn' : 'good'}">${health(r) || tr('Actif', 'Active')}</td></tr>`,
+      )
+      .join(
+        '',
+      )}</tbody></table></div><small>${tr('¹ Dernier relevé du site ou estimation Prowlarr.', '¹ Latest site reading or Prowlarr estimate.')}</small>`;
+  }
+  function compareRows(a, b) {
+    const x = metric(a, sortKey),
+      y = metric(b, sortKey);
+    if (x == null || y == null) return Number(x == null) - Number(y == null);
+    return direction * (typeof x === 'number' ? x - y : x.localeCompare(y, tdLocale(), { numeric: true }));
+  }
+  function display() {
+    const area = root.querySelector('.nz-content');
+    if (!area) return;
+    const rows = dataSet.rows
+      .filter((r) => r.name.toLowerCase().includes(filter.trim().toLowerCase()))
+      .sort(compareRows);
+    const target = rows.find((r) => r.key === selected);
+    const wide = readViewPreference(pref('wide-' + mode));
+    root.classList.toggle('nz-wide', wide === null ? mode === 'compact' : wide === '1');
+    root.querySelector('[data-wide]').checked = root.classList.contains('nz-wide');
+    root.querySelectorAll('[data-format]').forEach((b) => {
+      b.classList.toggle('on', b.dataset.format === mode);
+      b.setAttribute('aria-pressed', String(b.dataset.format === mode));
+    });
+    root.querySelector('.nz-size').hidden = mode !== 'cards';
+    area.classList.toggle('nz-split', !!target);
+    const content = !rows.length
+      ? `<p>${tr('Aucun indexeur trouvé', 'No indexers found')}</p>`
+      : grid(rows, mode);
+    area.innerHTML =
+      `<div class="nz-main">${content}</div>` +
+      (target
+        ? `<aside class="obs nz-side"><button data-close aria-label="${tr('Fermer', 'Close')}">×</button>${card(target, dataSet)}</aside>`
+        : '');
+  }
+  function controls() {
+    const size = clampCardWidthPct(Number(readViewPreference(pref('size'))) || currentCardWidthPct());
+    root.style.setProperty('--card-width', Math.round((CARD_WIDTH_BASE_PX * size) / 100) + 'px');
+    return `<div class="between nz-tools"><div class="row">${formats()
+      .map(([k, label]) => `<button data-format="${k}">${label}</button>`)
+      .join('')}</div>
+    <div class="row"><label class="nz-size">${tr('Taille', 'Size')} <input type="range" min="80" max="160" step="5" data-size value="${size}"></label>
+    <label class="row"><input type="checkbox" data-wide>${tr('Pleine largeur', 'Full width')}</label>
+    <input type="search" data-find aria-label="${tr('Rechercher', 'Search')}" placeholder="${tr('Rechercher…', 'Search…')}" value="${escape(filter)}"></div></div>`;
+  }
+  root.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && selected) root.querySelector('[data-close]')?.click();
+  });
+  root.addEventListener('input', (e) => {
+    if (e.target.matches('[data-find]')) {
+      filter = e.target.value;
+      selected = null;
+      display();
+    }
+    if (e.target.matches('[data-wide]')) {
+      saveViewPreference(pref('wide-' + mode), e.target.checked ? '1' : '0');
+      display();
+    }
+    if (e.target.matches('[data-size]')) {
+      saveViewPreference(pref('size'), e.target.value);
+      root.style.setProperty('--card-width', Math.round((CARD_WIDTH_BASE_PX * e.target.value) / 100) + 'px');
+    }
+  });
+  async function open() {
+    const id = ++version;
+    root.textContent = tr('Chargement…', 'Loading…');
+    try {
+      const data = await api('usenet', { days });
+      if (id !== version) return;
+      mode ??= getMode();
+      dataSet = data;
+      const rows = data.rows,
+        history = rows.flatMap((r) => r.history);
+      const kpi = (title, v) => `<div class="kpi"><small>${title}</small><strong>${v}</strong></div>`;
+      root.innerHTML = `<div class="obs"><div class="stack"><div class="between"><h2>Usenet</h2><div class="row">${[7, 30, 90, 365].map((d) => `<button data-days="${d}" aria-pressed="${days === d}" class="${days === d ? 'on' : ''}">${d} ${tr('j', 'd')}</button>`).join('')}<button data-days="${days}" aria-label="${tr('Actualiser', 'Refresh')}">↻</button></div></div>
+ <div class="between"><a data-panel="settings" href="#/observe">${tr('Collecteurs', 'Collectors')} ↗</a><a href="#/settings/usenet">${tr('Gérer les indexeurs', 'Manage indexers')} ↗</a><a data-panel="compare"  href="#/observe">${tr('Comparer les indexeurs', 'Compare indexers')} ↗</a></div>
+ ${data.invalid ? `<span class="warn">${tr('Profils locaux invalides', 'Invalid local profiles')} · ${data.invalid}</span>` : ''}
+ ${
+   rows.length
+     ? `<div class="metrics">
+ ${kpi(tr('Indexeurs', 'Indexers'), rows.length)}
+ ${kpi(tr('Recherches', 'Searches'), n(history.length ? sum(history, 'searches') : null))}
+ ${kpi(tr('Avec résultats', 'With results'), ratio(sum(rows, 'positive'), sum(rows, 'measured')))}
+ ${kpi(tr('NZB récupérés', 'NZB grabs'), n(history.length ? sum(history, 'grabs') : null))}
+ ${kpi(tr('Terminés confirmés', 'Confirmed completions'), n(sum(rows, 'confirmed') || null))}</div>
+ ${!data.sab ? `<small>${tr('Active un collecteur SABnzbd pour suivre les téléchargements terminés et leur coût.', 'Enable a SABnzbd collector to track completed downloads and their cost.')}</small>` : ''}
+ <details><summary>${tr('Calculs et limites des données', 'Calculations and data limits')}</summary>
+ <p>${tr('Jours UTC. Le taux porte sur les recherches réussies avec un nombre de résultats connu, hors RSS. Les quotas sont estimés selon l’historique Prowlarr. Les exclusivités sont limitées aux indexeurs Usenet des 50 dernières comparaisons réussies de la période.', 'UTC days. Hit rate uses successful searches with known result counts, excluding RSS. Quotas are estimates from Prowlarr history. Exclusives cover Usenet indexers in the latest 50 successful comparisons in this period.')}</p>
+ <p>${tr('Le coût est calculé au prorata du prix annuel sur la période, uniquement pour les téléchargements SABnzbd associés par identifiant. Les correspondances par titre ou domaine sont probables. Une valeur absente reste inconnue.', 'Cost uses the prorated annual price for the selected period and SABnzbd completions matched by ID only. Title or host matches are probable. Missing values are unknown.')}</p>
+ <p>${tr('Conservation en jours (détails / agrégats)', 'Retention in days (details / summaries)')} · ${data.raw} / ${data.summary}</p></details>
+ ${controls()}`
+     : `<p class="panel">${tr('Ajoute un indexeur dans Configuration ou lance une collecte Prowlarr.', 'Add an indexer in Settings or run a Prowlarr collection.')}</p>`
+ }</div></div><div class="nz-content"></div>`;
+      if (rows.length) {
+        display();
+        fillIcons(root, data);
+      }
+      if (jump) {
+        reveal(jump);
+        jump = null;
+      }
+    } catch {
+      if (id === version)
+        root.innerHTML = `<button data-days="${days}">${tr('Chargement impossible. Réessayer', 'Load failed. Retry')}</button>`;
+    }
+  }
+  root.addEventListener('click', async (e) => {
+    const choice = e.target.closest('[data-format],[data-order],[data-item],[data-close]');
+    if (choice) {
+      const { format, order, item } = choice.dataset;
+      if (choice.dataset.action === 'refresh') return refresh(choice, dataSet);
+      const previous = selected;
+      if (format) {
+        mode = format;
+        selected = null;
+        saveViewPreference(pref('view'), mode);
+      } else if (order) {
+        direction = sortKey === order ? -direction : ['name', 'plan', 'expiry'].includes(order) ? 1 : -1;
+        sortKey = order;
+      } else selected = item && (item !== selected || choice.dataset.action === 'edit') ? item : null;
+      display();
+      if (item && selected) reveal(choice.dataset.action);
+      else if (order) root.querySelector('[data-order="' + order + '"]')?.focus();
+      else if (previous && !format)
+        Array.from(root.querySelectorAll('[data-item]'))
+          .find((el) => el.dataset.item === previous)
+          ?.focus();
+      return;
+    }
+    const btn = e.target.closest('[data-sync]');
+    if (btn) {
+      if (
+        (btn.dataset.sync === 'usenetForget' || btn.dataset.enable === 'false') &&
+        !confirm(
+          tr('Effacer les accès enregistrés pour cette fiche ?', 'Clear saved credentials for this card?'),
+        )
+      )
+        return;
+      btn.disabled = true;
+      try {
+        await api(btn.dataset.sync, {
+          key: btn.dataset.key,
+          auto: btn.dataset.auto === 'true',
+          enabled: btn.dataset.enable === 'true',
+        });
+        await open();
+      } catch {
+        btn.disabled = false;
+        btn.textContent = tr('Échec. Réessayer', 'Failed. Retry');
+      }
+      return;
+    }
+    const target = e.target.closest('[data-days],[data-panel]');
+    if (target?.dataset.days) {
+      days = Number(target.dataset.days);
+      open();
+    }
+    if (target?.dataset.panel) window.tdObserve.selectPanel(target.dataset.panel);
+  });
+  root.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = e.target,
+      account = {};
+    if (!form.dataset.host)
+      for (const [k, v] of new FormData(form))
+        if (v.trim()) account[k] = ['plan', 'expires'].includes(k) ? v.trim() : Number(v);
+    form.querySelector('button').disabled = true;
+    try {
+      if (form.dataset.host) {
+        const { auto, ...login } = Object.fromEntries(new FormData(form));
+        await api('usenetConfigure', { key: form.dataset.key, host: form.dataset.host, auto: !!auto, login });
+        form.reset();
+      } else await api('usenetAccount', { key: form.dataset.key, account });
+      if (form.isConnected) await open();
+    } catch {
+      form.querySelector('[role=status]').textContent = tr(
+        'Enregistrement impossible. Vérifie les champs.',
+        'Save failed. Check the fields.',
+      );
+      form.querySelector('button').disabled = false;
+    }
+  });
+  const toggle = document.getElementById('nz-toggle'),
+    mixed = document.getElementById('nz-mixed');
+  function reveal(action) {
+    const editor = root.querySelector('[data-editor]');
+    const form = root.querySelector('form[data-host]');
+    if (action === 'connect' && form) {
+      form.closest('details').open = true;
+      form.querySelector('input')?.focus();
+    } else if (action === 'edit' && editor) {
+      editor.open = true;
+      editor.querySelector('input')?.focus();
+    } else root.querySelector('[data-close]')?.focus();
+  }
+  async function refresh(button, data) {
+    button.disabled = true;
+    const key = button.dataset.item;
+    try {
+      if (data.rows.find((r) => r.key === key)?.sync?.configured) await api('usenetSync', { key });
+      if (mixed.contains(button)) await dashboard(presentationMode);
+      else if (root.contains(button)) await open();
+    } catch {
+      button.textContent = '!';
+      button.title = tr('Échec de la synchronisation', 'Sync failed');
+    } finally {
+      button.disabled = false;
+    }
+  }
+  let revision = 0,
+    jump,
+    mixedData;
+  function renderMixed() {
+    if (!mixedData || mixed.hidden) return;
+    const rows = mixedData.rows;
+    mixed.innerHTML =
+      `<div class="obs"><div class="between"><h2>Usenet · ${tr('30 jours', '30 days')}</h2><a href="#/usenet">${tr('Tous les indexeurs', 'All indexers')} →</a></div></div>` +
+      (rows.length ? grid(rows, viewMode) : `<p>${tr('Aucun indexeur trouvé', 'No indexers found')}</p>`);
+  }
+  async function dashboard(presentation) {
+    const id = ++revision;
+    toggle.hidden = presentation;
+    const enabled = !presentation && readViewPreference(pref('mixed')) === '1';
+    toggle.setAttribute('aria-pressed', String(enabled));
+    toggle.textContent = enabled ? '✓ Usenet' : '+ Usenet';
+    mixed.hidden = !enabled;
+    if (!enabled) {
+      mixedData = null;
+      mixed.replaceChildren();
+      return;
+    }
+    try {
+      const data = await api('usenet', { days: 30 });
+      if (id !== revision) return;
+      data.rows.sort(compareRows);
+      mixedData = data;
+      renderMixed();
+      fillIcons(mixed, data);
+    } catch {
+      if (id === revision) {
+        mixedData = null;
+        mixed.textContent = tr('Usenet indisponible', 'Usenet unavailable');
+      }
+    }
+  }
+  toggle.addEventListener('click', () => {
+    saveViewPreference(pref('mixed'), toggle.getAttribute('aria-pressed') === 'true' ? '0' : '1');
+    dashboard(false);
+  });
+  mixed.addEventListener('click', (e) => {
+    const order = e.target.closest('[data-order]')?.dataset.order;
+    if (order) {
+      direction = sortKey === order ? -direction : ['name', 'plan', 'expiry'].includes(order) ? 1 : -1;
+      sortKey = order;
+      mixedData.rows.sort(compareRows);
+      renderMixed();
+      return;
+    }
+    const item = e.target.closest('[data-item]');
+    if (!item) return;
+    filter = '';
+    if (item.dataset.action === 'refresh') return refresh(item, mixedData);
+    selected = item.dataset.item;
+    jump = item.dataset.action || 'open';
+    location.hash = '/usenet';
+  });
+  const config = document.getElementById('nz-settings');
+  async function settings() {
+    config.textContent = tr('Chargement…', 'Loading…');
+    try {
+      const data = await api('usenetSettings');
+      const options = data.options.filter((o) => !o.added && !o.imported);
+      config.innerHTML = `<div class="stack">
+        <div class="between"><h2>${tr('Indexeurs Usenet', 'Usenet indexers')}</h2><a href="#/usenet">${tr('Voir les cartes', 'View cards')} →</a></div>
+        <div class="panel stack">
+          <h3>${tr('Ajouter un indexeur', 'Add an indexer')}</h3>
+          <p>${tr('Les indexeurs Prowlarr sont importés automatiquement. Ajoute ici un compte autonome pour suivre son abonnement sans historique de recherches.', 'Prowlarr indexers appear automatically. Add a standalone account here to track a subscription without search history.')}</p>
+          ${options.length ? `<form class="row"><select name="site" aria-label="${tr('Indexeur', 'Indexer')}">${options.map((o) => `<option value="${escape(o.id)}">${escape(o.name)}</option>`).join('')}</select><button class="cta">${tr('Ajouter', 'Add')}</button></form>` : tr('Tous les indexeurs disponibles sont déjà présents.', 'All available indexers have been added.')}
+          <small>${tr('Pour un autre site, ajoute un profil JSON dans config/usenet ou utilise', 'For another site, add a JSON profile to config/usenet or use')} <a href="#/observe" data-sources>${tr('les collecteurs', 'collectors')}</a>.</small>
+          ${data.invalid ? `<strong class="warn">${tr('Profils invalides', 'Invalid profiles')} · ${data.invalid}</strong>` : ''}
+        </div>
+        <div class="panel stack">
+          <div class="between"><h3>${tr('Indexeurs actifs', 'Active indexers')}</h3><button data-icons>${tr('Rafraîchir les logos', 'Refresh logos')}</button></div>
+          <small>${tr('Les logos intégrés passent par le proxy global, sans identifiants.', 'Built-in logos use the global proxy without account credentials.')}</small>
+          ${data.active
+            .map(
+              (row) => `<div class="between"><strong>${escape(row.name)}</strong><div class="row">
+             <small>${row.standalone ? tr('Autonome', 'Standalone') : 'Prowlarr'}</small>
+             <button data-configure="${escape(row.key)}">${tr('Configurer', 'Configure')}</button>
+             ${row.standalone ? `<button data-remove="${escape(row.key.slice(4))}">${tr('Retirer', 'Remove')}</button>` : ''}
+          </div></div>`,
+            )
+            .join('')}
+        </div><span role="status"></span></div>`;
+    } catch {
+      config.textContent = tr('Chargement impossible', 'Load failed');
+    }
+  }
+  function showAccount(key) {
+    selected = key;
+    filter = '';
+    jump = 'connect';
+    location.hash = '/usenet';
+  }
+  async function toggleSite(id, enabled, button) {
+    button.disabled = true;
+    try {
+      await api('usenetToggle', { id, enabled });
+      if (enabled) showAccount('web:' + id);
+      else await settings();
+    } catch {
+      config.querySelector('[role=status]').textContent = tr(
+        'Modification impossible. Recharge la page.',
+        'Change failed. Reload the page.',
+      );
+    } finally {
+      button.disabled = false;
+    }
+  }
+  config.addEventListener('submit', (e) => {
+    e.preventDefault();
+    toggleSite(new FormData(e.target).get('site'), true, e.target.querySelector('button'));
+  });
+  config.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-sources]')) window.tdObserve.selectPanel('settings');
+    const button = e.target.closest('button');
+    if (!button) return;
+    if (button.dataset.configure) showAccount(button.dataset.configure);
+    if (
+      button.dataset.remove &&
+      confirm(
+        tr(
+          'Retirer ce compte et effacer ses accès et son abonnement enregistrés ?',
+          'Remove this account and clear its saved credentials and subscription?',
+        ),
+      )
+    )
+      await toggleSite(button.dataset.remove, false, button);
+    if (button.hasAttribute('data-icons')) {
+      const status = config.querySelector('[role=status]');
+      button.disabled = true;
+      status.textContent = tr('Récupération des logos…', 'Fetching logos…');
+      try {
+        const result = await api('usenetIcons', { force: true });
+        status.textContent =
+          tr('Logos disponibles', 'Available logos') + ' · ' + result.available + ' / ' + result.total;
+      } catch {
+        status.textContent = tr('Vérifie le proxy.', 'Check the proxy.');
+      } finally {
+        button.disabled = false;
+      }
+    }
+  });
+  window.tdUsenet = { open, dashboard, renderMixed, settings };
+})();
