@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { chromium, errors, type BrowserContext, type Page } from 'playwright';
+import { observeTurnstile } from './turnstileDiagnostics.js';
 import { resolveProxyForTracker, toSshConfig } from './proxy.js';
 import { getSshLocalEndpoint } from './sshTunnel.js';
 import { selectUserAgent } from './userAgent.js';
@@ -680,6 +681,21 @@ async function ensureLoggedIn(
     throw new Error(`Cookie de session refusé ou expiré ; renseigner username/password ou remplacer le cookie${suffix}`);
   }
 
+  const diagnostics = observeTurnstile(page);
+  try {
+    await loginWithBrowser(tracker, credentials, page, diagnostics, overrides);
+  } finally {
+    diagnostics.stop();
+  }
+}
+
+async function loginWithBrowser(
+  tracker: TrackerConfig,
+  credentials: { username: string; password: string },
+  page: Page,
+  diagnostics: ReturnType<typeof observeTurnstile>,
+  overrides?: BrowserFetchOverrides,
+): Promise<void> {
   const loginUrl = resolveUrl(tracker.baseUrl, tracker.login.url);
   // 'commit' = on attend juste les headers HTTP, puis les waits explicites ci-dessous
   // s'occupent du DOM (plus robuste pour les sites lourds en JS / proxy lent)
@@ -777,11 +793,8 @@ async function ensureLoggedIn(
   const turnstile = await waitForTurnstile(page, tracker);
   trace(tracker, page, `Turnstile: ${turnstile}`);
   if (turnstile === 'missing') {
-    // Sans jeton, le site refuse le formulaire : inutile de perdre une minute en
-    // tentatives de soumission. On échoue tout de suite avec un dump.
-    const dump = writeBrowserDump(tracker, page.url(), await safeContent(page), 'turnstile');
-    const suffix = dump ? ` - dump: ${dump}` : '';
-    throw new Error(`Vérification Cloudflare Turnstile non validée par le navigateur (pas de jeton après 30 s)${suffix}`);
+    // Le formulaire peut contenir des identifiants. Ne pas en enregistrer le HTML.
+    throw new Error(diagnostics.message());
   }
   if (['kufirc', 'happyfappy', 'empornium'].includes(tracker.id)) {
     await page.waitForFunction(
