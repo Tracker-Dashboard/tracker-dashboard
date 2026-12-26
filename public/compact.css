@@ -61,7 +61,9 @@
 .dashboard-wide > .settings-layout,
 .dashboard-wide #dashboard-body.compact-layout,
 .dashboard-wide #grid { width: 100%; }
-.dashboard-wide #dashboard-body:not(.compact-layout) #grid:not(.grid--rows) {
+.dashboard-wide #dashboard-body:not(.compact-layout) #grid:not(.grid--rows),
+.dashboard-wide .nz-grid:not(.nz-small, .grid--rows),
+.nz-wide .nz-grid:not(.nz-small, .grid--rows) {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--card-width, 320px)), 1fr));
 }
 
@@ -72,7 +74,7 @@
   gap: 18px;
   min-width: 0;
 }
-.compact-layout #grid {
+.compact-layout #grid, .nz-grid.nz-small {
   flex: 1;
   min-width: 0;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));

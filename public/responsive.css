@@ -56,7 +56,7 @@
 /* ── 3. Grid & Cards ────────────────────────────────────────── */
 
 @media (max-width: 760px) {
-  #grid, #beta-grid {
+  #grid, #beta-grid, .nz-grid {
     grid-template-columns: 1fr;
     width: 100%;
     gap: 12px;

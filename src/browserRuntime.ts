@@ -1,3 +1,4 @@
+import {renderReadings} from './browserReadings.js';
 // Runtime navigateur externe `tracker-dashboard-browser`.
 //
 // Service HTTP interne, sans accès à la base : il reçoit de l'app principale tout
@@ -97,6 +98,11 @@ app.get('/version', async (_req, res) => {
     chromiumVersion: await chromiumVersion(executable),
     cloakbrowser: await cloakbrowserInfo(),
   });
+});
+
+app.post('/readings',async(req,res)=>{
+ try{res.json({ok:true,fields:await renderReadings(req.body)})}
+ catch{res.status(422).json({ok:false,error:'Unavailable'})}
 });
 
 app.post('/fetch', async (req, res) => {
