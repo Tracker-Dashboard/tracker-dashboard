@@ -118,6 +118,10 @@ try {
     assert.deepEqual(r.comparison, { samples: 1, unique: 1, shared: 1 });
     assert.equal(r.cost, days / 10);
   }
+  updateAccount('p:1', { queries: 12 });
+  const before = usenet(7).rows[0].queryLeft;
+  save(p, { events: [{...events[0], key: 'cached', cached: true, results: undefined }], catalog, state: {} });
+  assert.equal(usenet(7).rows[0].queryLeft, before);
   sql('DROP TABLE obs_search').run();
   migrate();
   assert.equal(usenet(7).rows[0].measured, 2);
@@ -160,7 +164,7 @@ try {
     ],
     [42, 4, 1, '2027-01-02'],
   );
-  const { collectAccount, apiValues, webValues, configureAccount, info, siteFor } = await import(
+  const { collectAccount, apiValues, webValues, configureAccount, syncAccount, info, siteFor } = await import(
     '../dist/observe/usenetAccounts.js'
   );
   const { accountAction, indexerSettings } = await import('../dist/observe/usenet.js');
@@ -332,7 +336,33 @@ try {
   assert.match(calls[2].headers.Cookie, /sid=test-session/);
   await collectAccount(remote, login, mock);
   assert.equal(calls.length, 4);
-  configureAccount('p:1', remote, login, true);
+  const { default: axios } = await import('axios');
+  const previousAdapter = axios.defaults.adapter;
+  try {
+    axios.defaults.adapter = mock.request;
+    await configureAccount('p:1', remote, login, true);
+    const previous = getJsonSetting('usenet.sync.p:1', null);
+    assert.equal(previous.web.plan, 'VIP');
+    assert.equal(await syncAccount('p:1', remote, true), false);
+    await assert.rejects(configureAccount('p:1', remote, login, true, () => false));
+    assert.deepEqual(getJsonSetting('usenet.sync.p:1', null), previous);
+    axios.defaults.adapter = async () => { throw Error('unavailable'); };
+    await assert.rejects(configureAccount('p:1', remote, { cookie: 'sid=bad' }, false));
+    assert.deepEqual(getJsonSetting('usenet.sync.p:1', null), previous);
+    await syncAccount('p:1', remote);
+    const failed = info('p:1', remote);
+    assert.equal(failed.auto, false);
+    assert.equal(failed.at, previous.at);
+    assert.ok(failed.failedAt >= previous.at);
+    assert.deepEqual(failed.web, previous.web);
+    assert.equal(failed.webError, true);
+    axios.defaults.adapter = mock.request;
+    await syncAccount('p:1', remote);
+    assert.equal(info('p:1', remote).failedAt, undefined);
+    assert.equal(info('p:1', remote).auto, false);
+  } finally {
+    axios.defaults.adapter = previousAdapter;
+  }
   assert.doesNotMatch(
     JSON.stringify(info('p:1', remote)) +
       JSON.stringify(usenet(7)) +
@@ -389,7 +419,7 @@ try {
     2,
   );
   const tabula = siteFor('tabula-rasa.pw');
-  assert.throws(() => configureAccount('demo', tabula, { cookie: 'sample' }, true));
+  await assert.rejects(configureAccount('demo', tabula, { cookie: 'sample' }, true));
   const oldLogin = { apiKey: 'sample', cookie: 'previous=test' };
   let apiCalls = 0;
   const tabulaQuota = await collectAccount(tabula, oldLogin, {

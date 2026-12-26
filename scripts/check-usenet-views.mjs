@@ -105,6 +105,7 @@ const data = {
       });
       page.setDefaultTimeout(3000);
       let added = false,
+        presenting = false,
         empty = false;
       const errors = [];
       page.on('pageerror', (e) => errors.push(e.message));
@@ -145,6 +146,7 @@ const data = {
           });
         if (route === '/api/observe') {
           const { action, id, enabled } = r.request().postDataJSON();
+          if (presenting) return r.fulfill({ json: { presentation: true } });
           if (action === 'usenetSettings')
             return r.fulfill({ json: { options: [{ id: 'sample', name: 'Sample' }], active: data.rows } });
           if (action === 'usenetToggle') {
@@ -294,6 +296,14 @@ const data = {
       await root.locator('[data-days="7"]').click();
       await root.locator('p.panel').waitFor();
       assert.equal(await root.locator('[data-format]').count(), 0);
+      presenting = true;
+      await page.evaluate(() => window.tdUsenet.open());
+      await page.evaluate(() => window.tdUsenet.settings());
+      await page.evaluate(() => window.tdUsenet.dashboard(false));
+      assert.match(await root.innerText(), /pr[eé]sentation/);
+      assert.match(await settings.textContent(), /pr[eé]sentation/);
+      assert(await mixed.isHidden());
+      assert.equal(await mixed.locator('[data-item]').count(), 0);
       assert.deepEqual(errors, []);
       console.log(width, lang, 'OK');
       await page.close();

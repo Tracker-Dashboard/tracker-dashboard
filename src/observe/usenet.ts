@@ -351,7 +351,9 @@ export async function accountAction(b: any) {
   if (b.action === 'usenetSchedule') return changeSchedule(c.key, site, b.auto);
   if (b.action === 'usenetConfigure') {
     requireValid(b.host === accountTarget(site));
-    configureAccount(c.key, site, b.login, b.auto);
+    return configureAccount(c.key, site, b.login, b.auto, () =>
+      catalog().some((current) => current.key === c.key && current.host === c.host && current.enabled && !current.disabled),
+    );
   }
   await syncAccount(c.key, site);
 }
@@ -440,7 +442,8 @@ export function usenet(days: number) {
     count(*) FILTER(WHERE kind IN ('search','rss')) queries,count(*) FILTER(WHERE kind='grab') grabs,
     count(*) FILTER(WHERE kind IN ('search','rss') AND at>?) hourlyQueries,
     count(*) FILTER(WHERE kind='grab' AND at>?) hourlyGrabs
-    FROM obs_events WHERE at>? AND at<=? AND kind IN ('search','rss','grab') GROUP BY source,idx`).all(
+    FROM obs_events WHERE at>? AND at<=? AND kind IN ('search','rss','grab')
+    AND (kind='grab' OR json_extract(details,'$.cached') IS NOT 1) GROUP BY source,idx`).all(
         now - hour,
         now - hour,
         now - day,

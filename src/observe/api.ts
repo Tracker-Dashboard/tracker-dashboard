@@ -277,6 +277,11 @@ export function install(app: Express, notify: (count: number) => Promise<void>) 
     try {
       requireValid(req.is('application/json') && req.headers['x-td-observe'] === '1');
       const b = req.body;
+      if (typeof b.action === 'string' && b.action.startsWith('usenet') &&
+          getJsonSetting('presentationMode', { enabled: false }).enabled) {
+        if (b.action === 'usenet' || b.action === 'usenetSettings') return res.json({ presentation: true });
+        return res.status(403).json({ ok: false });
+      }
       switch (b.action) {
         case 'usenetSettings':
           return res.json(indexerSettings());

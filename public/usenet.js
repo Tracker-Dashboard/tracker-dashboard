@@ -36,8 +36,8 @@
     ])
       if (w[key]) field(tr(fr, en), date(w[key]));
     for (const [key, fr, en] of [
-      ['queryUsed', 'Appels API du site', 'Site API usage'],
-      ['grabUsed', 'NZB du site', 'Site NZB usage'],
+      ['queryUsed', 'Appels API sur le profil', 'Profile API usage'],
+      ['grabUsed', 'NZB sur le profil', 'Profile NZB usage'],
       ['totalGrabs', 'Total NZB du compte', 'Lifetime NZB grabs'],
       ['invites', 'Invitations restantes', 'Invites left'],
       ['comments', 'Commentaires', 'Comments'],
@@ -83,6 +83,8 @@
     const button = (action, label) =>
       `<button type="button" data-auto="${!s.auto}" data-sync="${action}" data-key="${escape(r.key)}">${label}</button>`;
     const live = { ...s.web, ...s.api };
+    const source = s.api?.queries ? 'API' : tr('Profil', 'Profile');
+    const grabsSource = s.api?.grabs ? 'API' : tr('Profil', 'Profile');
     const issue = {
       verification: tr('Vérification manuelle demandée.', 'Manual verification required.'),
       throttle: tr('Limite de requêtes atteinte.', 'Request limit reached.'),
@@ -94,13 +96,14 @@
       `<label>${label}<input name="${k}" type="${type}" autocomplete="${type === 'password' ? 'new-password' : 'off'}"></label>`;
     return `<div class="stack">
     ${s.at ? `<small>${escape(s.host)} · ${timestamp(s.at)} · ${s.auto ? tr('Chaque jour', 'Daily') : tr('Manuel', 'Manual')}</small>` : ''}
+    ${s.failedAt ? `<small class="warn">${tr('Échec de la collecte', 'Sync failed')} · ${timestamp(s.failedAt)}${s.at ? tr(' · Dernier relevé conservé', ' · Last reading retained') : ''}</small>` : ''}
     ${s.apiError ? `<strong class="warn">${tr('API indisponible ou compteurs absents', 'API unavailable or counters missing')}</strong>` : ''}
     ${s.webError ? `<strong class="warn">${tr('Connexion à vérifier. Contrôle le proxy et la session.', 'Check login, proxy and session.')}</strong>` : ''}
-    ${s.web || s.readings ? `<small class="good">${tr('Session vérifiée', 'Session verified')}</small>` : ''}
+    ${!s.webError && (s.web || s.readings) ? `<small class="good">${tr('Session vérifiée', 'Session verified')}</small>` : ''}
     ${
       r.quotas !== false && (live.queries || live.grabs || live.unlimited)
-        ? `<dl>${live.queries ? `<div><dt>${tr('Site · API restantes', 'Site · API left')}</dt><dd>${quota(live.queryLeft, live.queries)}</dd></div>` : ''}
-    ${live.grabs || live.unlimited ? `<div><dt>${tr('Site · NZB restants', 'Site · NZB left')}</dt><dd>${live.unlimited ? tr('Illimité', 'Unlimited') : quota(live.grabLeft, live.grabs)}</dd></div>` : ''}</dl>`
+        ? `<dl>${live.queries ? `<div><dt>${tr('Appels restants', 'Calls left')} (${source})</dt><dd>${quota(live.queryLeft, live.queries)}</dd></div>` : ''}
+    ${live.grabs || live.unlimited ? `<div><dt>${tr('NZB restants', 'NZB left')} (${grabsSource})</dt><dd>${live.unlimited ? tr('Illimité', 'Unlimited') : quota(live.grabLeft, live.grabs)}</dd></div>` : ''}</dl>`
         : ''
     }
     ${s.partial ? `<small class="warn">${tr('Profil incomplet.', 'Incomplete profile.')} ${escape(issue)}${Number.isInteger(s.profileStatus) ? ' (HTTP ' + s.profileStatus + ')' : ''}</small>` : ''}
@@ -114,7 +117,7 @@
     ${s.form ? `<div class="fields">${field('username', s.emailLogin ? tr('Adresse e-mail', 'Email address') : tr('Identifiant', 'Username'), s.emailLogin ? 'email' : 'text')}${field('password', tr('Mot de passe', 'Password'))}</div>` : ''}
     ${s.apiOnly ? '' : field('cookie', s.rendered ? tr('Valeur du cookie de session', 'Session cookie value') : tr('Cookie de session', 'Session cookie'))}
     <label class="row"><input type="checkbox" name="auto">${tr('Synchroniser chaque jour. Arrêt en cas d’échec.', 'Sync daily. Stop on failure.')}</label>
-    <small>${tr('Enregistrer remplace tous les accès de cette fiche. Les champs laissés vides seront effacés.', 'Saving replaces all credentials on this card. Blank fields will be cleared.')}</small>
+    <small>${tr('Un test réussi remplace tous les accès de cette fiche. Les champs laissés vides seront effacés.', 'A successful test replaces all credentials on this card. Blank fields will be cleared.')}</small>
     <button class="cta">${tr('Enregistrer et tester', 'Save and test')}</button><span role="status"></span></form>
     </details><span role="status"></span></div>`;
   }
@@ -531,12 +534,22 @@
       root.style.setProperty('--card-width', Math.round((CARD_WIDTH_BASE_PX * e.target.value) / 100) + 'px');
     }
   });
+  const hiddenMessage = () => tr(
+    'Les comptes Usenet sont masqués en mode présentation.',
+    'Usenet accounts are hidden in presentation mode.',
+  );
   async function open() {
     const id = ++version;
     root.textContent = tr('Chargement…', 'Loading…');
     try {
       const data = await api('usenet', { days });
       if (id !== version) return;
+      if (data.presentation) {
+        dataSet = null;
+        selected = jump = null;
+        root.textContent = hiddenMessage();
+        return;
+      }
       mode ??= getMode();
       dataSet = data;
       const rows = data.rows,
@@ -555,7 +568,7 @@
  ${kpi(tr('Terminés confirmés', 'Confirmed completions'), n(sum(rows, 'confirmed') || null))}</div>
  ${!data.sab ? `<small>${tr('Active un collecteur SABnzbd pour suivre les téléchargements terminés et leur coût.', 'Enable a SABnzbd collector to track completed downloads and their cost.')}</small>` : ''}
  <details><summary>${tr('Calculs et limites des données', 'Calculations and data limits')}</summary>
- <p>${tr('Jours UTC. Le taux porte sur les recherches réussies avec un nombre de résultats connu, hors RSS. Les quotas sont estimés selon l’historique Prowlarr. Les exclusivités sont limitées aux indexeurs Usenet des 50 dernières comparaisons réussies de la période.', 'UTC days. Hit rate uses successful searches with known result counts, excluding RSS. Quotas are estimates from Prowlarr history. Exclusives cover Usenet indexers in the latest 50 successful comparisons in this period.')}</p>
+ <p>${tr('Jours UTC. Le taux porte sur les recherches réussies avec un nombre de résultats connu, hors RSS. Les jauges privilégient les relevés du site. Les estimations Prowlarr (≈) excluent les recherches en cache. Les exclusivités sont limitées aux indexeurs Usenet des 50 dernières comparaisons réussies de la période.', 'UTC days. Hit rate uses successful searches with known result counts, excluding RSS. Meters prefer site readings. Prowlarr estimates (≈) exclude cached searches. Exclusives cover Usenet indexers in the latest 50 successful comparisons in this period.')}</p>
  <p>${tr('Le coût est calculé au prorata du prix annuel sur la période, uniquement pour les téléchargements SABnzbd associés par identifiant. Les correspondances par titre ou domaine sont probables. Une valeur absente reste inconnue.', 'Cost uses the prorated annual price for the selected period and SABnzbd completions matched by ID only. Title or host matches are probable. Missing values are unknown.')}</p>
  <p>${tr('Conservation en jours (détails / agrégats)', 'Retention in days (details / summaries)')} · ${data.raw} / ${data.summary}</p></details>
  ${controls()}`
@@ -643,10 +656,10 @@
       } else await api('usenetAccount', { key: form.dataset.key, account });
       if (form.isConnected) await open();
     } catch {
-      form.querySelector('[role=status]').textContent = tr(
-        'Enregistrement impossible. Vérifie les champs.',
-        'Save failed. Check the fields.',
-      );
+      form.querySelector('[role=status]').textContent = form.dataset.host
+        ? tr('Test échoué. Vérifie les accès et le proxy. Configuration inchangée.',
+             'Test failed. Check credentials and proxy. Configuration unchanged.')
+        : tr('Enregistrement impossible. Vérifie les champs.', 'Save failed. Check the fields.');
       form.querySelector('button').disabled = false;
     }
   });
@@ -702,6 +715,7 @@
     try {
       const data = await api('usenet', { days: 30 });
       if (id !== revision) return;
+      if (data.presentation) return dashboard(true);
       data.rows.sort(compareRows);
       mixedData = data;
       renderMixed();
@@ -739,6 +753,10 @@
     config.textContent = tr('Chargement…', 'Loading…');
     try {
       const data = await api('usenetSettings');
+      if (data.presentation) {
+        config.textContent = hiddenMessage();
+        return;
+      }
       const options = data.options.filter((o) => !o.added && !o.imported);
       config.innerHTML = `<div class="stack">
         <div class="between"><h2>${tr('Indexeurs Usenet', 'Usenet indexers')}</h2><a href="#/usenet">${tr('Voir les cartes', 'View cards')} →</a></div>

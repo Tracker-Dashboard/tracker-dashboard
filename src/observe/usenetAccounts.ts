@@ -96,6 +96,7 @@ type State = {
   secret: string;
   auto: boolean;
   at?: number;
+  failedAt?: number;
   api?: Values;
   web?: Values;
   apiError?: boolean;
@@ -125,6 +126,7 @@ export function info(key: string, site: Site) {
     configured: !!s,
     auto: s?.auto,
     at: s?.at,
+    failedAt: s?.failedAt,
     readings: s?.readings,
     api: s?.api,
     web: s?.web,
@@ -138,7 +140,9 @@ export function info(key: string, site: Site) {
   };
 }
 const busy = new Set<string>();
-export function configureAccount(key: string, site: Site, input: Login, auto: boolean) {
+export async function configureAccount(
+  key: string, site: Site, input: Login, auto: boolean, stillCurrent: () => boolean = () => true,
+) {
   requireValid(
     !busy.has(key) && busy.size < 2 && typeof auto === 'boolean' && input && typeof input === 'object',
   );
@@ -155,7 +159,21 @@ export function configureAccount(key: string, site: Site, input: Login, auto: bo
   requireValid((!login.username && !login.password) || (site.login && login.username && login.password));
   if (site.host === 'triboo.top') requireValid(/^PHPSESSID=[a-zA-Z0-9,-]+$/.test(login.cookie || ''));
   requireValid(login.apiKey || login.cookie || login.username);
-  setJsonSetting(storage(key), { site: site.host, secret: seal(JSON.stringify(login)), auto });
+  // The old record must survive a bad replacement, a proxy outage or an interrupted login.
+  busy.add(key);
+  try {
+    const snapshot = await collectAccount(site, login);
+    requireValid(!snapshot.webError && !snapshot.apiError && stillCurrent());
+    setJsonSetting(storage(key), {
+      site: site.host,
+      secret: seal(JSON.stringify(login)),
+      auto,
+      at: Date.now(),
+      ...snapshot,
+    });
+  } finally {
+    busy.delete(key);
+  }
 }
 export function changeSchedule(key: string, site: Site, auto: boolean) {
   const s = state(key, site);
@@ -397,7 +415,7 @@ export async function syncAccount(key: string, site: Site, scheduled = false) {
     try {
       login = JSON.parse(open(s.secret)) as Login;
     } catch {
-      setJsonSetting(storage(key), { ...s, auto: false, webError: true });
+      setJsonSetting(storage(key), { ...s, auto: false, failedAt: Date.now(), webError: true });
       return true;
     }
     let snapshot: Partial<State>;
@@ -406,7 +424,11 @@ export async function syncAccount(key: string, site: Site, scheduled = false) {
     } catch {
       snapshot = { apiError: !!login.apiKey, webError: !!(login.cookie || login.username) };
     }
-    if (state(key, site)?.secret === s.secret)
+    if (state(key, site)?.secret !== s.secret) return false;
+    if (!snapshot.api && !snapshot.web && !snapshot.readings) {
+      // Keep the original timestamp. Never present a failed poll as a fresh reading.
+      setJsonSetting(storage(key), { ...s, ...snapshot, failedAt: Date.now(), auto: false });
+    } else {
       setJsonSetting(storage(key), {
         site: site.host,
         secret: seal(JSON.stringify(login)),
@@ -414,6 +436,7 @@ export async function syncAccount(key: string, site: Site, scheduled = false) {
         auto: s.auto && !snapshot.webError && !snapshot.apiError,
         ...snapshot,
       });
+    }
     return true;
   } finally {
     busy.delete(key);

@@ -427,6 +427,12 @@ try {
         body: JSON.stringify({ action, ...b }),
       })
     ).json();
+  setJsonSetting('presentationMode', { enabled: true });
+  assert.deepEqual(await api('usenet', { days: 7 }), { presentation: true });
+  assert.deepEqual(await api('usenetSettings'), { presentation: true });
+  assert.deepEqual(await api('usenetIcons'), { ok: false });
+  setJsonSetting('presentationMode', { enabled: false });
+  assert.ok(Array.isArray((await api('usenet', { days: 7 })).rows));
   const url = 'http://10.100.100.100';
   const service = {
     type: 'qui',
