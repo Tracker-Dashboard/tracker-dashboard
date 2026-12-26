@@ -21,6 +21,10 @@
   background: var(--wash);
   font: 600 15px var(--mono);
 }
+#usenet article img.badge {
+  padding: 4px;
+  object-fit: contain;
+}
 #usenet dl,
 #usenet .fields {
   display: grid;

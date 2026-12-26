@@ -45,6 +45,7 @@ const data = {
     const measured = history.reduce((a, x) => a + x.searches, 0);
     return {
       name,
+      icon: i === 0 ? '/logo.png' : undefined,
       monogram: ['AH', 'NF', 'NP', 'TR', 'UC', 'AT', 'OR', 'NV'][i],
       history,
       key: 's:' + i,
@@ -190,6 +191,14 @@ const data = {
         {
           await root.locator('[data-item]:not([data-action=refresh],.row-fiche-btn)').first().click();
           await root.locator('.nz-side').waitFor();
+          const badge = root.locator('.nz-side img.badge');
+          await badge.waitFor();
+          assert(
+            await badge.evaluate((img) => {
+              const style = getComputedStyle(img);
+              return style.objectFit === 'contain' && style.paddingLeft === style.paddingTop && img.width === img.height;
+            }),
+          );
           assert(await root.evaluate((x) => x.scrollWidth <= x.clientWidth + 1));
           if (destination && width > 500 && mode === 'compact')
             await page.screenshot({ path: destination + '/detail.png' });
