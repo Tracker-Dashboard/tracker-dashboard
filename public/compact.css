@@ -1,18 +1,22 @@
-.dashboard-options, .dashboard-modes, #priorities, .compact-head, .compact-middle, .compact-foot,
+.dashboard-options, #priorities, .compact-head, .compact-middle, .compact-foot,
 #compact-detail dl div, .plot-scale, .plot-dates {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
-.dashboard-options {
-  grid-column: 1 / -1;
-  flex-wrap: wrap;
+.dashboard-options { justify-content: flex-end; flex-wrap: wrap; }
+.dashboard-modes button[aria-pressed=true] {
+  color: var(--accent);
+  font-weight: 650;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
-.dashboard-modes {
-  gap: 0;
-  border: 1px solid var(--border2);
-  border-radius: 8px;
+.dashboard-modes button[aria-pressed=true]::after {
+  content: "✓";
+  margin-left: auto;
+}
+@media (min-width: 761px) {
+  .dashboard-options:has(#priority-warning:not([hidden])) { grid-column: 1 / -1; }
 }
 .dashboard-options button, #compact-detail button, .compact-card {
   background: var(--surface);
@@ -23,12 +27,11 @@
   font: inherit;
 }
 .dashboard-options button, #compact-detail button {
-  min-height: 36px;
+  min-height: 32px;
   padding: 6px 14px;
   font-size: 14px;
 }
-.dashboard-modes button { border: 0; background: transparent; }
-.dashboard-modes button[aria-pressed=true], #compact-detail .compact-refresh {
+#compact-detail .compact-refresh {
   background: var(--accent);
   color: var(--on-accent, #07180e);
   font-weight: 650;
@@ -136,8 +139,8 @@
 body:has(#compact-detail:modal) { overflow: hidden; }
 @media (max-width: 760px) {
   .dashboard-options button, #compact-detail button { min-height: 44px; padding: 6px 10px; }
-  .dashboard-modes { flex: 1; }
-  .dashboard-modes button { flex: 1; padding-inline: 5px; font-size: 13px; }
+  .dashboard-options { grid-column: 1 / -1; }
+  .dashboard-modes button { min-height: 44px; font-size: 14px; }
   #priorities { justify-content: center; flex: 1 0 auto; }
 }
 .priority-flag::before { content: "⚑"; }

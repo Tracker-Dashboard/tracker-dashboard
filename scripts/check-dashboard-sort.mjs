@@ -91,9 +91,18 @@ try {
     await search.clear();
     await page.evaluate(() => loadStats());
     await check('ABCD');
-    if (mobile) await press(page.locator('#sidebar-toggle'));
-    await press(page.locator('#view-toggle'));
-    if (mobile) await press(page.locator('#sidebar-toggle'));
+    const mode = key => page.locator('.sidebar [data-mode="' + key + '"]');
+    assert.equal(await page.locator('.dashboard-tools [data-mode], #view-toggle').count(), 0);
+    assert.equal(await page.locator('.sidebar [data-mode]').count(), 3);
+    const selectMode = async key => {
+      if (mobile) await press(page.locator('#sidebar-toggle'));
+      if (mobile) assert((await mode(key).boundingBox()).height >= 44);
+      await press(mode(key));
+      assert.equal(await mode(key).getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.locator('.sidebar [data-mode][aria-pressed=true]').count(), 1);
+      if (mobile) assert(await page.locator('body.sidebar-hidden').count());
+    };
+    await selectMode('rows');
     await check('ABCD');
     await press(page.locator('#grid th').filter({ hasText: 'Upload' }));
     assert.equal(await sort.inputValue(), 'upload');
@@ -102,11 +111,9 @@ try {
     await check('ACBD');
     await sort.selectOption('');
     await check('BDAC');
-    if (mobile) await press(page.locator('#sidebar-toggle'));
-    await press(page.locator('#view-toggle'));
+    await selectMode('cards');
     await check('BDAC');
     assert.equal(await drag.count(), 4);
-    if (mobile) await press(page.locator('#sidebar-toggle'));
     assert(await page.locator('#priority-warning').isVisible());
     assert.deepEqual(await page.evaluate(() => {
       const sample = { id: 'test', status: 'ok', fields: { uploadedBytes: '', downloadedBytes: 100 } };
@@ -118,14 +125,13 @@ try {
       return [missing.length, zero.length];
     }), [0, 1]);
     const priority = page.locator('#priorities');
-    const mode = key => page.locator('[data-mode="' + key + '"]');
     assert.equal(await priority.locator('b').textContent(), '1');
     await press(priority);
     await check('D');
     assert.equal(await drag.count(), 0);
-    await press(mode('rows'));
+    await selectMode('rows');
     await check('D');
-    await press(mode('compact'));
+    await selectMode('compact');
     const cards = page.locator('.compact-card');
     const panel = page.locator('#compact-detail');
     assert.equal(await cards.count(), 1);
@@ -158,7 +164,7 @@ try {
     await search.clear();
     assert.equal(await cards.count(), 1);
     assert.equal(await cards.first().getAttribute('data-id'), 'delta');
-    await press(mode('cards'));
+    await selectMode('cards');
     await check('D');
     if (mobile) await press(page.locator('#sidebar-toggle'));
     const accent = page.locator('#accent-toggle');

@@ -597,7 +597,7 @@
     }
     .beta-panel.dashboard-tools {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(180px, 22%) 44px;
+      grid-template-columns: minmax(0, 1fr) minmax(180px, 22%) 44px auto;
       align-items: end;
       gap: 10px;
       padding: 10px 12px;
@@ -2185,9 +2185,17 @@
   <a class="nav-item active" data-nav="dashboard" href="#/dashboard">
     <span class="nav-icon">◈</span> Dashboard
   </a>
-  <button class="nav-subcontrol" id="view-toggle" onclick="toggleViewMode()" type="button" title="Basculer entre vue cartes et vue lignes">
-    <span class="nav-subcontrol-icon">▦</span> <span id="view-toggle-label">Vue lignes</span>
-  </button>
+  <div class="dashboard-modes" role="group" aria-label="Affichage du dashboard">
+    <button class="nav-subcontrol" type="button" data-mode="cards" onclick="selectDashboardMode(this.dataset.mode)">
+      <span class="nav-subcontrol-icon" aria-hidden="true">▦</span> <span>Cartes</span>
+    </button>
+    <button class="nav-subcontrol" type="button" data-mode="rows" onclick="selectDashboardMode(this.dataset.mode)">
+      <span class="nav-subcontrol-icon" aria-hidden="true">☰</span> <span>Lignes</span>
+    </button>
+    <button class="nav-subcontrol" type="button" data-mode="compact" onclick="selectDashboardMode(this.dataset.mode)">
+      <span class="nav-subcontrol-icon" aria-hidden="true">▥</span> <span>Compactes</span>
+    </button>
+  </div>
   <div class="nav-subcontrol nav-cardsize" id="cardsize-control" title="Taille des cartes (100% = taille par défaut)">
     <input id="cardsize-range" type="range" min="80" max="160" step="5" value="100" oninput="applyCardWidth(this.value)" onchange="saveCardWidth(this.value)" aria-label="Taille des cartes" />
     <span id="cardsize-value">100%</span>
@@ -2452,11 +2460,6 @@
       <button type="button" class="btn-test" id="dashboard-direction" disabled
               onclick="sortDashboard(dashboardSort.key)" title="Inverser le tri" aria-label="Inverser le tri">↕</button>
       <div class="dashboard-options">
-        <div class="dashboard-modes">
-          <button type="button" data-mode="cards" onclick="applyViewMode('cards')">Cartes</button>
-          <button type="button" data-mode="rows" onclick="applyViewMode('rows')">Lignes</button>
-          <button type="button" data-mode="compact" onclick="applyViewMode('compact')">Compactes</button>
-        </div>
         <small id="priority-warning" hidden>Seuils indisponibles, priorités partielles</small>
         <button type="button" id="priorities" aria-pressed="false" onclick="togglePriorities()">
           <span aria-hidden="true">⚑</span> <span>Priorités</span> <b>0</b>
@@ -6778,8 +6781,6 @@
       button.setAttribute('aria-pressed', String(button.dataset.mode === viewMode));
     });
     localStorage.setItem('tracker-dashboard-view', viewMode);
-    const label = document.getElementById('view-toggle-label');
-    if (label) label.textContent = viewMode === 'rows' ? 'Vue cartes' : 'Vue lignes';
     // Le curseur de taille n'a de sens qu'en vue cartes.
     const cardsize = document.getElementById('cardsize-control');
     if (cardsize) cardsize.hidden = viewMode !== 'cards';
@@ -6841,8 +6842,9 @@
     }
   }
 
-  function toggleViewMode() {
-    applyViewMode(viewMode === 'rows' ? 'cards' : 'rows');
+  function selectDashboardMode(mode) {
+    applyViewMode(mode);
+    if (currentView !== 'dashboard') showView('dashboard');
   }
 
   const dashboardSortKey = 'tracker-dashboard-sort';
@@ -8591,7 +8593,7 @@
   // directement sur le contenu sans avoir à faire défiler.
   document.addEventListener('click', function (ev) {
     if (!isSidebarMobile()) return;
-    const el = ev.target && ev.target.closest ? ev.target.closest('.sidebar [data-nav]') : null;
+    const el = ev.target && ev.target.closest ? ev.target.closest('.sidebar [data-nav], .dashboard-modes button') : null;
     if (el) setSidebarHidden(true, false);
   });
 

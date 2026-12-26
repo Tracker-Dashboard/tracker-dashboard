@@ -25,7 +25,7 @@
     flex-wrap: wrap;
     padding: 6px 0 2px;
   }
-  #proxy-toggle, #view-toggle, #theme-toggle, #logout-btn, #refresh-btn {
+  #proxy-toggle, #theme-toggle, #logout-btn, #refresh-btn {
     height: 28px;
     padding: 0 10px;
     font-size: 11px;
