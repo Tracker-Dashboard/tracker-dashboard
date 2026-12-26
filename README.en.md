@@ -58,6 +58,8 @@ Enable SABnzbd to track completions. Estimated cost divides the prorated annual 
 
 ### Login and sync
 
+Web logins and direct Usenet indexer API requests require the global Tracker Dashboard proxy. You can use the Gluetun HTTP proxy. If the proxy is disabled or unavailable, sync fails without a direct connection.
+
 Check the domain shown on each supported card before entering credentials. Secrets are encrypted with the local `config/observe.key` key. Back it up with the database and restrict dashboard access. Saving replaces the credentials on that card. Optional daily sync pauses on the first failure. Viewing the tab never contacts an indexer.
 
 - **Quotas**. Tabula Rasa, NZBFinder and Usenet Crawler may report API and NZB limits and usage through [Newznab](https://newznab.readthedocs.io/en/latest/misc/api.html). Enter the site API key separately to enable this feature. Each sync uses one search. Site counters reflect the last sync and appear separately from Prowlarr estimates. Tracker Dashboard does not read the Prowlarr database.

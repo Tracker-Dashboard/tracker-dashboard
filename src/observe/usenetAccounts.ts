@@ -2,10 +2,10 @@ import axios from 'axios';
 import { load } from 'cheerio';
 import { CookieJar } from 'tough-cookie';
 import { getJsonSetting, setJsonSetting } from '../db.js';
-import { ensureProxyReady, getProxyConfig, resolveProxyForTracker } from '../proxy.js';
+import { ensureProxyReady, buildProxyConfig, loadProxySettings } from '../proxy.js';
 import { open, seal, requireValid } from './transport.js';
 
-export type Site = { host: string; api?: string; login?: string; account?: string; proxy?: boolean };
+export type Site = { host: string; api?: string; login?: string; account?: string; sessionOnly?: boolean };
 const sites = new Map<string, Site>([
   ['tabula-rasa.pw', { host: 'www.tabula-rasa.pw', api: '/api/v1/api' }],
   ['nzbfinder.ws', { host: 'nzbfinder.ws', api: '/api' }],
@@ -14,7 +14,7 @@ const sites = new Map<string, Site>([
   ['api.althub.co.za', { host: 'althub.co.za' }],
   ['api.dognzb.cr', { host: 'dognzb.cr' }],
   ['treasure-maps.com', { host: 'treasure-maps.com' }],
-  ['triboo.top', { host: 'triboo.top', account: '/telechargements.php', proxy: true }],
+  ['triboo.top', { host: 'triboo.top', account: '/telechargements.php', sessionOnly: true }],
 ]);
 export function siteFor(
   host: string,
@@ -124,7 +124,7 @@ export function info(key: string, site: Site) {
     host: site.host,
     form: !!site.login,
     apiSupported: !!site.api,
-    proxy: !!site.proxy,
+    sessionOnly: !!site.sessionOnly,
     configured: !!s,
     auto: s?.auto,
     at: s?.at,
@@ -163,11 +163,13 @@ export function forgetAccount(key: string) {
 export async function collectAccount(site: Site, login: Login, client = axios) {
   const base = 'https://' + site.host;
   const jar = new CookieJar();
-  const id = 'usenet-' + site.host;
-  await ensureProxyReady(id);
-  const proxy = getProxyConfig(id);
-  const enabled = resolveProxyForTracker(id).enabled;
-  requireValid((!site.proxy || enabled) && (!enabled || proxy.httpsAgent));
+  // The account API and the web session must share the same network exit.
+  // Never use a per-tracker direct override or the system's default route.
+  await ensureProxyReady();
+  const settings = loadProxySettings();
+  requireValid(settings.enabled && settings.type !== 'direct');
+  const proxy = buildProxyConfig(settings);
+  requireValid(proxy.httpsAgent);
   async function request(path: string, body?: URLSearchParams, api = false) {
     const u = new URL(path, base);
     requireValid(u.origin === base && !u.username && !u.password);
@@ -254,7 +256,7 @@ export async function collectAccount(site: Site, login: Login, client = axios) {
       }
       requireValid(result.web);
       const cookie = await jar.getCookieString(base + (site.account || '/'));
-      if (!site.proxy && cookie && cookie.length <= 8192) login.cookie = cookie;
+      if (!site.sessionOnly && cookie && cookie.length <= 8192) login.cookie = cookie;
     } catch {
       result.webError = true;
     }

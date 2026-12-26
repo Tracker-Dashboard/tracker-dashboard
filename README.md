@@ -58,6 +58,8 @@ Activez aussi SABnzbd pour suivre les téléchargements terminés. Le coût esti
 
 ### Connexion et synchronisation
 
+Les connexions web et les appels API directs aux indexeurs Usenet exigent le proxy global de Tracker Dashboard. Configurez par exemple le proxy HTTP de Gluetun. Si le proxy est désactivé ou indisponible, la synchronisation échoue sans connexion directe.
+
 Dans chaque fiche compatible, vérifiez le domaine indiqué avant de saisir les accès. Les secrets sont chiffrés avec la clé locale `config/observe.key`. Sauvegardez-la avec la base et protégez l’accès à l’interface. Enregistrer remplace les accès de la fiche. Une synchronisation quotidienne facultative s’arrête au premier échec. La simple consultation de l’onglet ne contacte aucun site.
 
 - **Quotas**. Tabula Rasa, NZBFinder et Usenet Crawler peuvent renvoyer les limites et la consommation API et NZB dans [Newznab](https://newznab.readthedocs.io/en/latest/misc/api.html). Saisissez séparément la clé du site pour activer cette lecture. Chaque synchronisation consomme une recherche. Les valeurs du site datent du dernier relevé et restent séparées des estimations Prowlarr. Tracker Dashboard ne lit pas la base de Prowlarr.

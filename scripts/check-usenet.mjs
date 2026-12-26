@@ -141,7 +141,7 @@ try {
   assert.deepEqual(webValues('triboo.top', quota), { grabs: 20, grabLeft: 18 });
   assert.throws(() => webValues('triboo.top', quota.replace('18', '17')));
   await accountAction({ action: 'usenetTriboo', enabled: true });
-  assert.equal(usenet(7).rows.find((r) => r.standalone).sync.proxy, true);
+  assert.equal(usenet(7).rows.find((r) => r.standalone).sync.sessionOnly, true);
   await accountAction({ action: 'usenetTriboo', enabled: false });
   assert.equal(usenet(7).rows.length, 2);
   const remote = siteFor(entry.host, { host: entry.host, login: '/login' });
@@ -150,6 +150,8 @@ try {
   const mock = {
     request: async (opts) => {
       calls.push(opts);
+      assert.equal(opts.proxy, false);
+      assert.equal(opts.httpsAgent.proxy.hostname, 'proxy.invalid');
       assert.equal(opts.maxRedirects, 0);
       if (opts.url.endsWith('/login') && opts.method === 'GET')
         return {
@@ -166,6 +168,24 @@ try {
       };
     },
   };
+  const proxy = { enabled: true, type: 'http', host: 'proxy.invalid', port: '8888' };
+  const apiSite = siteFor('nzbfinder.ws');
+  await assert.rejects(collectAccount(remote, login, mock));
+  await assert.rejects(collectAccount(apiSite, { apiKey: 'sample' }, mock));
+  setJsonSetting('proxy', { ...proxy, host: '' });
+  await assert.rejects(collectAccount(remote, login, mock));
+  assert.equal(calls.length, 0);
+  setJsonSetting('proxy', proxy);
+  let failedRequests = 0;
+  const failed = await collectAccount(apiSite, { apiKey: 'sample' }, {
+    request: async opts => {
+      failedRequests++;
+      assert.equal(opts.httpsAgent.proxy.hostname, 'proxy.invalid');
+      throw Error('proxy unavailable');
+    },
+  });
+  assert.equal(failed.apiError, true);
+  assert.equal(failedRequests, 1);
   const result = await collectAccount(remote, login, mock);
   assert.deepEqual(result.web, { plan: 'VIP', expires: '2030-01-01' });
   assert.equal(new URLSearchParams(calls[1].data).get('csrf'), 'token');
