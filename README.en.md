@@ -31,7 +31,7 @@ Track your ratio, buffer, bonus points and seeding torrents across BitTorrent tr
 
 ![Dashboard with sample data](screens/dashboard-en.png)
 
-Under "Dashboard", select Cards, Rows or Compact and check "Full width" to use all available space. Uncheck it to center the view at a limited width. Your browser remembers the setting separately for each view. Only Compact uses full width by default.
+Under "Dashboard", select Cards, Rows or Compact and check "Full width" to use all available space. Uncheck it to center the view at a limited width. Your browser remembers the setting separately for each view. Only Compact uses full width by default. If the browser cannot save the setting, your choice stays active in the tab until you reload.
 
 ![Compact view with the side panel open and sample data](screens/compact-en.png)
 

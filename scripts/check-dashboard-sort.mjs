@@ -237,6 +237,24 @@ try {
     assert.equal(await color(), 'rgb(255, 153, 170)');
     await press(page.locator('#accent-reset'));
     assert.equal(await color(), 'rgb(74, 222, 128)');
+    if (width === 3440) {
+      await page.keyboard.press('Escape');
+      await page.evaluate(() => {
+        Storage.prototype.setItem = () => { throw new DOMException('Full', 'QuotaExceededError'); };
+      });
+      await changeWidth(true);
+      await selectMode('rows');
+      await selectMode('cards');
+      assert(await full.isChecked());
+      await page.evaluate(() => {
+        Storage.prototype.getItem = () => { throw new DOMException('Blocked', 'SecurityError'); };
+      });
+      await selectMode('rows');
+      assert.equal(await full.isChecked(), false);
+      await changeWidth(true);
+      await selectMode('cards');
+      await changeWidth(false);
+    }
     assert.deepEqual(errors, []);
     console.log('Dashboard sort OK', width);
     await page.close();

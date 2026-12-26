@@ -31,7 +31,7 @@ Suivez le ratio, le buffer, les points bonus et les torrents en seed de vos trac
 
 ![Tableau de bord avec des données de démonstration](screens/dashboard-fr.png)
 
-Sous "Dashboard", sélectionnez Cartes, Lignes ou Compactes puis cochez "Pleine largeur" pour utiliser tout l’espace disponible. Décochez cette option pour retrouver une largeur limitée et centrée. Le navigateur mémorise ce choix séparément pour chaque vue. Par défaut, seule la vue Compactes est en pleine largeur.
+Sous "Dashboard", sélectionnez Cartes, Lignes ou Compactes puis cochez "Pleine largeur" pour utiliser tout l’espace disponible. Décochez cette option pour retrouver une largeur limitée et centrée. Le navigateur mémorise ce choix séparément pour chaque vue. Par défaut, seule la vue Compactes est en pleine largeur. Si le navigateur refuse l’enregistrement, le choix reste actif dans l’onglet jusqu’au rechargement.
 
 ![Vue Compactes avec le panneau latéral ouvert et des données de démonstration](screens/compact-fr.png)
 
