@@ -67,6 +67,8 @@ type State = {
   apiError?: boolean;
   webError?: boolean;
   partial?: boolean;
+  profileStatus?: number;
+  profileIssue?: 'verification' | 'throttle' | 'unavailable' | 'unrecognized';
 };
 const storage = (key: string) => 'usenet.sync.' + key;
 function state(key: string, site: Site) {
@@ -89,6 +91,8 @@ export function info(key: string, site: Site) {
     apiError: s?.apiError,
     webError: s?.webError,
     partial: s?.partial,
+    profileStatus: s?.profileStatus,
+    profileIssue: s?.profileIssue,
   };
 }
 const busy = new Set<string>();
@@ -127,6 +131,7 @@ export async function collectAccount(site: Site, login: Login, client = axios) {
   requireValid(settings.enabled && settings.type !== 'direct');
   const proxy = buildProxyConfig(settings);
   requireValid(proxy.httpsAgent);
+  let lastPage: string | undefined;
   async function request(path: string, body?: URLSearchParams, api = false, redirects = 0): Promise<string> {
     const u = new URL(path, base);
     requireValid(u.origin === base && !u.username && !u.password && redirects <= 5);
@@ -138,6 +143,7 @@ export async function collectAccount(site: Site, login: Login, client = axios) {
       headers: {
         'User-Agent': 'Tracker-Dashboard/1.0 (+https://github.com/Tracker-Dashboard/tracker-dashboard)',
         Accept: api ? 'application/rss+xml, application/xml, text/xml' : 'text/html, application/xhtml+xml',
+        ...(!api && !body && !redirects && lastPage ? { Referer: lastPage } : {}),
         ...(cookie ? { Cookie: cookie } : {}),
         ...(body
           ? { 'Content-Type': 'application/x-www-form-urlencoded', Origin: base, Referer: base + site.login }
@@ -165,6 +171,7 @@ export async function collectAccount(site: Site, login: Login, client = axios) {
       );
       return request(target.href, undefined, false, redirects + 1);
     }
+    if (!api && !body) lastPage = base + u.pathname;
     return res.data;
   }
   const result: Partial<State> = {};
@@ -205,29 +212,49 @@ export async function collectAccount(site: Site, login: Login, client = axios) {
                 })
                 .find(Boolean);
         if (link && link !== site.account && (!values.registered || site.host === 'triboo.top')) {
-          try {
-            let profile: string;
+          const paced = ['nzbplanet.net', 'www.usenet-crawler.com'].includes(site.host);
+          // Space out the optional read after login. Never replay a form submission.
+          if (paced) await new Promise((resolve) => setTimeout(resolve, 2000));
+          for (let attempt = 0; attempt < 2; attempt++) {
             try {
-              profile = await request(link);
+              const profile = await request(link);
+              return { ...values, ...webValues(site.host, profile, site.marker) };
             } catch (error) {
-              // One retry for a temporary outage on the optional profile GET only.
+              const res = axios.isAxiosError(error) ? error.response : undefined;
+              const page = typeof res?.data === 'string' ? res.data : '';
+              const verify =
+                !!res?.headers['cf-mitigated'] ||
+                /captcha|just a moment|you have been blocked|attention required|cf-chl-|verify you are human/i.test(
+                  page,
+                );
+              const retryAfter = res?.headers['retry-after'];
+              const limited =
+                res?.status === 429 || /too many requests|rate limit exceeded|slow down/i.test(page);
               if (
-                site.host !== 'nzbplanet.net' ||
-                !axios.isAxiosError(error) ||
-                error.response?.status !== 503 ||
-                error.response.headers['cf-mitigated'] ||
-                error.response.headers['retry-after'] !== undefined ||
-                /captcha|challenge-platform|just a moment|you have been blocked/i.test(
-                  String(error.response.data),
-                )
-              )
-                throw error;
-              await new Promise((resolve) => setTimeout(resolve, 1500));
-              profile = await request(link);
+                paced &&
+                attempt === 0 &&
+                res?.status === 503 &&
+                !verify &&
+                !limited &&
+                !/challenge-platform/i.test(page) &&
+                (retryAfter === undefined || /^[0-5]$/.test(String(retryAfter)))
+              ) {
+                await new Promise((resolve) =>
+                  setTimeout(resolve, Math.max(3, Number(retryAfter) || 0) * 1000),
+                );
+                continue;
+              }
+              result.partial = true;
+              result.profileStatus = res?.status;
+              result.profileIssue = verify
+                ? 'verification'
+                : limited
+                  ? 'throttle'
+                  : res || axios.isAxiosError(error)
+                    ? 'unavailable'
+                    : 'unrecognized';
+              break;
             }
-            return { ...values, ...webValues(site.host, profile, site.marker) };
-          } catch {
-            result.partial = true;
           }
         }
         return values;

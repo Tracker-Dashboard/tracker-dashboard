@@ -83,6 +83,12 @@
     const button = (action, label) =>
       `<button type="button" data-auto="${!s.auto}" data-sync="${action}" data-key="${escape(r.key)}">${label}</button>`;
     const live = { ...s.web, ...s.api };
+    const issue = {
+      verification: tr('Vérification manuelle demandée.', 'Manual verification required.'),
+      throttle: tr('Limite de requêtes atteinte.', 'Request limit reached.'),
+      unavailable: tr('Page de profil indisponible.', 'Profile page unavailable.'),
+      unrecognized: tr('Page de profil non reconnue.', 'Unrecognized profile page.'),
+    }[s.profileIssue];
     const quota = (v, m) => (m ? n(v) + ' / ' + n(m) : '–');
     const field = (k, label, type = 'password') =>
       `<label>${label}<input name="${k}" type="${type}" autocomplete="${type === 'password' ? 'new-password' : 'off'}"></label>`;
@@ -97,7 +103,7 @@
     ${live.grabs || live.unlimited ? `<div><dt>${tr('Site · NZB restants', 'Site · NZB left')}</dt><dd>${live.unlimited ? tr('Illimité', 'Unlimited') : quota(live.grabLeft, live.grabs)}</dd></div>` : ''}</dl>`
         : ''
     }
-    ${s.partial ? `<small class="warn">${tr('Profil incomplet. Seules les données disponibles sont affichées.', 'Incomplete profile. Only available data is shown.')}</small>` : ''}
+    ${s.partial ? `<small class="warn">${tr('Profil incomplet.', 'Incomplete profile.')} ${escape(issue)}${Number.isInteger(s.profileStatus) ? ' (HTTP ' + s.profileStatus + ')' : ''}</small>` : ''}
     ${s.web && !Object.keys(s.web).length ? `<small>${tr('Aucune donnée de profil reconnue.', 'No profile data recognized.')}</small>` : ''}
     ${profileDetails(s.web)}
     ${s.configured ? `<div class="row">${button('usenetSync', tr('Synchroniser', 'Sync'))}${s.apiError || s.webError ? '' : button('usenetSchedule', s.auto ? tr('Suspendre', 'Pause') : tr('Activer chaque jour', 'Enable daily sync'))}${button('usenetForget', tr('Effacer les accès', 'Clear credentials'))}</div>` : ''}

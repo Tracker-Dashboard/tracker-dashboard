@@ -346,6 +346,7 @@ try {
         request: async (opts) => {
           assert.equal(opts.method, 'GET');
           assert.equal(opts.httpsAgent.proxy.hostname, 'proxy.invalid');
+          if (gets > 0) assert.equal(opts.headers.Referer, 'https://nzbplanet.net/');
           if (++gets === 2)
             throw Object.assign(new Error('temporary'), {
               isAxiosError: true,
@@ -359,6 +360,40 @@ try {
     assert.equal(profile.web.lifetime, true);
     assert.equal(profile.web.totalGrabs, retry ? 51 : undefined);
     assert.equal(!!profile.partial, !retry);
+    assert.equal(profile.profileStatus, retry ? undefined : 503);
+    assert.equal(profile.profileIssue, retry ? undefined : 'unavailable');
+  }
+  for (const [code, reason] of [
+    [503, 'verification'],
+    [429, 'throttle'],
+    [503, 'unavailable'],
+  ]) {
+    let calls = 0;
+    const result = await collectAccount(
+      crawlerSite,
+      { cookie: 'sid=fake' },
+      {
+        request: async (opts) => {
+          assert.equal(opts.method, 'GET');
+          if (++calls === 1)
+            return { status: 200, data: signed + '<a href="/profile">Profile</a>', headers: {} };
+          assert.equal(opts.headers.Referer, 'https://www.usenet-crawler.com/');
+          throw Object.assign(new Error('temporary'), {
+            isAxiosError: true,
+            response: {
+              status: code,
+              headers: reason === 'verification' ? { 'cf-mitigated': 'challenge' } : {},
+              data: 'private-body',
+            },
+          });
+        },
+      },
+    );
+    assert.equal(calls, reason === 'unavailable' ? 3 : 2);
+    assert.deepEqual(result.web, {});
+    assert.equal(result.profileIssue, reason);
+    assert.equal(result.profileStatus, code);
+    assert.doesNotMatch(JSON.stringify(result), /private-body|sid=fake/);
   }
   removeSource(p, true);
   assert.equal(getJsonSetting('usenet.sync.p:1', null), null);
