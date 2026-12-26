@@ -49,6 +49,8 @@ type Profile = {
   logo?: string;
   login?: string;
   account?: string;
+  marker?: string;
+  quotas?: boolean;
 };
 function profiles() {
   const dir = 'config/usenet';
@@ -67,7 +69,18 @@ function profiles() {
         requireValid(
           p.version === 1 &&
             Object.keys(p).every((k) =>
-              ['version', 'name', 'host', 'monogram', 'defaults', 'logo', 'login', 'account'].includes(k),
+              [
+                'version',
+                'name',
+                'host',
+                'monogram',
+                'defaults',
+                'logo',
+                'login',
+                'account',
+                'marker',
+                'quotas',
+              ].includes(k),
             ) &&
             typeof p.name === 'string' &&
             p.name.trim() &&
@@ -77,6 +90,9 @@ function profiles() {
             typeof p.monogram === 'string' &&
             /^[\p{L}\d]{1,4}$/u.test(p.monogram),
         );
+        if (p.marker !== undefined)
+          requireValid(typeof p.marker === 'string' && /^[\p{L} -]{2,36}$/u.test(p.marker));
+        if (p.quotas !== undefined) requireValid(typeof p.quotas === 'boolean');
         for (const endpoint of [p.login, p.account])
           if (endpoint !== undefined)
             requireValid(
@@ -269,10 +285,11 @@ export function usenet(days: number) {
       plan: sync?.web?.plan ?? profile?.defaults?.plan,
       ...account,
     };
-    if (sync?.web?.expires && !account.expires) settings.expires = sync.web.expires;
+    if (!account.expires && sync?.web?.lifetime) settings.expires = undefined;
+    else if (sync?.web?.expires && !account.expires) settings.expires = sync.web.expires;
     const hours = settings.hours ?? c.hours ?? 24;
-    const queries = settings.queries ?? c.limit,
-      grabs = settings.grabs ?? c.grabLimit;
+    const queries = profile?.quotas === false ? undefined : (settings.queries ?? c.limit),
+      grabs = profile?.quotas === false ? undefined : (settings.grabs ?? c.grabLimit);
     const used = usage.find((x) => x.source === c.source && x.idx === c.id);
     const remaining = (limit?: number, n?: unknown) =>
       limit && used ? Math.max(0, limit - Number(n)) : null;
@@ -294,6 +311,7 @@ export function usenet(days: number) {
       until,
       prolonged,
       local: !!profile,
+      quotas: profile?.quotas !== false,
       logo: profile?.logo,
       monogram: profile?.monogram || c.name.slice(0, 2).toUpperCase(),
       account,

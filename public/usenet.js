@@ -22,12 +22,67 @@
     if (!res.ok) throw Error();
     return res.json();
   }
+  function profileDetails(w) {
+    if (!w) return '';
+    const items = [];
+    const field = (label, value) => items.push(`<div><dt>${label}</dt><dd>${escape(value)}</dd></div>`);
+    for (const [key, fr, en] of [
+      ['registered', 'Inscription', 'Joined'],
+      ['lastLogin', 'Dernière connexion', 'Last login'],
+      ['lastActive', 'Dernière activité', 'Last active'],
+      ['starts', 'Début de l’abonnement', 'Subscription start'],
+      ['premiumEnded', 'Fin du Premium', 'Premium ended'],
+      ['lastPayment', 'Dernier paiement', 'Last payment'],
+    ])
+      if (w[key]) field(tr(fr, en), date(w[key]));
+    for (const [key, fr, en] of [
+      ['queryUsed', 'Appels API du site', 'Site API usage'],
+      ['grabUsed', 'NZB du site', 'Site NZB usage'],
+      ['totalGrabs', 'Total NZB du compte', 'Lifetime NZB grabs'],
+      ['invites', 'Invitations restantes', 'Invites left'],
+      ['comments', 'Commentaires', 'Comments'],
+      ['posts', 'Messages du forum', 'Forum posts'],
+      ['badges', 'Badges', 'Badges'],
+      ['downloads90', 'Téléchargements sur 90 j', 'Downloads over 90 days'],
+      ['successful90', 'Réussis sur 90 j', 'Successful over 90 days'],
+    ])
+      if (w[key] != null) field(tr(fr, en), n(w[key]));
+    if (w.active) field(tr('Compte', 'Account'), tr('Actif', 'Active'));
+    if (w.retention) field(tr('Rétention', 'Retention'), n(w.retention, tr(' ans', ' years')));
+    if (w.unlimited) field(tr('Plafond NZB', 'NZB limit'), tr('Illimité', 'Unlimited'));
+    if (w.activity?.length) {
+      field(tr('Appels API sur 30 j', 'API calls over 30 days'), n(sum(w.activity, 'api')));
+      field(tr('NZB sur 30 j', 'NZB grabs over 30 days'), n(sum(w.activity, 'downloads')));
+    }
+    const table = (title, headers, rows) =>
+      rows?.length
+        ? `<details><summary>${title}</summary><div class="scroll"><table><thead><tr>${headers.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map((row) => `<tr>${row.map((v) => `<td>${escape(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`
+        : '';
+    const history =
+      table(
+        tr('Activité du site', 'Site activity'),
+        ['Date', 'API', 'NZB'],
+        w.activity?.map((x) => [date(x.day), n(x.api), n(x.downloads)]),
+      ) +
+      table(
+        tr('Paiements', 'Payments'),
+        ['Date', tr('Montant', 'Amount')],
+        w.payments?.map((x) => [date(x.day), n(x.amount, ' ' + x.currency)]),
+      ) +
+      table(
+        tr('Historique des téléchargements', 'Download history'),
+        ['Date'],
+        w.downloadDates?.map((x) => [date(x)]),
+      );
+    if (!items.length && !history) return '';
+    return `<details class="nzb-profile"><summary>${tr('Détails du compte', 'Account details')}</summary><dl>${items.join('')}</dl>${history}</details>`;
+  }
   function connection(r) {
     const s = r.sync;
     if (!s) return '';
     const button = (action, label) =>
       `<button type="button" data-auto="${!s.auto}" data-sync="${action}" data-key="${escape(r.key)}">${label}</button>`;
-    const live = s.api || s.web;
+    const live = { ...s.web, ...s.api };
     const quota = (v, m) => (m ? n(v) + ' / ' + n(m) : '–');
     const field = (k, label, type = 'password') =>
       `<label>${label}<input name="${k}" type="${type}" autocomplete="${type === 'password' ? 'new-password' : 'off'}"></label>`;
@@ -37,11 +92,14 @@
     ${s.webError ? `<strong class="warn">${tr('Connexion à vérifier. Contrôle le proxy et la session.', 'Check login, proxy and session.')}</strong>` : ''}
     ${s.web ? `<small class="good">${tr('Session vérifiée', 'Session verified')}</small>` : ''}
     ${
-      live && (live.queries || live.grabs)
+      r.quotas !== false && (live.queries || live.grabs || live.unlimited)
         ? `<dl>${live.queries ? `<div><dt>${tr('Site · API restantes', 'Site · API left')}</dt><dd>${quota(live.queryLeft, live.queries)}</dd></div>` : ''}
-    ${live.grabs ? `<div><dt>${tr('Site · NZB restants', 'Site · NZB left')}</dt><dd>${quota(live.grabLeft, live.grabs)}</dd></div>` : ''}</dl>`
+    ${live.grabs || live.unlimited ? `<div><dt>${tr('Site · NZB restants', 'Site · NZB left')}</dt><dd>${live.unlimited ? tr('Illimité', 'Unlimited') : quota(live.grabLeft, live.grabs)}</dd></div>` : ''}</dl>`
         : ''
     }
+    ${s.partial ? `<small class="warn">${tr('Profil incomplet. Seules les données disponibles sont affichées.', 'Incomplete profile. Only available data is shown.')}</small>` : ''}
+    ${s.web && !Object.keys(s.web).length ? `<small>${tr('Aucune donnée de profil reconnue.', 'No profile data recognized.')}</small>` : ''}
+    ${profileDetails(s.web)}
     ${s.configured ? `<div class="row">${button('usenetSync', tr('Synchroniser', 'Sync'))}${s.apiError || s.webError ? '' : button('usenetSchedule', s.auto ? tr('Suspendre', 'Pause') : tr('Activer chaque jour', 'Enable daily sync'))}${button('usenetForget', tr('Effacer les accès', 'Clear credentials'))}</div>` : ''}
     <details><summary>${tr('Connexion et synchronisation', 'Login and sync')} · ${escape(s.host)}</summary>
     <form class="stack" autocomplete="off" data-host="${escape(s.host)}" data-key="${escape(r.key)}">
@@ -63,9 +121,13 @@
  ${field('plan', tr('Formule', 'Plan'), 'maxlength="32" placeholder="Free, VIP, Lifetime"')}
  ${field('expires', tr('Échéance', 'Expiry'), 'type="date"')}
  ${field('annual', tr('Prix annuel (€)', 'Annual price (€)'), 'type="number" step="0.01" min="0" max="100000"')}
- <label>${tr('Période des quotas', 'Quota window')}<select name="hours"><option value="">Auto</option>${[1, 24].map((h) => `<option value="${h}" ${a.hours === h ? 'selected' : ''}>${h} h</option>`).join('')}</select></label>
+ ${
+   row.quotas === false
+     ? ''
+     : `<label>${tr('Période des quotas', 'Quota window')}<select name="hours"><option value="">Auto</option>${[1, 24].map((h) => `<option value="${h}" ${a.hours === h ? 'selected' : ''}>${h} h</option>`).join('')}</select></label>
  ${field('queries', tr('Limite API', 'API limit'), 'type="number" min="1"')}
- ${field('grabs', tr('Limite NZB', 'NZB limit'), 'type="number" min="1"')}</div>
+ ${field('grabs', tr('Limite NZB', 'NZB limit'), 'type="number" min="1"')}`
+ }</div>
  <small>${tr('Laisser vide pour utiliser les valeurs du profil local ou de Prowlarr.', 'Leave blank to use local profile or Prowlarr values.')}</small>
  <button class="cta">${tr('Enregistrer', 'Save')}</button><span role="status"></span></form></details>`;
   }
@@ -107,7 +169,7 @@
             : tr('Échéance proche', 'Expiry approaching'),
         );
     }
-    const site = r.sync?.api || r.sync?.web;
+    const site = { ...r.sync?.web, ...r.sync?.api };
     if (
       (r.queryLeft != null && r.queryLeft <= r.queries * 0.1) ||
       (site?.queryLeft != null && site.queryLeft <= site.queries * 0.1)
@@ -142,12 +204,16 @@
  ${stat(tr('Terminés / probables', 'Completed / probable'), n(r.confirmed) + ' / ' + n(r.probable))}
  ${stat(tr('Exclusifs / partagés', 'Exclusive / shared'), n(c?.unique) + ' / ' + n(c?.shared))}
  ${stat(tr('Comparaisons', 'Comparisons'), n(c?.samples))}
- ${stat(tr('API restantes (est.)', 'API left (est.)') + ' · ' + r.hours + ' h', quota(r.queryLeft, r.queries))}
- ${stat(tr('NZB restants (est.)', 'NZB left (est.)') + ' · ' + r.hours + ' h', quota(r.grabLeft, r.grabs))}
+ ${
+   r.quotas === false
+     ? ''
+     : `${stat(tr('API restantes (est.)', 'API left (est.)') + ' · ' + r.hours + ' h', quota(r.queryLeft, r.queries))}
+ ${stat(tr('NZB restants (est.)', 'NZB left (est.)') + ' · ' + r.hours + ' h', quota(r.grabLeft, r.grabs))}`
+ }
  `
  }
  ${stat(tr('Formule', 'Plan'), escape(a.plan) || '–')}
- ${stat(tr('Échéance', 'Expiry'), date(a.expires))}
+ ${stat(tr('Échéance', 'Expiry'), r.sync?.web?.lifetime && !a.expires ? tr('À vie', 'Lifetime') : date(a.expires))}
  ${stat(tr('Prix annuel', 'Annual price'), n(a.annual, ' €'))}
  ${stat(tr('Coût / terminé', 'Cost / completion'), n(r.cost, ' €'))}</dl>
  ${r.standalone ? '' : `<small>${tr('Dernière collecte', 'Last collection')} · ${timestamp(r.last)}</small>`}${connection(r)}${editor(r)}</article>`;

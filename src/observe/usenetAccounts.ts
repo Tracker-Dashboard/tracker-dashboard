@@ -1,3 +1,5 @@
+import { webValues, type ProfileStats as Values } from './usenetProfile.js';
+export { webValues } from './usenetProfile.js';
 import axios from 'axios';
 import { load } from 'cheerio';
 import { CookieJar } from 'tough-cookie';
@@ -5,35 +7,32 @@ import { getJsonSetting, setJsonSetting } from '../db.js';
 import { ensureProxyReady, buildProxyConfig, loadProxySettings } from '../proxy.js';
 import { open, seal, requireValid } from './transport.js';
 
-export type Site = { host: string; api?: string; login?: string; account?: string; sessionOnly?: boolean };
+export type Site = {
+  host: string;
+  api?: string;
+  login?: string;
+  account?: string;
+  marker?: string;
+  sessionOnly?: boolean;
+};
 const sites = new Map<string, Site>([
   ['tabula-rasa.pw', { host: 'www.tabula-rasa.pw', api: '/api/v1/api' }],
   ['nzbfinder.ws', { host: 'nzbfinder.ws', api: '/api' }],
   ['usenet-crawler.com', { host: 'www.usenet-crawler.com', api: '/api', login: '/login' }],
   ['api.nzbplanet.net', { host: 'nzbplanet.net', login: '/login' }],
   ['api.althub.co.za', { host: 'althub.co.za' }],
-  ['api.dognzb.cr', { host: 'dognzb.cr' }],
-  ['treasure-maps.com', { host: 'treasure-maps.com' }],
   ['triboo.top', { host: 'triboo.top', account: '/telechargements.php', sessionOnly: true }],
 ]);
 export function siteFor(
   host: string,
-  local?: { host: string; login?: string; account?: string },
+  local?: { marker?: string; host: string; login?: string; account?: string },
 ): Site | undefined {
   const standard = sites.get(host);
   if (standard) return standard;
   if (!local || host !== local.host.toLowerCase() || !/^([a-z0-9-]+\.)+[a-z]{2,63}$/.test(host)) return;
-  return { host, login: local.login, account: local.account };
+  return { host, marker: local.marker, login: local.login, account: local.account };
 }
 
-type Values = {
-  plan?: string;
-  expires?: string;
-  queries?: number;
-  grabs?: number;
-  queryLeft?: number;
-  grabLeft?: number;
-};
 export function apiValues(xml: string): Values {
   const $ = load(xml, { xml: true });
   const node = $('rss channel')
@@ -56,52 +55,6 @@ export function apiValues(xml: string): Values {
   return out;
 }
 
-export function webValues(host: string, html: string): Values {
-  const $ = load(html);
-  if (host === 'triboo.top') {
-    requireValid(
-      !$('input[type=password]').length &&
-        !/captcha|vérification de sécurité|accès refusé|access denied/i.test($('body').text()),
-    );
-    const text = $('#member-menu').text().replace(/\s+/g, ' ');
-    const counts = [...text.matchAll(/(\d+)\s*\/\s*(\d+)\s*NZB/gi)];
-    const left = [...text.matchAll(/(\d+)\s+restants?\b/gi)];
-    requireValid(counts.length === 1 && left.length === 1);
-    const grabs = Number(counts[0][2]),
-      grabLeft = Number(left[0][1]);
-    requireValid(grabs > 0 && Number.isSafeInteger(grabs) && Number(counts[0][1]) + grabLeft === grabs);
-    return { grabs, grabLeft };
-  }
-  requireValid(
-    !$('input[type=password]').length &&
-      $('a[href*="logout"], form[action*="logout"], a[href*="deconnexion"]').length,
-  );
-  const values: Values = {};
-  $('dt, tr > th:first-child, tr > td:first-child').each((_, e) => {
-    const label = $(e)
-      .text()
-      .trim()
-      .replace(/\s*:\s*$/, '')
-      .toLowerCase();
-    const value = $(e).next('td,dd').text().trim();
-    if (
-      /^(membership|account type|user class|plan|formule|type de compte|membership type)$/.test(label) &&
-      /^[\p{L}\d +.-]{1,32}$/u.test(value)
-    )
-      values.plan = value;
-    if (
-      /^(expiry|expires|vip expiry|vip expiration|expiration|échéance|membership expires|expiration date)$/.test(
-        label,
-      ) &&
-      /^\d{4}-\d{2}-\d{2}$/.test(value) &&
-      Number.isFinite(Date.parse(value)) &&
-      new Date(value).toISOString().startsWith(value)
-    )
-      values.expires = value;
-  });
-  return values;
-}
-
 type Login = { username?: string; password?: string; cookie?: string; apiKey?: string };
 type State = {
   site: string;
@@ -112,6 +65,7 @@ type State = {
   web?: Values;
   apiError?: boolean;
   webError?: boolean;
+  partial?: boolean;
 };
 const storage = (key: string) => 'usenet.sync.' + key;
 function state(key: string, site: Site) {
@@ -132,6 +86,7 @@ export function info(key: string, site: Site) {
     web: s?.web,
     apiError: s?.apiError,
     webError: s?.webError,
+    partial: s?.partial,
   };
 }
 const busy = new Set<string>();
@@ -170,9 +125,9 @@ export async function collectAccount(site: Site, login: Login, client = axios) {
   requireValid(settings.enabled && settings.type !== 'direct');
   const proxy = buildProxyConfig(settings);
   requireValid(proxy.httpsAgent);
-  async function request(path: string, body?: URLSearchParams, api = false) {
+  async function request(path: string, body?: URLSearchParams, api = false, redirects = 0): Promise<string> {
     const u = new URL(path, base);
-    requireValid(u.origin === base && !u.username && !u.password);
+    requireValid(u.origin === base && !u.username && !u.password && redirects <= 5);
     const cookie = api ? '' : await jar.getCookieString(u.href);
     const res = await client.request<string>({
       url: u.href,
@@ -190,14 +145,21 @@ export async function collectAccount(site: Site, login: Login, client = axios) {
       ...proxy,
       maxRedirects: 0,
       responseType: 'text',
-      validateStatus: (n) => n === 200 || (!api && [302, 303].includes(n)),
+      validateStatus: (n) => n === 200 || (!api && [301, 302, 303, 307, 308].includes(n)),
     });
     if (!api)
       for (const value of res.headers['set-cookie'] || [])
         await jar.setCookie(value, u.href, { ignoreError: true });
     if (res.status !== 200) {
-      requireValid(body && new URL(res.headers.location, base).origin === base);
-      return '';
+      requireValid(!api && res.headers.location && !(body && [307, 308].includes(res.status)));
+      const target = new URL(res.headers.location, u);
+      requireValid(
+        target.origin === base &&
+          !target.username &&
+          !target.password &&
+          !/logout|signout|deconnexion|download|delete|rotate/i.test(target.pathname),
+      );
+      return request(target.href, undefined, false, redirects + 1);
     }
     return res.data;
   }
@@ -214,15 +176,36 @@ export async function collectAccount(site: Site, login: Login, client = axios) {
     try {
       for (const part of login.cookie?.split(';') || [])
         await jar.setCookie(part.trim() + '; Path=/; Secure', base);
-      const read = async () => {
-        const html = await request(site.account || '/');
-        const values = webValues(site.host, html);
-        if (!site.account && !values.plan && !values.expires) {
-          const link = load(html)('a[href]')
-            .toArray()
-            .map((e) => e.attribs?.href)
-            .find((h) => /^\/(profile|account|myaccount)\/?$/.test(h));
-          if (link) return webValues(site.host, await request(link));
+      const read = async (landing?: string) => {
+        const html = landing || (await request(site.account || '/'));
+        const values = webValues(site.host, html, site.marker);
+        // Keep usable counters even when the optional profile page is temporarily unavailable.
+        const doc = load(html);
+        const link =
+          site.host === 'triboo.top'
+            ? '/profil.php'
+            : doc('a[href]')
+                .toArray()
+                .map((e) => {
+                  try {
+                    const u = new URL(e.attribs.href, base);
+                    return u.origin === base &&
+                      !u.search &&
+                      !u.hash &&
+                      /^\/(profile|account|myaccount|profil|compte)\/?$/i.test(u.pathname)
+                      ? u.pathname
+                      : '';
+                  } catch {
+                    return '';
+                  }
+                })
+                .find(Boolean);
+        if (link && link !== site.account && (!values.registered || site.host === 'triboo.top')) {
+          try {
+            return { ...values, ...webValues(site.host, await request(link), site.marker) };
+          } catch {
+            result.partial = true;
+          }
         }
         return values;
       };
@@ -252,8 +235,8 @@ export async function collectAccount(site: Site, login: Login, client = axios) {
         });
         body.set('username', login.username);
         body.set('password', login.password);
-        await request(site.login, body);
-        result.web = await read();
+        const landing = await request(site.login, body);
+        result.web = await read(site.account ? '' : landing);
       }
       requireValid(result.web);
       const cookie = await jar.getCookieString(base + (site.account || '/'));

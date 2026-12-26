@@ -140,6 +140,67 @@ try {
   const quota = '<div id="member-menu">2 / 20 NZB · 18 restants</div>';
   assert.deepEqual(webValues('triboo.top', quota), { grabs: 20, grabLeft: 18 });
   assert.throws(() => webValues('triboo.top', quota.replace('18', '17')));
+  const signed = '<a href="/logout">Sign out</a>';
+  const fields = (pairs) =>
+    signed +
+    '<dl>' +
+    Object.entries(pairs)
+      .map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`)
+      .join('') +
+    '</dl>';
+  const planet = webValues(
+    'nzbplanet.net',
+    fields({ Role: 'LULT', 'Daily API': '7 / 1,200', 'Daily DL': '0 / ∞', 'Start date': '03/02/2025' }) +
+      'Lifetime member',
+  );
+  assert.deepEqual(planet, {
+    plan: 'LULT',
+    queries: 1200,
+    queryUsed: 7,
+    queryLeft: 1193,
+    grabUsed: 0,
+    unlimited: true,
+    starts: '2025-02-03',
+    lifetime: true,
+  });
+  assert.deepEqual(
+    webValues(
+      'www.usenet-crawler.com',
+      fields({ 'Grabs today': '2 / 4', 'Grabs total': '23', Role: '_BFF_' }),
+    ),
+    { plan: 'BFF', grabs: 4, grabUsed: 2, grabLeft: 2, totalGrabs: 23 },
+  );
+  assert.deepEqual(webValues('www.tabula-rasa.pw', signed + '<article>Premium 2000 API hits</article>'), {});
+  assert.throws(() =>
+    webValues('example.invalid', signed + '<form action="/login"><input type="password"></form>'),
+  );
+  assert.deepEqual(webValues('example.invalid', '<button>Sign off</button>', 'Sign off'), {});
+  assert.deepEqual(
+    webValues('triboo.top', quota + fields({ 'Membre depuis': '31/12/2025', Statut: 'Actif' })),
+    { grabs: 20, grabLeft: 18, registered: '2025-12-31', active: true },
+  );
+  const orders =
+    '<table><tr><th>Payment ID</th><th>Amount</th></tr><tr><td>Jan 2, 2025</td><td>private-id</td><td>Test</td><td>€5.50</td></tr></table>';
+  assert.deepEqual(webValues('nzbfinder.ws', fields({ 'API hits': '4 / 8' }) + orders), {
+    queries: 8,
+    queryUsed: 4,
+    queryLeft: 4,
+    payments: [{ day: '2025-01-02', currency: '€', amount: 5.5 }],
+  });
+  const activity = Array.from({ length: 30 }, (_, i) => ({
+    day: '2025-01-' + String(i + 1).padStart(2, '0'),
+    api: i,
+    downloads: 0,
+  }));
+  assert.deepEqual(
+    webValues(
+      'althub.co.za',
+      fields({ Expires: 'Premium account expired on 2025-02-01' }) +
+        `<script>var profileUsage = ${JSON.stringify(activity)}</script>`,
+    ),
+    { activity, premiumEnded: '2025-02-01' },
+  );
+  assert.deepEqual(webValues('althub.co.za', signed + '<script>var profileUsage = [invalid()]</script>'), {});
   await accountAction({ action: 'usenetTriboo', enabled: true });
   assert.equal(usenet(7).rows.find((r) => r.standalone).sync.sessionOnly, true);
   await accountAction({ action: 'usenetTriboo', enabled: false });
@@ -177,13 +238,17 @@ try {
   assert.equal(calls.length, 0);
   setJsonSetting('proxy', proxy);
   let failedRequests = 0;
-  const failed = await collectAccount(apiSite, { apiKey: 'sample' }, {
-    request: async opts => {
-      failedRequests++;
-      assert.equal(opts.httpsAgent.proxy.hostname, 'proxy.invalid');
-      throw Error('proxy unavailable');
+  const failed = await collectAccount(
+    apiSite,
+    { apiKey: 'sample' },
+    {
+      request: async (opts) => {
+        failedRequests++;
+        assert.equal(opts.httpsAgent.proxy.hostname, 'proxy.invalid');
+        throw Error('proxy unavailable');
+      },
     },
-  });
+  );
   assert.equal(failed.apiError, true);
   assert.equal(failedRequests, 1);
   const result = await collectAccount(remote, login, mock);
