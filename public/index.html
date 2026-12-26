@@ -533,6 +533,20 @@
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 12px;
     }
+    .beta-panel.dashboard-tools {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(180px, 22%) 44px;
+      align-items: end;
+      gap: 10px;
+      padding: 10px 12px;
+    }
+    #dashboard-direction { height: 32px; font-size: 18px; padding: 0; }
+    #dashboard-direction:disabled { opacity: .45; cursor: default; }
+    @media (max-width: 760px) {
+      .beta-panel.dashboard-tools { grid-template-columns: minmax(0, 1fr) 44px; }
+      .dashboard-tools .beta-field:first-child { grid-column: 1 / -1; }
+      .dashboard-tools .beta-field :is(input, select), #dashboard-direction { height: 44px; font-size: 16px; }
+    }
     .beta-field {
       display: grid;
       gap: 4px;
@@ -2343,11 +2357,29 @@
 <main>
   <section class="tab-view active" data-view="dashboard">
   <div class="settings-layout">
-    <div class="beta-panel" style="padding:10px 12px">
+    <div class="beta-panel dashboard-tools">
       <div class="beta-field">
         <label for="dashboard-tracker-search">Recherche dashboard</label>
         <input id="dashboard-tracker-search" type="search" placeholder="Filtrer les trackers affichés..." oninput="renderGrid()" />
       </div>
+      <div class="beta-field">
+        <label for="dashboard-sort">Trier par</label>
+        <select id="dashboard-sort" onchange="sortDashboard(this.value)">
+          <option value="">Ordre manuel</option>
+          <option value="name">Nom</option>
+          <option value="ratio">Ratio</option>
+          <option value="upload">Upload</option>
+          <option value="download">Download</option>
+          <option value="buffer">Buffer</option>
+          <option value="seeding">Seeding</option>
+          <option value="bonus">Bonus</option>
+          <option value="lastconn">Dernière connexion</option>
+          <option value="lastdl">Dernier téléchargement</option>
+          <option value="status">Statut</option>
+        </select>
+      </div>
+      <button type="button" class="btn-test" id="dashboard-direction" disabled
+              onclick="sortDashboard(dashboardSort.key)" title="Inverser le tri" aria-label="Inverser le tri">↕</button>
     </div>
   </div>
   <div id="schedule-panel"></div>
@@ -6618,12 +6650,12 @@
       ? { id: active.id, start: active.selectionStart, end: active.selectionEnd }
       : null;
 
-    const stats = dashboardStats();
+    const stats = sortDashboardStats(dashboardStats());
 
     // Le drag & drop des tuiles n'est proposé que sur le dashboard, en vue
     // cartes, et sans filtre actif (sinon l'ordre persiste serait ambigu).
     const searchQuery = (document.getElementById('dashboard-tracker-search')?.value || '').trim();
-    dragReorderEnabled = currentView === 'dashboard' && viewMode === 'cards' && !searchQuery;
+    dragReorderEnabled = currentView === 'dashboard' && viewMode === 'cards' && !searchQuery && !dashboardSort.key;
 
     grid.classList.toggle('grid--rows', viewMode === 'rows');
     grid.innerHTML = stats.length === 0
@@ -6710,9 +6742,31 @@
     applyViewMode(viewMode === 'rows' ? 'cards' : 'rows');
   }
 
-  // ── Tri de la vue lignes ───────────────────────────────────────────────────
-  // key null = ordre par défaut (nom, tel que trie par loadStats)
-  let rowSort = { key: null, dir: 'asc' };
+  const dashboardSortKey = 'tracker-dashboard-sort';
+  const dashboardSort = { key: '', dir: 'asc' };
+
+  function loadDashboardSort() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(dashboardSortKey));
+      const select = document.getElementById('dashboard-sort');
+      if (saved && [...select.options].some(option => option.value === saved.key)) {
+        dashboardSort.key = saved.key;
+        dashboardSort.dir = saved.dir === 'desc' ? 'desc' : 'asc';
+      }
+    } catch { /* Conserver l'ordre manuel si le stockage est illisible. */ }
+    syncDashboardSort();
+  }
+
+  function syncDashboardSort() {
+    const { key, dir } = dashboardSort;
+    document.getElementById('dashboard-sort').value = key;
+    const button = document.getElementById('dashboard-direction');
+    button.disabled = !key;
+    button.textContent = !key ? '↕' : dir === 'asc' ? '↑' : '↓';
+    const label = !key ? 'Inverser le tri' : dir === 'asc' ? 'Trier par ordre décroissant' : 'Trier par ordre croissant';
+    button.title = label;
+    button.setAttribute('aria-label', label);
+  }
 
   function toNum(v) {
     if (v === Infinity) return Number.MAX_VALUE;
@@ -6720,35 +6774,37 @@
     return Number.isFinite(n) ? n : 0;
   }
 
-  function rowSortValue(stat, key) {
-    const f = stat.fields;
+  function dashboardSortValue(stat, key) {
+    const f = stat.fields || {};
+    const numeric = value => hasStatValue(value) ? toNum(value) : null;
     switch (key) {
       case 'name':     return stat.name.toLowerCase();
-      case 'lastconn': return new Date(stat.lastLoginAt || stat.lastUpdated).getTime() || 0;
-      case 'lastdl':   return Date.parse(stat.qbitLastAddedAt || '') || 0;
-      case 'download': return toNum(f.downloadedBytes);
-      case 'upload':   return toNum(f.uploadedBytes);
-      case 'ratio':    return toNum(computedRatio(f));
+      case 'lastconn': return new Date(stat.lastLoginAt || stat.lastUpdated).getTime() || null;
+      case 'lastdl':   return Date.parse(stat.qbitLastAddedAt || '') || null;
+      case 'download': return numeric(f.downloadedBytes);
+      case 'upload':   return numeric(f.uploadedBytes);
+      case 'ratio':    return numeric(computedRatio(f));
       case 'buffer': {
-        if (hasStatValue(f.bufferBytes)) return toNum(f.bufferBytes);
+        if (hasStatValue(f.bufferBytes)) return numeric(f.bufferBytes);
         if (hasStatValue(f.uploadedBytes) && hasStatValue(f.downloadedBytes)) {
           return Number(f.uploadedBytes) - Number(f.downloadedBytes);
         }
-        return 0;
+        return null;
       }
-      case 'seeding':  return toNum(hasStatValue(f.seeding) ? f.seeding : stat.qbitSeeding);
-      case 'bonus':    return parseLocalizedPoints(hasStatValue(f.seedBonus) ? f.seedBonus : f.points)?.number ?? -1;
+      case 'seeding':  return numeric(hasStatValue(f.seeding) ? f.seeding : stat.qbitSeeding);
+      case 'bonus':    return parseLocalizedPoints(hasStatValue(f.seedBonus) ? f.seedBonus : f.points)?.number ?? null;
       case 'status':   return (stat.status === 'error' || stat.loginError) ? 1 : 0; // erreurs regroupées
-      default:         return 0;
+      default:         return null;
     }
   }
 
-  function sortStatsForRows(stats) {
-    if (!rowSort.key) return stats;
-    const mult = rowSort.dir === 'asc' ? 1 : -1;
+  function sortDashboardStats(stats) {
+    if (!dashboardSort.key) return stats;
+    const mult = dashboardSort.dir === 'asc' ? 1 : -1;
     return [...stats].sort((a, b) => {
-      const va = rowSortValue(a, rowSort.key);
-      const vb = rowSortValue(b, rowSort.key);
+      const va = dashboardSortValue(a, dashboardSort.key);
+      const vb = dashboardSortValue(b, dashboardSort.key);
+      if (va === null || vb === null) return Number(va === null) - Number(vb === null);
       if (typeof va === 'string' || typeof vb === 'string') {
         return String(va).localeCompare(String(vb), 'fr', { sensitivity: 'base' }) * mult;
       }
@@ -6756,14 +6812,17 @@
     });
   }
 
-  function sortRows(key) {
-    if (rowSort.key === key) {
-      rowSort.dir = rowSort.dir === 'asc' ? 'desc' : 'asc';
+  function sortDashboard(key) {
+    if (dashboardSort.key === key) {
+      dashboardSort.dir = dashboardSort.dir === 'asc' ? 'desc' : 'asc';
     } else {
-      rowSort.key = key;
+      dashboardSort.key = key;
       // Par défaut : texte ascendant, valeurs numériques descendantes (plus parlant)
-      rowSort.dir = key === 'name' ? 'asc' : 'desc';
+      dashboardSort.dir = key === 'name' ? 'asc' : 'desc';
     }
+    syncDashboardSort();
+    try { localStorage.setItem(dashboardSortKey, JSON.stringify(dashboardSort)); }
+    catch { /* Le tri reste actif pour cette session. */ }
     renderGrid();
   }
 
@@ -7095,17 +7154,16 @@
   }
 
   function sortIndicator(key) {
-    if (rowSort.key !== key) return '<span class="sort-ind">↕</span>';
-    return `<span class="sort-ind active">${rowSort.dir === 'asc' ? '↑' : '↓'}</span>`;
+    if (dashboardSort.key !== key) return '<span class="sort-ind">↕</span>';
+    return `<span class="sort-ind active">${dashboardSort.dir === 'asc' ? '↑' : '↓'}</span>`;
   }
 
   function th(key, label) {
     if (!key) return `<th>${label}</th>`;
-    return `<th class="sortable" onclick="sortRows('${key}')">${label} ${sortIndicator(key)}</th>`;
+    return `<th class="sortable" onclick="sortDashboard('${key}')">${label} ${sortIndicator(key)}</th>`;
   }
 
   function renderRowsView(stats) {
-    const ordered = sortStatsForRows(stats);
     return `
       <table class="rows-table">
         <thead>
@@ -7125,7 +7183,7 @@
           </tr>
         </thead>
         <tbody>
-          ${ordered.map(renderRow).join('')}
+          ${stats.map(renderRow).join('')}
         </tbody>
       </table>`;
   }
@@ -8322,6 +8380,7 @@
   async function init() {
     loadTheme();
     await showMigrationNoticeIfNeeded();
+    loadDashboardSort();
     loadViewMode();
     loadBetaSettings();
     loadBetaTorrentColumns();
