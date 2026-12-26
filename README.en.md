@@ -31,6 +31,10 @@ Track your ratio, buffer, bonus points and seeding torrents across BitTorrent tr
 
 ![Dashboard with sample data](screens/dashboard-en.png)
 
+Compact view uses the full available width and adjusts the number of columns as you open or close the panel.
+
+![Compact view with the side panel open and sample data](screens/compact-en.png)
+
 ## Installation
 
 1. Import the [Docker Compose file](docker-compose.yml) into Dockge-Enhanced or run `docker compose up -d` in the folder containing the file.

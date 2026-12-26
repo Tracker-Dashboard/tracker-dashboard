@@ -31,6 +31,10 @@ Suivez le ratio, le buffer, les points bonus et les torrents en seed de vos trac
 
 ![Tableau de bord avec des données de démonstration](screens/dashboard-fr.png)
 
+La vue Compactes utilise toute la largeur disponible et ajuste le nombre de colonnes à l’ouverture et à la fermeture du panneau.
+
+![Vue Compactes avec le panneau latéral ouvert et des données de démonstration](screens/compact-fr.png)
+
 ## Installation
 
 1. Importez le [fichier Docker Compose](docker-compose.yml) dans Dockge-Enhanced ou lancez `docker compose up -d` depuis le dossier du fichier.

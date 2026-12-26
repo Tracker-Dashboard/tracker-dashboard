@@ -16,7 +16,7 @@ const stats = ['Bravo', 'Delta', 'Alpha', 'Charlie'].map((name, i) => ({
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
 try {
-  for (const width of [1440, 390, 320]) {
+  for (const width of [3440, 1440, 390, 320]) {
     const mobile = width < 760;
     const page = await browser.newPage({
       viewport: { width, height: 900 }, isMobile: mobile, hasTouch: mobile,
@@ -134,12 +134,27 @@ try {
     await selectMode('compact');
     const cards = page.locator('.compact-card');
     const panel = page.locator('#compact-detail');
+    const checkWidth = async open => {
+      const main = await page.locator('main').boundingBox();
+      const tools = await page.locator('.dashboard-tools').boundingBox();
+      const grid = await page.locator('#grid').boundingBox();
+      const right = open && !mobile ? await panel.boundingBox() : grid;
+      const padding = await page.locator('main').evaluate(el => parseFloat(getComputedStyle(el).paddingLeft));
+      assert.equal(grid.x, main.x + padding);
+      assert.equal(tools.x, grid.x);
+      assert.equal(tools.x + tools.width, main.x + main.width - padding);
+      assert.equal(right.x + right.width, tools.x + tools.width);
+      if (open && !mobile) assert(grid.x + grid.width <= right.x);
+    };
     assert.equal(await cards.count(), 1);
+    await checkWidth(false);
     await press(cards.first());
+    await checkWidth(true);
     assert.match(await panel.innerText(), /Delta/);
     assert.equal(await panel.evaluate(el => el.matches(':modal')), mobile);
     await press(panel.locator('.compact-head button'));
     assert.equal(await panel.isVisible(), false);
+    await checkWidth(false);
     await press(priority);
     assert.equal(await cards.count(), 4);
     await page.reload();
