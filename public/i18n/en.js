@@ -61,7 +61,7 @@
     "Marqueurs communs sur un même client. Utilisez des tags distincts. Les torrents reconnus par plusieurs instances restent sans attribution.": "Shared markers on the same client. Use distinct tags. Torrents matching multiple services remain unattributed.",
     "Observabilité": "Observability",
     "Afficher ou masquer le menu": "Show or hide the menu",
-    "Basculer entre vue cartes et vue lignes": "Switch between card view and list view",
+    "Affichage du dashboard": "Dashboard view",
     "Vue lignes": "List view",
     "Taille des cartes (100% = taille par défaut)": "Card size (100% = default size)",
     "Taille des cartes": "Card size",
