@@ -12,7 +12,7 @@ assert.equal(v3x.fetch?.url, '/activity');
 assert.equal(v3x.fetch?.mode, 'browser');
 assert.match(browserFetcher, /tracker\.id === 'v3x'[\s\S]*https:\/\/api\.v3x\.club/);
 assert.match(browserFetcher, /storedCookie && !credentials\.username && !credentials\.password/);
-assert.match(browserFetcher, /function isV3xLoginPage/);
+assert.match(browserFetcher, /function waitForV3xPage/);
 assert.match(browserFetcher, /document\.querySelector\('input\[name="login"\]'\)/);
 assert.match(browserFetcher, /document\.querySelector\('input\[name="password"\]'\)/);
 assert.match(browserFetcher, /document\.querySelector\('button\[type="submit"\]'\)/);
@@ -27,3 +27,11 @@ assert.doesNotMatch(server, /cookieOnlyReady\(tracker\)/);
 assert.match(webUi, /\.tracker-cookie-field\s*\{[\s\S]*grid-template-columns:\s*minmax\(0, 1fr\)/);
 assert.match(webUi, /<div class="tracker-field tracker-cookie-field" style="grid-column:1\/-1">/);
 console.log('V3X auth OK: username/password normal + cookie fallback + api.v3x.club cookie scope.');
+
+// Les environnements Node seuls ne fournissent pas toujours Chromium.
+const { chromium } = await import('playwright');
+if ([chromium.executablePath(), '/usr/bin/google-chrome', '/usr/bin/chromium'].some(p => fs.existsSync(p))) {
+  await import('./check-v3x-browser.mjs');
+} else {
+  console.log('V3X : test navigateur ignoré, Chromium absent.');
+}

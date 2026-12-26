@@ -110,6 +110,17 @@ try {
       unread === undefined ? '' : ` (<font color="#FF0000"><b>${unread}</b></font>)`}</td></tr></table>`;
   const hdExpected = { uploadedBytes: 12.5 * 1024 ** 3, downloadedBytes: 2.5 * 1024 ** 3,
     ratio: 5, seedBonus: '1,234.50', memberClass: 'Fixture Member', unreadMessages: undefined };
+  const hdToolbar = `<div class="hds-ut"><span class="hds-ut-st">
+    <span>UP:<b>12.50 GB</b></span><span>DL:<b>2.50 GB</b></span>
+    <span>Ratio:<b>5.00</b></span>
+    <a href="index.php?page=modules&amp;module=seedbonus">Seed Bonus:<b>1,234.50</b></a>
+  </span></div>`;
+  assert.deepEqual(extract(hdspace, hdToolbar), { ...hdExpected, memberClass: undefined });
+  const partial = extract(hdspace, hdToolbar.replace('12.50 GB', '').replace('5.00', '∞'));
+  assert.equal(partial.uploadedBytes, undefined);
+  assert.equal(partial.downloadedBytes, hdExpected.downloadedBytes);
+  assert.equal(partial.ratio, '∞');
+  assert.equal(extract(hdspace, hdToolbar.replace('module=seedbonus', 'module=other')).seedBonus, undefined);
   for (const html of [hdHeader(), hdHeader().replaceAll('"', "'").replaceAll('&amp;', '&')]) {
     assert.deepEqual(extract(hdspace, html), hdExpected);
   }
