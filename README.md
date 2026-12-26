@@ -31,7 +31,7 @@ Suivez le ratio, le buffer, les points bonus et les torrents en seed de vos trac
 
 ![Tableau de bord avec des données de démonstration](screens/dashboard-fr.png)
 
-La vue Compactes utilise toute la largeur disponible et ajuste le nombre de colonnes à l’ouverture et à la fermeture du panneau.
+Sous "Dashboard", sélectionnez Cartes, Lignes ou Compactes puis cochez "Pleine largeur" pour utiliser tout l’espace disponible. Décochez cette option pour retrouver une largeur limitée et centrée. Le navigateur mémorise ce choix séparément pour chaque vue. Par défaut, seule la vue Compactes est en pleine largeur.
 
 ![Vue Compactes avec le panneau latéral ouvert et des données de démonstration](screens/compact-fr.png)
 

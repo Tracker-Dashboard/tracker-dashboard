@@ -102,7 +102,38 @@ try {
       assert.equal(await page.locator('.sidebar [data-mode][aria-pressed=true]').count(), 1);
       if (mobile) assert(await page.locator('body.sidebar-hidden').count());
     };
+    const full = page.locator('#dashboard-full-width');
+    const changeWidth = async enabled => {
+      if (mobile) await press(page.locator('#sidebar-toggle'));
+      assert.equal(await full.isChecked(), !enabled);
+      await press(page.locator('.dashboard-width'));
+      assert.equal(await full.isChecked(), enabled);
+      if (mobile) await press(page.locator('#sidebar-toggle'));
+      const grid = await page.locator('#grid').boundingBox();
+      const tools = await page.locator('.dashboard-tools').boundingBox();
+      if (enabled) {
+        assert.equal(grid.x, tools.x);
+        assert.equal(grid.width, tools.width);
+        assert.equal(grid.x + grid.width, width - (mobile ? 6 : 28));
+      } else if (width === 3440) {
+        assert.equal(tools.width, 1560);
+        assert.equal(grid.width, await mode('compact').getAttribute('aria-pressed') === 'true' ? 1560 : 2010);
+      }
+    };
+    await changeWidth(true);
+    assert.equal((await page.locator('#grid .card').first().boundingBox()).x, (await page.locator('#grid').boundingBox()).x);
     await selectMode('rows');
+    await changeWidth(true);
+    await changeWidth(false);
+    await selectMode('compact');
+    await changeWidth(false);
+    await page.reload();
+    await page.locator('.compact-card').first().waitFor();
+    await changeWidth(true);
+    await selectMode('cards');
+    await changeWidth(false);
+    await selectMode('rows');
+    await changeWidth(true);
     await check('ABCD');
     await press(page.locator('#grid th').filter({ hasText: 'Upload' }));
     assert.equal(await sort.inputValue(), 'upload');
