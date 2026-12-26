@@ -244,3 +244,27 @@
   max-width: 100%;
   min-width: 0;
 }
+.nz-mono {
+  display: inline-block;
+  vertical-align: middle;
+  text-align: center;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-right: 6px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+  font: 600 9px/16px var(--mono);
+  border-radius: 6px;
+}
+#nz-settings {
+  max-width: 950px;
+}
+#nz-settings select {
+  width: min(310px, 100%);
+  margin: 0;
+}
+#nz-settings .row {
+  flex-wrap: wrap;
+}

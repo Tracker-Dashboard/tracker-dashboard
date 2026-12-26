@@ -7,9 +7,10 @@ import { load } from 'cheerio';
 import { CookieJar } from 'tough-cookie';
 import { getJsonSetting, setJsonSetting } from '../db.js';
 import { ensureProxyReady, buildProxyConfig, loadProxySettings } from '../proxy.js';
-import { open, seal, requireValid } from './transport.js';
+import { digest, open, seal, requireValid } from './transport.js';
 
 export type Site = {
+  name?: string;
   host: string;
   api?: string;
   login?: string;
@@ -22,13 +23,27 @@ export type Site = {
   alias?: string;
 };
 const sites = new Map<string, Site>([
-  ['tabula-rasa.pw', { host: 'www.tabula-rasa.pw', apiOnly: true, api: '/api/v1/api' }],
-  ['nzbfinder.ws', { host: 'nzbfinder.ws', api: '/api' }],
-  ['usenet-crawler.com', { host: 'www.usenet-crawler.com', emailLogin: true, api: '/api', login: '/login' }],
-  ['api.nzbplanet.net', { host: 'nzbplanet.net', login: '/login' }],
-  ['api.althub.co.za', { host: 'althub.co.za' }],
-  ['triboo.top', { host: 'triboo.top', account: '/telechargements.php', sessionOnly: true }],
+  ['tabula-rasa.pw', { name: 'Tabula Rasa', host: 'www.tabula-rasa.pw', apiOnly: true, api: '/api/v1/api' }],
+  ['nzbfinder.ws', { name: 'NZBFinder', host: 'nzbfinder.ws', api: '/api' }],
+  [
+    'usenet-crawler.com',
+    {
+      name: 'Usenet Crawler',
+      host: 'www.usenet-crawler.com',
+      emailLogin: true,
+      api: '/api',
+      login: '/login',
+    },
+  ],
+  ['api.nzbplanet.net', { name: 'NZBPlanet', host: 'nzbplanet.net', login: '/login' }],
+  ['api.althub.co.za', { name: 'altHUB', host: 'althub.co.za' }],
+  ['triboo.top', { name: 'Triboo', host: 'triboo.top', account: '/telechargements.php', sessionOnly: true }],
 ]);
+export const integrated = [...sites].map(([host, site]) => ({
+  host,
+  name: site.name!,
+  id: site.name!.toLowerCase().replace(/ /g, '-'),
+}));
 export function siteFor(
   host: string,
   local?: {
@@ -41,7 +56,7 @@ export function siteFor(
   },
 ): Site | undefined {
   const standard = sites.get(host);
-  if (standard) return standard;
+  if (standard) return local?.alias ? { ...standard, alias: local.alias } : standard;
   if (!local || host !== local.host.toLowerCase() || !/^([a-z0-9-]+\.)+[a-z]{2,63}$/.test(host)) return;
   return {
     host,
@@ -95,10 +110,14 @@ function state(key: string, site: Site) {
   const v = getJsonSetting<State | null>(storage(key), null);
   return v?.site === site.host ? v : null;
 }
+export function accountTarget(site: Site) {
+  return site.alias ? digest(site.host) : site.host;
+}
 export function info(key: string, site: Site) {
   const s = state(key, site);
   return {
     host: site.alias ?? site.host,
+    target: accountTarget(site),
     form: !!site.login,
     emailLogin: !!site.emailLogin,
     apiSupported: !!site.api,
@@ -120,7 +139,9 @@ export function info(key: string, site: Site) {
 }
 const busy = new Set<string>();
 export function configureAccount(key: string, site: Site, input: Login, auto: boolean) {
-  requireValid(!busy.has(key) && typeof auto === 'boolean' && input && typeof input === 'object');
+  requireValid(
+    !busy.has(key) && busy.size < 2 && typeof auto === 'boolean' && input && typeof input === 'object',
+  );
   const login: Login = {};
   for (const k of ['username', 'password', 'cookie', 'apiKey'] as const) {
     const v = input[k];

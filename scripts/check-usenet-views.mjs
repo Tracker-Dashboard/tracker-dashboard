@@ -93,6 +93,8 @@ const data = {
         viewport: { width, height: width > 500 ? 1050 : 880 },
       });
       page.setDefaultTimeout(3000);
+      let added = false,
+        empty = false;
       const errors = [];
       page.on('pageerror', (e) => errors.push(e.message));
       await page.route('**/*', (r) => {
@@ -130,6 +132,31 @@ const data = {
               ),
             },
           });
+        if (route === '/api/observe') {
+          const { action, id, enabled } = r.request().postDataJSON();
+          if (action === 'usenetSettings')
+            return r.fulfill({ json: { options: [{ id: 'sample', name: 'Sample' }], active: data.rows } });
+          if (action === 'usenetToggle') {
+            assert.equal(id, 'sample');
+            assert.equal(enabled, true);
+            return r.fulfill({ json: { ok: true } });
+          }
+          if (action === 'usenetIcons') return r.fulfill({ json: { available: 1, total: 1, icons: [] } });
+          if (action === 'usenet')
+            return r.fulfill({
+              json: empty
+                ? { ...data, rows: [] }
+                : added
+                  ? {
+                      ...data,
+                      rows: [
+                        ...data.rows,
+                        { ...data.rows[0], name: 'Sample', key: 'web:sample', standalone: true },
+                      ],
+                    }
+                  : data,
+            });
+        }
         if (route === '/api/config') return r.fulfill({ json: { trackers: stats } });
         if (route === '/api/stats') return r.fulfill({ json: { stats } });
         return r.fulfill({ json: route === '/api/observe' ? data : {} });
@@ -204,6 +231,21 @@ const data = {
       await page.evaluate(() => (location.hash = '/dashboard'));
       await toggle.click();
       assert(await mixed.isHidden());
+      await page.evaluate(() => (location.hash = '/settings/usenet'));
+      const settings = page.locator('#nz-settings');
+      await settings.locator('select').waitFor();
+      assert(await settings.evaluate((x) => x.scrollWidth <= x.clientWidth + 1));
+      await settings.locator('[data-icons]').click();
+      await settings.getByText('1 / 1', { exact: false }).waitFor();
+      if (destination && width > 500) await page.screenshot({ path: destination + '/usenet-settings.png' });
+      added = true;
+      await settings.locator('form button').click();
+      await root.locator('.nz-side form[data-host] input').first().waitFor();
+      assert.equal(await root.locator('.nz-side h3').textContent(), 'Sample');
+      empty = true;
+      await root.locator('[data-days="7"]').click();
+      await root.locator('p.panel').waitFor();
+      assert.equal(await root.locator('[data-format]').count(), 0);
       assert.deepEqual(errors, []);
       console.log(width, lang, 'OK');
       await page.close();

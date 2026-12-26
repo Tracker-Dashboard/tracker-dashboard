@@ -2261,6 +2261,7 @@
         <div class="nav-sub" id="nav-sub-configure"></div>
       </div>
       <a class="nav-item" data-nav="qbit" href="#/qbit"><span class="nav-icon">⬇</span> Clients BitTorrent</a>
+      <a class="nav-item" data-nav="usenet-settings" href="#/settings/usenet"><span class="nav-icon">◫</span> Indexeurs Usenet</a>
       <a class="nav-item" data-nav="visual-settings" href="#/settings/visual"><span class="nav-icon">◫</span> Affichage</a>
       <div class="nav-group" data-nav-group="notif">
         <button class="nav-item nav-group-toggle" onclick="toggleNavGroup(event, 'notif')" type="button">
@@ -2829,6 +2830,7 @@
   <section class="tab-view" data-view="observe"><div id="obs" class="obs"></div></section>
   <link rel="stylesheet" href="/observe.css">
   <script src="/observe.js"></script>
+  <section class="tab-view" data-view="usenet-settings"><div id="nz-settings" class="obs"></div></section>
   <section class="tab-view" data-view="usenet"><div id="usenet"></div></section>
   <link rel="stylesheet" href="/usenet.css">
   <script src="/usenet.js"></script>
@@ -6576,6 +6578,7 @@
     'tracker-guided': 'add-tracker/guided',
     'observe': 'observe',
     'usenet': 'usenet',
+    'usenet-settings': 'settings/usenet',
     'qbit': 'qbit',
     'proxies': 'proxies',
     'visual-settings': 'settings/visual',
@@ -6694,6 +6697,10 @@
     if (currentView === "observe") window.tdObserve.open();
     if (currentView === "dashboard") window.tdUsenet?.dashboard(presentationMode);
     if (currentView === "usenet") window.tdUsenet.open();
+    if (currentView === "usenet-settings") {
+      setNavGroupOpen('config', true);
+      window.tdUsenet.settings();
+    }
     renderGrid();
     renderBetaTrackerList();
     renderTrackerConfigNav();

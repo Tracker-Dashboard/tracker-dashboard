@@ -1,5 +1,7 @@
 import { validateLayout, type Layout } from './rendered.js';
 import {
+  integrated,
+  accountTarget,
   changeSchedule,
   configureAccount,
   forgetAccount,
@@ -8,6 +10,7 @@ import {
   syncAccount,
 } from './usenetAccounts.js';
 import fs from 'node:fs';
+import { cachedIcon, refreshIcons } from './usenetLogos.js';
 import { getJsonSetting, setJsonSetting } from '../db.js';
 import { correlations, options, sources, sql, status } from './store.js';
 import { day, hour } from './sources.js';
@@ -177,7 +180,7 @@ export function maskLocal<T>(data: T): T {
     ),
   );
 }
-function catalog() {
+function imported() {
   const list = sources()
     .filter((s) => s.type === 'prowlarr')
     .flatMap((s) => {
@@ -199,34 +202,109 @@ function catalog() {
             Date.now() - st.last > Math.max(3 * s.minutes, 30) * 60000,
         }));
     });
-  if (getJsonSetting('usenet.triboo', false))
-    list.push({
-      id: 'triboo',
-      name: 'Triboo',
-      host: 'triboo.top',
-      key: 'web:triboo',
-      source: 'web',
-      protocol: 'usenet',
-      collector: 'Triboo',
-      last: undefined,
-      enabled: true,
-      standalone: true,
-      stale: false,
-    });
   return list;
+}
+function definitions(items: Profile[]) {
+  const defs = integrated.map((d) => ({ ...d, name: profileFor(items, d.host, d.name)?.alias ?? d.name }));
+  for (const p of items) {
+    const host = p.host.toLowerCase();
+    if (!defs.some((d) => d.host === host) && profileFor(items, host, p.name) && siteFor(host, p))
+      defs.push({ host, name: p.alias ?? p.name, id: 'local-' + digest(host).slice(0, 24) });
+  }
+  return defs;
+}
+function enabledIds() {
+  return new Set([
+    ...getJsonSetting<string[]>('usenet.added', []),
+    ...(getJsonSetting('usenet.triboo', false) ? ['triboo'] : []),
+  ]);
+}
+function catalog(items = profiles().items) {
+  const list = imported(),
+    ids = enabledIds();
+  for (const { id, name, host } of definitions(items)) {
+    if (ids.has(id))
+      list.push({
+        id,
+        name,
+        host,
+        key: 'web:' + id,
+        source: 'web',
+        protocol: 'usenet',
+        collector: 'Usenet',
+        last: undefined,
+        enabled: true,
+        standalone: true,
+        stale: false,
+      });
+  }
+  return list;
+}
+function iconId(host: string | undefined, items: Profile[]) {
+  if (!host || items.some((p) => p.host.toLowerCase() === host && (p.alias || p.logo))) return;
+  return integrated.find((d) => d.host === host)?.id;
+}
+function iconTargets(items: Profile[]) {
+  const list = catalog(items);
+  return integrated
+    .filter(
+      (d) =>
+        list.some((c) => c.host === d.host && c.enabled && !c.disabled && !(Number(c.until) > Date.now())) &&
+        iconId(d.host, items),
+    )
+    .map((d) => ({ id: d.id, host: siteFor(d.host)!.host }));
+}
+export function indexerSettings() {
+  const { items, invalid } = profiles(),
+    ids = enabledIds(),
+    list = imported();
+  return {
+    invalid,
+    options: definitions(items).map(({ id, name, host }) => ({
+      id,
+      name,
+      added: ids.has(id),
+      imported: list.some((c) => c.host === host),
+    })),
+    active: catalog(items).map((c) => ({
+      name: profileFor(items, c.host || '', c.name)?.alias ?? c.name,
+      key: c.key,
+      standalone: c.standalone,
+    })),
+  };
+}
+export async function refreshIndexerIcons(force = false) {
+  const result = await refreshIcons(iconTargets(profiles().items), force);
+  const items = profiles().items;
+  return {
+    ...result,
+    icons: catalog(items)
+      .map((c) => ({ key: c.key, icon: cachedIcon(iconId(c.host, items)) }))
+      .filter((c) => c.icon),
+  };
+}
+function toggleIndexer(id: string, enabled: boolean) {
+  const ids = enabledIds(),
+    d = definitions(profiles().items).find((x) => x.id === id);
+  requireValid(d && typeof enabled === 'boolean');
+  if (enabled) {
+    requireValid(!imported().some((c) => c.host === d.host));
+    ids.add(id);
+  } else {
+    forgetAccount('web:' + id);
+    setJsonSetting('usenet.account.web:' + id, {});
+    ids.delete(id);
+  }
+  setJsonSetting('usenet.added', [...ids]);
+  if (id === 'triboo') setJsonSetting('usenet.triboo', false);
 }
 function profileFor(items: Profile[], host: string, name: string) {
   const matched = items.filter((p) => p.host.toLowerCase() === host);
   return matched.length === 1 ? matched[0] : matched.find((p) => p.name.toLowerCase() === name.toLowerCase());
 }
 export async function accountAction(b: any) {
-  if (b.action === 'usenetTriboo') {
-    requireValid(typeof b.enabled === 'boolean');
-    if (!b.enabled) {
-      forgetAccount('web:triboo');
-      setJsonSetting('usenet.account.web:triboo', {});
-    }
-    setJsonSetting('usenet.triboo', b.enabled);
+  if (b.action === 'usenetTriboo' || b.action === 'usenetToggle') {
+    toggleIndexer(b.action === 'usenetTriboo' ? 'triboo' : b.id, b.enabled);
     return;
   }
   const c = catalog().find((c) => c.key === b.key);
@@ -236,14 +314,14 @@ export async function accountAction(b: any) {
   requireValid(site && c.enabled && !c.disabled && !(Number(c.until) > Date.now()));
   if (b.action === 'usenetSchedule') return changeSchedule(c.key, site, b.auto);
   if (b.action === 'usenetConfigure') {
-    requireValid(b.host === (site.alias ?? site.host));
+    requireValid(b.host === accountTarget(site));
     configureAccount(c.key, site, b.login, b.auto);
   }
   await syncAccount(c.key, site);
 }
 export async function scheduledAccounts() {
   const { items } = profiles();
-  for (const c of catalog()) {
+  for (const c of catalog(items)) {
     if (!c.enabled || c.disabled || Number(c.until) > Date.now()) continue;
     const site = siteFor(c.host || '', profileFor(items, c.host || '', c.name));
     if (site && (await syncAccount(c.key, site, true))) break;
@@ -281,8 +359,8 @@ export function usenet(days: number) {
   requireValid([7, 30, 90, 365].includes(days));
   const now = Date.now(),
     from = Math.floor(now / day) * day - (days - 1) * day;
-  const list = catalog(),
-    { items, invalid } = profiles();
+  const { items, invalid } = profiles(),
+    list = catalog(items);
   const stats = comparisons(new Set(list.map((c) => c.key)), from);
   const sab = sources()
     .filter((s) => s.type === 'sab')
@@ -373,7 +451,8 @@ export function usenet(days: number) {
       local: !!profile,
       quotas: profile?.quotas !== false,
       snapshot: sync?.readings ? { at: sync.at, fields: sync.readings } : profile?.snapshot,
-      logo: profile?.logo,
+      logo: profile?.alias ? undefined : profile?.logo,
+      icon: cachedIcon(iconId(c.host, items)),
       monogram: profile?.monogram || c.name.slice(0, 2).toUpperCase(),
       account,
       settings,

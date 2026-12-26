@@ -108,7 +108,7 @@
     ${profileDetails(s.web)}
     ${s.configured ? `<div class="row">${button('usenetSync', tr('Synchroniser', 'Sync'))}${s.apiError || s.webError ? '' : button('usenetSchedule', s.auto ? tr('Suspendre', 'Pause') : tr('Activer chaque jour', 'Enable daily sync'))}${button('usenetForget', tr('Effacer les accès', 'Clear credentials'))}</div>` : ''}
     <details><summary>${tr('Connexion et synchronisation', 'Login and sync')} · ${escape(s.host)}</summary>
-    <form class="stack" autocomplete="off" data-host="${escape(s.host)}" data-key="${escape(r.key)}">
+    <form class="stack" autocomplete="off" data-host="${escape(s.target ?? s.host)}" data-key="${escape(r.key)}">
     ${s.sessionOnly ? `<small>${tr('Proxy obligatoire. Valide la vérification manuelle de Triboo puis renseigne uniquement PHPSESSID=…', 'Proxy required. Complete the manual Triboo check then enter only PHPSESSID=…')}</small>` : `<small>${tr('Proxy global obligatoire pour la connexion et les appels API.', 'Global proxy required for login and API requests.')}</small>`}
     ${s.apiSupported ? `<small>${tr('Une synchronisation par clé API consomme une recherche.', 'Each API sync uses one search.')}</small>${field('apiKey', tr('Clé API', 'API key'))}` : ''}
     ${s.form ? `<div class="fields">${field('username', s.emailLogin ? tr('Adresse e-mail', 'Email address') : tr('Identifiant', 'Username'), s.emailLogin ? 'email' : 'text')}${field('password', tr('Mot de passe', 'Password'))}</div>` : ''}
@@ -155,9 +155,9 @@
       r.sync?.webError || r.sync?.apiError
         ? tr('À vérifier', 'Check')
         : r.standalone
-          ? r.sync?.web
-            ? tr('Session vérifiée', 'Session verified')
-            : tr('Session à vérifier', 'Check session')
+          ? synced(r)
+            ? tr('Compte synchronisé', 'Account synced')
+            : tr('À configurer', 'Setup required')
           : r.disabled
             ? tr('Désactivé', 'Disabled')
             : r.stale
@@ -193,7 +193,7 @@
     const count = (k) => n(h.length ? sum(h, k) : null);
     const quota = (v, m) => (m ? n(v) + ' / ' + n(m) : '–');
     return `<article class="panel stack">
- <div class="between"><div class="identity">${r.logo ? `<img class="badge" alt="" src="data:image/png;base64,${r.logo}">` : `<span class="badge">${escape(r.monogram)}</span>`}
+ <div class="between"><div class="identity">${icon(r) ? `<img class="badge" alt="" src="${icon(r)}">` : `<span class="badge" data-monogram="${escape(r.key)}">${escape(r.monogram)}</span>`}
  <div><h3>${escape(r.name)}</h3><small>${escape(r.collector)}${r.local ? ' · ' + tr('Profil local', 'Local profile') : ''}</small></div></div>
  <span class="${health(r) ? 'warn' : 'good'}">${state}</span></div>
  ${alerts.length ? `<strong class="warn">${alerts.join(' · ')}</strong>` : ''}
@@ -257,35 +257,87 @@
       return r.quotas === false ? null : (r.sync?.api?.queryLeft ?? r.sync?.web?.queryLeft ?? r.queryLeft);
     return r.history.length ? sum(r.history, k) : null;
   }
+  function synced(r) {
+    return r.sync?.web || r.sync?.api || r.sync?.readings;
+  }
+  function needsSetup(r) {
+    return r.standalone && !r.sync?.configured && !synced(r);
+  }
   function health(r) {
+    if (needsSetup(r)) return tr('À configurer', 'Setup required');
     if (r.disabled) return tr('Désactivé', 'Disabled');
     if (r.until) return tr('Suspendu', 'Suspended');
-    if (r.stale || r.sync?.webError || r.sync?.apiError || (r.standalone && !r.sync?.web))
+    if (r.stale || r.sync?.webError || r.sync?.apiError || (r.standalone && !synced(r)))
       return tr('À vérifier', 'Check');
     return '';
   }
+  function fillIcons(area, data) {
+    if (!data.rows.some((r) => !icon(r))) return;
+    api('usenetIcons', { force: false })
+      .then(({ icons }) => {
+        if (!icons) return;
+        const images = new Map(icons.map((x) => [x.key, x.icon]));
+        for (const row of data.rows) if (!icon(row)) row.icon = images.get(row.key);
+        if (data !== (area === root ? dataSet : mixedData)) return;
+        for (const el of area.querySelectorAll('[data-monogram]')) {
+          const src = images.get(el.dataset.monogram);
+          if (!src) continue;
+          const image = new Image();
+          image.alt = '';
+          image.className = el.classList.contains('badge') ? 'badge' : 'tracker-logo';
+          image.src = src;
+          el.replaceWith(image);
+        }
+      })
+      .catch(() => {});
+  }
+  function icon(r) {
+    return r.logo ? 'data:image/png;base64,' + escape(r.logo) : escape(r.icon);
+  }
   function logo(r) {
-    return r.logo ? `<img width="22" height="22" alt="" src="data:image/png;base64,${r.logo}">` : '';
+    return icon(r)
+      ? `<img class="tracker-logo" alt="" src="${icon(r)}">`
+      : `<span class="nz-mono" data-monogram="${escape(r.key)}" aria-hidden="true">${escape(r.monogram)}</span>`;
   }
   function tile(r) {
     const status = health(r),
       id = escape(r.key);
     const button = (action, label, icon, cls = '') =>
       `<button class="card-refresh ${cls}" title="${label}" aria-label="${label}" data-item="${id}" data-action="${action}">${icon}</button>`;
-    const cells = [
-      [tr('Recherches', 'Searches'), n(metric(r, 'searches'))],
-      ['NZB', n(metric(r, 'grabs'))],
-      [tr('Avec résultats', 'With results'), ratio(r.positive, r.measured), 'good'],
-      [tr('Latence', 'Latency'), n(metric(r, 'ms'), ' ms')],
-      ...(r.quotas === false
-        ? [[tr('Erreurs', 'Errors'), n(metric(r, 'errors'))]]
-        : [[tr('API restantes', 'API left'), n(metric(r, 'api'))]]),
-      [
-        tr('Échéance', 'Expiry'),
-        r.sync?.web?.lifetime && !r.settings.expires ? tr('À vie', 'Lifetime') : date(r.settings.expires),
-      ],
-    ];
-    return `<div class="card ${status ? 'card--err' : 'card--ok'}">
+    const counters = { ...r.sync?.web, ...r.sync?.api };
+    const cells = r.standalone
+      ? [
+          [tr('Formule', 'Plan'), r.settings.plan || '–'],
+          [
+            tr('Échéance', 'Expiry'),
+            r.sync?.web?.lifetime && !r.settings.expires ? tr('À vie', 'Lifetime') : date(r.settings.expires),
+          ],
+          [tr('Prix annuel', 'Annual cost'), n(r.settings.annual, ' €')],
+          [
+            tr('Synchronisation', 'Sync'),
+            r.sync?.auto ? tr('Chaque jour', 'Daily') : tr('Manuelle', 'Manual'),
+          ],
+          ...(r.quotas === false
+            ? []
+            : [
+                [tr('API restantes', 'API left'), n(counters.queryLeft)],
+                [tr('NZB restants', 'NZB left'), n(counters.grabLeft)],
+              ]),
+        ]
+      : [
+          [tr('Recherches', 'Searches'), n(metric(r, 'searches'))],
+          ['NZB', n(metric(r, 'grabs'))],
+          [tr('Avec résultats', 'With results'), ratio(r.positive, r.measured), 'good'],
+          [tr('Latence', 'Latency'), n(metric(r, 'ms'), ' ms')],
+          ...(r.quotas === false
+            ? [[tr('Erreurs', 'Errors'), n(metric(r, 'errors'))]]
+            : [[tr('API restantes', 'API left'), n(metric(r, 'api'))]]),
+          [
+            tr('Échéance', 'Expiry'),
+            r.sync?.web?.lifetime && !r.settings.expires ? tr('À vie', 'Lifetime') : date(r.settings.expires),
+          ],
+        ];
+    return `<div class="card ${status && !needsSetup(r) ? 'card--err' : 'card--ok'}">
       <div class="card-header card-header--2l">
         <span class="tracker-name-line tracker-name-line--split"><span class="card-name" title="${escape(r.name)}">${logo(r)}${escape(r.name)}</span><span class="tracker-marks-line"></span></span>
         <div class="card-header-actions">
@@ -294,7 +346,7 @@
           ${button('refresh', r.sync?.configured ? tr('Synchroniser', 'Sync') : tr('Actualiser', 'Refresh'), CARD_ICON_REFRESH)}
         </div>
       </div>
-      <div class="card-badges"><span class="badge badge-memberclass">Usenet</span>${r.settings.plan ? `<span class="badge badge-memberclass">${escape(r.settings.plan)}</span>` : ''}${status ? `<span class="badge badge-error">${status}</span>` : ''}</div>
+      <div class="card-badges"><span class="badge badge-memberclass">Usenet</span>${r.settings.plan ? `<span class="badge badge-memberclass">${escape(r.settings.plan)}</span>` : ''}${status ? `<span class="badge ${needsSetup(r) ? 'badge-memberclass' : 'badge-error'}">${status}</span>` : ''}</div>
       <div class="stats">${cells.map(([label, value, color]) => statCell(label, escape(value), '', color)).join('')}</div>
       <div class="card-footer">${tr('Dernière collecte', 'Last collection')} · ${timestamp(r.sync?.at || r.last)}</div>
     </div>`;
@@ -306,8 +358,8 @@
       .sort((a, b) => a.day.localeCompare(b.day));
     return `<button type="button" class="compact-card" data-item="${escape(r.key)}" aria-expanded="${selected === r.key}">
       <span class="compact-head">${logo(r)}<strong>${escape(r.name)}</strong></span>
-      <span class="compact-middle"><span><small>${tr('Recherches', 'Searches')}</small><b>${n(metric(r, 'searches'))}</b></span><span class="compact-spark">${compactPlot(points)}</span></span>
-      <span class="compact-foot"><span>NZB <b>${n(metric(r, 'grabs'))}</b></span><span class="${status ? 'warn' : ''}">${status || escape(r.settings.plan) || tr('Actif', 'Active')}</span></span></button>`;
+      <span class="compact-middle"><span><small>${r.standalone ? tr('Échéance', 'Expiry') : tr('Recherches', 'Searches')}</small><b>${r.standalone ? date(r.settings.expires) : n(metric(r, 'searches'))}</b></span><span class="compact-spark">${compactPlot(points)}</span></span>
+      <span class="compact-foot"><span>${r.standalone ? tr('Autonome', 'Standalone') : 'NZB <b>' + n(metric(r, 'grabs')) + '</b>'}</span><span class="${status ? 'warn' : ''}">${status || escape(r.settings.plan) || tr('Actif', 'Active')}</span></span></button>`;
   }
   function grid(rows, format) {
     if (format === 'rows') return table(rows);
@@ -410,7 +462,7 @@
         history = rows.flatMap((r) => r.history);
       const kpi = (title, v) => `<div class="kpi"><small>${title}</small><strong>${v}</strong></div>`;
       root.innerHTML = `<div class="obs"><div class="stack"><div class="between"><h2>Usenet</h2><div class="row">${[7, 30, 90, 365].map((d) => `<button data-days="${d}" aria-pressed="${days === d}" class="${days === d ? 'on' : ''}">${d} ${tr('j', 'd')}</button>`).join('')}<button data-days="${days}" aria-label="${tr('Actualiser', 'Refresh')}">↻</button></div></div>
- <div class="between"><a data-panel="settings" href="#/observe">${tr('Collecteurs', 'Collectors')} ↗</a><button data-sync="usenetTriboo" data-enable="${!rows.some((r) => r.standalone)}">${rows.some((r) => r.standalone) ? tr('Retirer Triboo', 'Remove Triboo') : tr('Ajouter Triboo', 'Add Triboo')}</button><a data-panel="compare"  href="#/observe">${tr('Comparer les indexeurs', 'Compare indexers')} ↗</a></div>
+ <div class="between"><a data-panel="settings" href="#/observe">${tr('Collecteurs', 'Collectors')} ↗</a><a href="#/settings/usenet">${tr('Gérer les indexeurs', 'Manage indexers')} ↗</a><a data-panel="compare"  href="#/observe">${tr('Comparer les indexeurs', 'Compare indexers')} ↗</a></div>
  ${data.invalid ? `<span class="warn">${tr('Profils locaux invalides', 'Invalid local profiles')} · ${data.invalid}</span>` : ''}
  ${
    rows.length
@@ -426,9 +478,12 @@
  <p>${tr('Le coût est calculé au prorata du prix annuel sur la période, uniquement pour les téléchargements SABnzbd associés par identifiant. Les correspondances par titre ou domaine sont probables. Une valeur absente reste inconnue.', 'Cost uses the prorated annual price for the selected period and SABnzbd completions matched by ID only. Title or host matches are probable. Missing values are unknown.')}</p>
  <p>${tr('Conservation en jours (détails / agrégats)', 'Retention in days (details / summaries)')} · ${data.raw} / ${data.summary}</p></details>
  ${controls()}`
-     : `<p class="panel">${tr('Ajoute un collecteur Prowlarr dans Observabilité, puis lance une collecte avec tes indexeurs Usenet.', 'Add a Prowlarr collector in Observability and collect your Usenet indexers.')}</p>`
+     : `<p class="panel">${tr('Ajoute un indexeur dans Configuration ou lance une collecte Prowlarr.', 'Add an indexer in Settings or run a Prowlarr collection.')}</p>`
  }</div></div><div class="nz-content"></div>`;
-      display();
+      if (rows.length) {
+        display();
+        fillIcons(root, data);
+      }
       if (jump) {
         reveal(jump);
         jump = null;
@@ -518,7 +573,11 @@
     mixed = document.getElementById('nz-mixed');
   function reveal(action) {
     const editor = root.querySelector('[data-editor]');
-    if (action === 'edit' && editor) {
+    const form = root.querySelector('form[data-host]');
+    if (action === 'connect' && form) {
+      form.closest('details').open = true;
+      form.querySelector('input')?.focus();
+    } else if (action === 'edit' && editor) {
       editor.open = true;
       editor.querySelector('input')?.focus();
     } else root.querySelector('[data-close]')?.focus();
@@ -565,6 +624,7 @@
       data.rows.sort(compareRows);
       mixedData = data;
       renderMixed();
+      fillIcons(mixed, data);
     } catch {
       if (id === revision) {
         mixedData = null;
@@ -593,5 +653,92 @@
     jump = item.dataset.action || 'open';
     location.hash = '/usenet';
   });
-  window.tdUsenet = { open, dashboard, renderMixed };
+  const config = document.getElementById('nz-settings');
+  async function settings() {
+    config.textContent = tr('Chargement…', 'Loading…');
+    try {
+      const data = await api('usenetSettings');
+      const options = data.options.filter((o) => !o.added && !o.imported);
+      config.innerHTML = `<div class="stack">
+        <div class="between"><h2>${tr('Indexeurs Usenet', 'Usenet indexers')}</h2><a href="#/usenet">${tr('Voir les cartes', 'View cards')} →</a></div>
+        <div class="panel stack">
+          <h3>${tr('Ajouter un indexeur', 'Add an indexer')}</h3>
+          <p>${tr('Les indexeurs Prowlarr sont importés automatiquement. Ajoute ici un compte autonome pour suivre son abonnement sans historique de recherches.', 'Prowlarr indexers appear automatically. Add a standalone account here to track a subscription without search history.')}</p>
+          ${options.length ? `<form class="row"><select name="site" aria-label="${tr('Indexeur', 'Indexer')}">${options.map((o) => `<option value="${escape(o.id)}">${escape(o.name)}</option>`).join('')}</select><button class="cta">${tr('Ajouter', 'Add')}</button></form>` : tr('Tous les indexeurs disponibles sont déjà présents.', 'All available indexers have been added.')}
+          <small>${tr('Pour un autre site, ajoute un profil JSON dans config/usenet ou utilise', 'For another site, add a JSON profile to config/usenet or use')} <a href="#/observe" data-sources>${tr('les collecteurs', 'collectors')}</a>.</small>
+          ${data.invalid ? `<strong class="warn">${tr('Profils invalides', 'Invalid profiles')} · ${data.invalid}</strong>` : ''}
+        </div>
+        <div class="panel stack">
+          <div class="between"><h3>${tr('Indexeurs actifs', 'Active indexers')}</h3><button data-icons>${tr('Rafraîchir les logos', 'Refresh logos')}</button></div>
+          <small>${tr('Les logos intégrés passent par le proxy global, sans identifiants.', 'Built-in logos use the global proxy without account credentials.')}</small>
+          ${data.active
+            .map(
+              (row) => `<div class="between"><strong>${escape(row.name)}</strong><div class="row">
+             <small>${row.standalone ? tr('Autonome', 'Standalone') : 'Prowlarr'}</small>
+             <button data-configure="${escape(row.key)}">${tr('Configurer', 'Configure')}</button>
+             ${row.standalone ? `<button data-remove="${escape(row.key.slice(4))}">${tr('Retirer', 'Remove')}</button>` : ''}
+          </div></div>`,
+            )
+            .join('')}
+        </div><span role="status"></span></div>`;
+    } catch {
+      config.textContent = tr('Chargement impossible', 'Load failed');
+    }
+  }
+  function showAccount(key) {
+    selected = key;
+    filter = '';
+    jump = 'connect';
+    location.hash = '/usenet';
+  }
+  async function toggleSite(id, enabled, button) {
+    button.disabled = true;
+    try {
+      await api('usenetToggle', { id, enabled });
+      if (enabled) showAccount('web:' + id);
+      else await settings();
+    } catch {
+      config.querySelector('[role=status]').textContent = tr(
+        'Modification impossible. Recharge la page.',
+        'Change failed. Reload the page.',
+      );
+    } finally {
+      button.disabled = false;
+    }
+  }
+  config.addEventListener('submit', (e) => {
+    e.preventDefault();
+    toggleSite(new FormData(e.target).get('site'), true, e.target.querySelector('button'));
+  });
+  config.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-sources]')) window.tdObserve.selectPanel('settings');
+    const button = e.target.closest('button');
+    if (!button) return;
+    if (button.dataset.configure) showAccount(button.dataset.configure);
+    if (
+      button.dataset.remove &&
+      confirm(
+        tr(
+          'Retirer ce compte et effacer ses accès et son abonnement enregistrés ?',
+          'Remove this account and clear its saved credentials and subscription?',
+        ),
+      )
+    )
+      await toggleSite(button.dataset.remove, false, button);
+    if (button.hasAttribute('data-icons')) {
+      const status = config.querySelector('[role=status]');
+      button.disabled = true;
+      status.textContent = tr('Récupération des logos…', 'Fetching logos…');
+      try {
+        const result = await api('usenetIcons', { force: true });
+        status.textContent =
+          tr('Logos disponibles', 'Available logos') + ' · ' + result.available + ' / ' + result.total;
+      } catch {
+        status.textContent = tr('Vérifie le proxy.', 'Check the proxy.');
+      } finally {
+        button.disabled = false;
+      }
+    }
+  });
+  window.tdUsenet = { open, dashboard, renderMixed, settings };
 })();

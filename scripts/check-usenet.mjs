@@ -140,7 +140,7 @@ try {
   const { collectAccount, apiValues, webValues, configureAccount, info, siteFor } = await import(
     '../dist/observe/usenetAccounts.js'
   );
-  const { accountAction } = await import('../dist/observe/usenet.js');
+  const { accountAction, indexerSettings } = await import('../dist/observe/usenet.js');
   const limits =
     '<rss xmlns:newznab="urn:test"><channel><newznab:apilimits apicurrent="8" apimax="10" grabcurrent="1" grabmax="5"/></channel></rss>';
   assert.deepEqual(apiValues(limits), { queries: 10, queryLeft: 2, grabs: 5, grabLeft: 4 });
@@ -238,6 +238,43 @@ try {
       };
     },
   };
+  const toggle = (id, enabled) => accountAction({ action: 'usenetToggle', id, enabled });
+  await assert.rejects(toggle('unknown', true));
+  const options = indexerSettings().options;
+  assert.equal(options.find((o) => o.id === 'nzbplanet').added, false);
+  await assert.rejects(toggle(options.find((o) => o.imported).id, true));
+  await toggle('nzbplanet', true);
+  const added = usenet(7).rows.find((r) => r.key === 'web:nzbplanet');
+  assert.equal(added.sync.host, 'nzbplanet.net');
+  assert.equal(added.sync.form, true);
+  updateAccount(added.key, { annual: 12 });
+  await toggle('nzbplanet', false);
+  assert.equal(getJsonSetting('usenet.sync.web:nzbplanet', null), null);
+  assert.deepEqual(getJsonSetting('usenet.account.web:nzbplanet', null), {});
+  assert.equal(usenet(7).rows.length, 2);
+  const { refreshIcons, cachedIcon } = await import('../dist/observe/usenetLogos.js');
+  const target = [{ id: 'sample', host: 'sample.invalid' }];
+  let attemptsLogo = 0;
+  const mockIcon = {
+    get: async (url, opts) => {
+      attemptsLogo++;
+      assert.equal(opts.proxy, false);
+      assert.equal(opts.httpsAgent.proxy.hostname, 'proxy.invalid');
+      assert.equal(opts.maxRedirects, 0);
+      assert.equal(opts.headers.Cookie, undefined);
+      assert.equal(new URL(url).origin, 'https://sample.invalid');
+      if (url.endsWith('/icon.png'))
+        return { status: 200, data: Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex') };
+      return {
+        status: 200,
+        data: Buffer.from(
+          '<link rel="icon" href="https://other.invalid/i"><link rel="icon" href="/icon.png">',
+        ),
+      };
+    },
+  };
+  assert.equal((await refreshIcons(target, true, mockIcon)).available, 0);
+  assert.equal(attemptsLogo, 0);
   const proxy = { enabled: true, type: 'http', host: 'proxy.invalid', port: '8888' };
   const apiSite = siteFor('nzbfinder.ws');
   await assert.rejects(collectAccount(remote, login, mock));
@@ -246,6 +283,11 @@ try {
   await assert.rejects(collectAccount(remote, login, mock));
   assert.equal(calls.length, 0);
   setJsonSetting('proxy', proxy);
+  assert.equal((await refreshIcons(target, true, mockIcon)).available, 1);
+  assert.match(cachedIcon('sample'), /^\/api\/tracker-logo\/usenet-sample/);
+  const afterLogo = attemptsLogo;
+  assert.equal((await refreshIcons(target, false, mockIcon)).available, 1);
+  assert.equal(attemptsLogo, afterLogo);
   let failedRequests = 0;
   const failed = await collectAccount(
     apiSite,
