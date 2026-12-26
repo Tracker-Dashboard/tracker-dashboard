@@ -24,13 +24,24 @@ try {
     });
     page.setDefaultTimeout(4000);
     const errors = [];
+    let refreshed;
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/*', route => {
       const path = new URL(route.request().url()).pathname;
+      if (path.startsWith('/api/refresh/')) {
+        refreshed = path;
+        return route.fulfill({ json: { ok: true } });
+      }
+      if (path === '/api/dashboard/trends') {
+        return route.fulfill({ json: { points: [
+          { id: 'bravo', day: '2026-12-01', ratio: 1 },
+          { id: 'bravo', day: '2026-12-02', ratio: 2 },
+        ] } });
+      }
       if (path === '/api/stats') return route.fulfill({ json: { stats } });
       if (path === '/api/config') return route.fulfill({ json: { trackers: stats } });
       if (path.startsWith('/api/')) return route.fulfill({ json: {} });
-      if (['/', '/i18n.js', '/i18n/en.js', '/responsive.css', '/observe.js', '/observe.css'].includes(path)) {
+      if (['/', '/i18n.js', '/i18n/en.js', '/responsive.css', '/observe.js', '/observe.css', '/compact.css', '/compact.js'].includes(path)) {
         return route.fulfill({ path: 'public' + (path === '/' ? '/index.html' : path) });
       }
       return route.abort();
@@ -95,6 +106,50 @@ try {
     await press(page.locator('#view-toggle'));
     await check('BDAC');
     assert.equal(await drag.count(), 4);
+    if (mobile) await press(page.locator('#sidebar-toggle'));
+    const priority = page.locator('#priorities');
+    const mode = key => page.locator('[data-mode="' + key + '"]');
+    assert.equal(await priority.locator('b').textContent(), '1');
+    await press(priority);
+    await check('D');
+    assert.equal(await drag.count(), 0);
+    await press(mode('rows'));
+    await check('D');
+    await press(mode('compact'));
+    const cards = page.locator('.compact-card');
+    const panel = page.locator('#compact-detail');
+    assert.equal(await cards.count(), 1);
+    await press(cards.first());
+    assert.match(await panel.innerText(), /Delta/);
+    assert.equal(await panel.evaluate(el => el.matches(':modal')), mobile);
+    await press(panel.locator('.compact-head button'));
+    assert.equal(await panel.isVisible(), false);
+    await press(priority);
+    assert.equal(await cards.count(), 4);
+    await page.reload();
+    await cards.first().waitFor();
+    assert.equal(await mode('compact').getAttribute('aria-pressed'), 'true');
+    assert.equal(await priority.locator('span').last().innerText(), mobile ? 'Priorities' : 'Priorités');
+    await press(cards.first());
+    await panel.locator('svg polyline').waitFor();
+    await press(panel.locator('.compact-refresh'));
+    await page.waitForFunction(() => !document.querySelector('.compact-refresh').disabled);
+    assert.equal(refreshed, '/api/refresh/bravo');
+    await panel.locator('svg polyline').waitFor();
+    await page.keyboard.press('Escape');
+    assert.equal(await panel.isVisible(), false);
+    await sort.selectOption('name');
+    assert.equal(await cards.first().getAttribute('data-id'), 'alpha');
+    await search.fill('charlie');
+    assert.equal(await cards.count(), 1);
+    assert.equal(await priority.locator('b').textContent(), '0');
+    await press(priority);
+    assert.equal(await cards.count(), 0);
+    await search.clear();
+    assert.equal(await cards.count(), 1);
+    assert.equal(await cards.first().getAttribute('data-id'), 'delta');
+    await press(mode('cards'));
+    await check('D');
     assert.deepEqual(errors, []);
     console.log('Dashboard sort OK', width);
     await page.close();

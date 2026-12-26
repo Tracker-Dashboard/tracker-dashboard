@@ -12,6 +12,7 @@ Track your ratio, buffer, bonus points and seeding torrents across BitTorrent tr
 
 ## Recent updates
 
+- **26 December 2026 · Compact view and Priorities filter** Select a card to see the 30-day ratio trend and account statistics in a side panel. On mobile, the panel opens over the grid. Close it with the close button or Escape. Your browser remembers the view. In Cards, Rows and Compact, "Priorities" narrows search results to accounts with errors, maintenance, stale data or a breached global or per-tracker threshold for ratio, buffer or session age. The counter shows the number of affected accounts. Turn off this filter to reorder cards.
 - **26 December 2026 · Dashboard sorting** On mobile and desktop, use "Sort by" next to the search field to see the lowest ratios or largest uploads first. The arrow reverses the order. Your browser remembers the setting across card and row views. Select "Manual order" and clear the search to drag cards again.
 - **25 December 2026 · YGGReborn** The seeding count now uses the new active torrents page. The next refresh picks up the change without any account changes.
 - **25 December 2026 · FlareSolverr** New installations use [smeinecke/FlareSolverr](https://github.com/smeinecke/FlareSolverr), rebuilt weekly. Existing installations can keep the official image or [switch images](docs/configuration.en.md#cloudflare-fallback-flaresolverr-then-trawl).

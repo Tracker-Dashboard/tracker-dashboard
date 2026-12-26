@@ -2105,6 +2105,7 @@
     }
   </style>
   <link rel="stylesheet" href="/responsive.css">
+  <link rel="stylesheet" href="/compact.css">
 </head>
 <body>
 
@@ -2380,11 +2381,32 @@
       </div>
       <button type="button" class="btn-test" id="dashboard-direction" disabled
               onclick="sortDashboard(dashboardSort.key)" title="Inverser le tri" aria-label="Inverser le tri">↕</button>
+      <div class="dashboard-options">
+        <div class="dashboard-modes">
+          <button type="button" data-mode="cards" onclick="applyViewMode('cards')">Cartes</button>
+          <button type="button" data-mode="rows" onclick="applyViewMode('rows')">Lignes</button>
+          <button type="button" data-mode="compact" onclick="applyViewMode('compact')">Compactes</button>
+        </div>
+        <button type="button" id="priorities" aria-pressed="false" onclick="togglePriorities()">
+          <span aria-hidden="true">⚑</span> <span>Priorités</span> <b>0</b>
+        </button>
+      </div>
     </div>
   </div>
   <div id="schedule-panel"></div>
-  <div id="grid"></div>
+  <div id="dashboard-body">
+    <div id="grid"></div>
+    <dialog id="compact-detail" aria-labelledby="compact-title">
+      <div class="compact-head">
+        <strong id="compact-title"></strong>
+        <button type="button" aria-label="Fermer" onclick="closeCompact()">✕</button>
+      </div>
+      <div id="compact-content"></div>
+      <button type="button" class="compact-refresh" onclick="refreshTracker(this.dataset.tracker, this)">Actualiser</button>
+    </dialog>
+  </div>
   </section>
+  <script src="/compact.js"></script>
 
   <section class="tab-view" data-view="trackers">
     <div class="beta-panel" style="width:100%">
@@ -3547,7 +3569,7 @@
   function trackerName(stat, { split = false } = {}) {
     const href = trackerLink(stat);
     const name = escapeHtml(stat.name);
-    const logo = trackerLogo(stat.id);
+    const logo = priorityFlag(stat) + trackerLogo(stat.id);
     const staleTitle = stat.stale ? ` title="${escapeHtml(stat.stale.error || 'Problème pendant le dernier refresh')}"` : (split ? ` title="${name}"` : '');
     const cls = stat.stale ? 'card-name is-stale' : 'card-name';
     const dot = stat.stale ? '<span class="stale-dot"></span>' : '';
@@ -3632,7 +3654,7 @@
       if (!box.contains(event.target)) box.open = false;
     });
   });
-  let viewMode = 'cards'; // 'cards' | 'rows'
+  let viewMode = 'cards';
   // Vue active pilotée par la barre latérale.
   // 'dashboard' | 'trackers' | 'proxies' | 'incidents' | 'graphs' | 'qbit' | 'visual-settings' | 'scraping' | 'notif-canaux' | 'notif-globales' | 'notif-tracker' | 'fiche'
   let currentView = 'dashboard';
@@ -6650,17 +6672,20 @@
       ? { id: active.id, start: active.selectionStart, end: active.selectionEnd }
       : null;
 
-    const stats = sortDashboardStats(dashboardStats());
+    const stats = sortDashboardStats(filterPriorities(dashboardStats()));
 
     // Le drag & drop des tuiles n'est proposé que sur le dashboard, en vue
     // cartes, et sans filtre actif (sinon l'ordre persiste serait ambigu).
     const searchQuery = (document.getElementById('dashboard-tracker-search')?.value || '').trim();
-    dragReorderEnabled = currentView === 'dashboard' && viewMode === 'cards' && !searchQuery && !dashboardSort.key;
+    dragReorderEnabled = currentView === 'dashboard' && viewMode === 'cards' && !searchQuery && !dashboardSort.key && !prioritiesOnly;
 
     grid.classList.toggle('grid--rows', viewMode === 'rows');
+    document.getElementById('dashboard-body').classList.toggle('compact-layout', viewMode === 'compact');
     grid.innerHTML = stats.length === 0
       ? '<div class="error-body">Aucun tracker dans ce filtre.</div>'
-      : (viewMode === 'rows' ? renderRowsView(stats) : stats.map(renderCard).join(''));
+      : viewMode === 'rows' ? renderRowsView(stats)
+      : stats.map(viewMode === 'compact' ? renderCompact : renderCard).join('');
+    syncCompact(stats);
     if (isBetaView()) renderBetaLab();
 
     if (focusSnap) {
@@ -6673,13 +6698,16 @@
   }
 
   function applyViewMode(mode) {
-    viewMode = mode === 'rows' ? 'rows' : 'cards';
+    viewMode = ['rows', 'compact'].includes(mode) ? mode : 'cards';
+    document.querySelectorAll('.dashboard-modes button').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.mode === viewMode));
+    });
     localStorage.setItem('tracker-dashboard-view', viewMode);
     const label = document.getElementById('view-toggle-label');
     if (label) label.textContent = viewMode === 'rows' ? 'Vue cartes' : 'Vue lignes';
     // Le curseur de taille n'a de sens qu'en vue cartes.
     const cardsize = document.getElementById('cardsize-control');
-    if (cardsize) cardsize.hidden = viewMode === 'rows';
+    if (cardsize) cardsize.hidden = viewMode !== 'cards';
     renderGrid();
   }
 
@@ -7756,6 +7784,12 @@
     const grid = getActiveGrid();
     presentationMode = Boolean(data.presentationMode);
     renderPresentationToggle();
+    invalidateTrends();
+    if (!data.stats?.length || (!presentationMode && trackerCount === 0)) {
+      latestSortedStats = [];
+      closeCompact(false);
+      filterPriorities([]);
+    }
 
     if (!presentationMode && trackerCount === 0) {
       grid.innerHTML = '<div class="error-body">Aucun tracker configuré.</div>';
