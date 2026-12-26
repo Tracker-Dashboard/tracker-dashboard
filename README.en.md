@@ -56,6 +56,8 @@ Of the [79 built-in trackers](docs/trackers.md), 27 offer an API option for stat
 
 ## Usenet
 
+Choose **Cards** for details, **Rows** to sort columns, or **Compact** to compare trends. Click a name or compact card to open its details. Press Escape to close. Search filters indexers while keeping period totals unchanged. The browser remembers card size and full width separately from tracker views.
+
 Enable Prowlarr in **Observability > Collectors** and run a collection. The **Usenet** tab shows indexers over 7, 30, 90 or 365 UTC days. Opening the page runs no searches. Hit rate excludes errors, unknown counts, RSS and comparison queries. Exclusive and shared releases cover only Usenet indexers compared in the latest 50 successful comparisons during the period. Running a comparison may consume quota.
 
 Use **Edit subscription** to enter a plan, expiry date, annual price in euros and missing limits. Personal values override local profile defaults, then Prowlarr settings. Remaining quotas are estimates over rolling 1 or 24 hour windows (searches plus RSS, or NZB grabs). Usage outside Prowlarr is invisible. Cards flag expiry within 14 days, remaining quota at or below 10%, and suspensions observed for at least one hour.
@@ -74,6 +76,8 @@ Check the domain shown on each supported card before entering credentials. Secre
 - **Triboo**. Use **Add Triboo** even without Prowlarr. Configure a proxy in Tracker Dashboard and sign in manually on [triboo.top](https://triboo.top/) through the same network exit. Enter only `PHPSESSID=…` in the session field. The card reads the NZB quota from the member menu without downloading files. There is no direct network fallback. Renew expired sessions manually.
 
 Local profiles support two optional relative HTTPS paths on the declared host. The optional `marker` field specifies the exact logout button text. Use `"quotas": false` to hide quotas. `login` points to a simple POST form with `username` and `password` fields. `account` points to the account page. Without `login`, supply a session. Review files before installing them. Never include secrets in these files.
+
+Profiles may include a timestamped local snapshot such as `"snapshot": {"at":"2026-01-15T12:00:00Z","fields":[{"label":"Points","value":"42"}]}`. These fields appear in the details and stay unchanged until you replace the file. Remove this block before sharing a profile.
 
 ### Local JSON profiles
 

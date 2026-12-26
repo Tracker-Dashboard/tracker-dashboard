@@ -1,6 +1,3 @@
-#usenet .cards {
-  grid-template-columns: repeat(auto-fit, minmax(min(375px, 100%), 1fr));
-}
 #usenet article {
   overflow-wrap: anywhere;
   align-content: start;
@@ -78,4 +75,161 @@
 #usenet input[type='checkbox'] {
   width: auto;
   margin: 0;
+}
+#usenet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  container-type: inline-size;
+}
+#usenet.nz-wide {
+  width: 100%;
+}
+#usenet .cards {
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--nz-size, 375px), 100%), 1fr));
+  align-items: start;
+}
+#usenet .nz-small {
+  grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
+}
+#usenet .compact-card {
+  display: grid;
+  background: var(--surface);
+  padding: 16px;
+  gap: 14px;
+  border-radius: 14px;
+  min-width: 0;
+  white-space: normal;
+}
+#usenet .compact-middle,
+#usenet .compact-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+#usenet .compact-head {
+  display: flex;
+  min-width: 0;
+}
+#usenet .identity {
+  min-width: 0;
+}
+#usenet .identity strong {
+  overflow-wrap: anywhere;
+}
+#usenet .compact-card .badge,
+#usenet .nz-table .badge {
+  width: 32px;
+  height: 32px;
+  font-size: 12px;
+  border-radius: 9px;
+}
+#usenet .nz-content,
+#usenet .nz-main {
+  min-width: 0;
+}
+#usenet .nz-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(315px, 32%);
+  gap: 16px;
+  align-items: start;
+}
+#usenet .nz-side {
+  position: sticky;
+  top: 10px;
+  overflow: auto;
+  max-height: calc(100dvh - 20px);
+}
+#usenet .nz-side article {
+  padding-top: 48px;
+}
+#usenet [data-close] {
+  position: absolute;
+  right: 10px;
+  top: 8px;
+  font-size: 20px;
+  line-height: 1;
+}
+#usenet .nz-tools input {
+  width: auto;
+  margin: 0;
+}
+#usenet .nz-tools input[type='search'] {
+  width: min(185px, 100%);
+}
+#usenet .nz-size:not([hidden]) {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+#usenet .nz-size input {
+  width: 95px;
+  accent-color: var(--accent);
+  padding: 0;
+}
+#usenet .nz-table {
+  padding: 2px 12px;
+  margin-bottom: 8px;
+  max-height: 68vh;
+}
+#usenet .nz-table button {
+  padding: 4px;
+  background: none;
+  border: 0;
+  color: inherit;
+  white-space: nowrap;
+}
+#usenet .nz-table button:hover,
+#usenet .nz-table [aria-expanded='true'] {
+  color: var(--accent);
+}
+#usenet .nz-table :is(td, th):first-child {
+  position: sticky;
+  left: 0;
+  background: var(--surface);
+  z-index: 2;
+}
+#usenet .nz-table th:first-child {
+  z-index: 3;
+}
+#usenet .nz-table tr:hover td {
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+}
+#usenet .nz-local dl {
+  margin-top: 12px;
+}
+#usenet .nz-local dd {
+  font-size: 13px;
+}
+#usenet .nzb-trend {
+  width: 100%;
+}
+#usenet .metrics .kpi:nth-child(3) strong {
+  color: var(--accent);
+}
+@container (max-width:780px) {
+  #usenet .nz-split {
+    display: flex;
+    flex-direction: column;
+  }
+  #usenet .nz-side {
+    order: -1;
+    position: relative;
+    width: 100%;
+    max-height: none;
+  }
+  #usenet .nz-main {
+    width: 100%;
+  }
+  #usenet .nz-table :is(td, th):first-child {
+    position: static;
+  }
+  #usenet .nz-tools .row {
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  #usenet .nz-tools button {
+    padding: 7px 9px;
+  }
 }

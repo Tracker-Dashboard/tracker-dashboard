@@ -51,6 +51,7 @@ type Profile = {
   account?: string;
   marker?: string;
   quotas?: boolean;
+  snapshot?: { at: string; fields: { label: string; value: string; warning?: boolean }[] };
 };
 function profiles() {
   const dir = 'config/usenet';
@@ -80,6 +81,7 @@ function profiles() {
                 'account',
                 'marker',
                 'quotas',
+                'snapshot',
               ].includes(k),
             ) &&
             typeof p.name === 'string' &&
@@ -105,6 +107,30 @@ function profiles() {
         if (p.defaults !== undefined) {
           validate(p.defaults);
           requireValid(p.defaults.expires === undefined);
+        }
+        if (p.snapshot !== undefined) {
+          const snap = p.snapshot;
+          requireValid(
+            snap &&
+              Object.keys(snap).every((k) => ['at', 'fields'].includes(k)) &&
+              typeof snap.at === 'string' &&
+              /^\d{4}-\d{2}-\d{2}T/.test(snap.at) &&
+              Number.isFinite(Date.parse(snap.at)) &&
+              Array.isArray(snap.fields) &&
+              snap.fields.length > 0 &&
+              snap.fields.length <= 60 &&
+              snap.fields.every(
+                (f) =>
+                  f &&
+                  Object.keys(f).every((k) => ['label', 'value', 'warning'].includes(k)) &&
+                  typeof f.label === 'string' &&
+                  f.label.length > 0 &&
+                  f.label.length <= 64 &&
+                  typeof f.value === 'string' &&
+                  f.value.length <= 100 &&
+                  (f.warning === undefined || typeof f.warning === 'boolean'),
+              ),
+          );
         }
         items.push(p);
       } catch {
@@ -312,6 +338,7 @@ export function usenet(days: number) {
       prolonged,
       local: !!profile,
       quotas: profile?.quotas !== false,
+      snapshot: profile?.snapshot,
       logo: profile?.logo,
       monogram: profile?.monogram || c.name.slice(0, 2).toUpperCase(),
       account,

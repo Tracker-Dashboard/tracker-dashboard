@@ -53,6 +53,7 @@ try {
       name: entry.name,
       monogram: 'LA',
       defaults: { plan: 'Free' },
+      snapshot: { at: '2025-03-15T12:00:00Z', fields: [{ label: 'Example', value: '42' }] },
     }),
   );
   fs.writeFileSync(
@@ -76,6 +77,8 @@ try {
     assert.equal(invalid, 1);
     const [r, other] = rows;
     assert.equal(r.settings.plan, 'Free');
+    assert.equal(r.snapshot.fields[0].value, '42');
+    assert.equal(other.snapshot, undefined);
     assert.equal(other.local, false);
     assert.equal(other.measured, null);
     assert.equal(other.confirmed, null);

@@ -56,6 +56,8 @@ Sauvegardez le dossier `./config`. Il contient vos accès, vos réglages et votr
 
 ## Usenet
 
+Choisissez **Cartes** pour le détail, **Lignes** pour trier les colonnes ou **Compactes** pour comparer les tendances. Cliquez sur un nom ou une carte compacte pour ouvrir sa fiche. Échap la referme. La recherche filtre les indexeurs sans changer les totaux de la période. La taille des cartes et la pleine largeur sont mémorisées dans le navigateur, séparément des vues des trackers.
+
 Dans **Observabilité > Collecteurs**, activez Prowlarr et lancez une collecte. L’onglet **Usenet** affiche ensuite les indexeurs sur 7, 30, 90 ou 365 jours UTC. Ouvrir la page ne lance aucune recherche. Le taux de recherches avec résultats exclut les erreurs, les résultats inconnus, les flux RSS et les recherches du comparateur. Les exclusivités et les doublons concernent uniquement les indexeurs Usenet comparés dans les 50 dernières comparaisons réussies de la période. Lancer une comparaison consomme potentiellement du quota.
 
 Dans **Modifier mon abonnement**, renseignez la formule, l’échéance, le prix annuel en euros et les plafonds manquants. Les valeurs personnelles priment sur le profil local, puis sur Prowlarr. Les quotas restants sont des estimations sur 1 ou 24 heures glissantes (recherches et RSS, ou récupérations NZB). Les usages hors Prowlarr ne sont pas comptés. Les cartes signalent une échéance dans les 14 jours, un solde inférieur ou égal à 10 % et une suspension observée depuis au moins une heure.
@@ -74,6 +76,8 @@ Dans chaque fiche compatible, vérifiez le domaine indiqué avant de saisir les 
 - **Triboo**. Utilisez **Ajouter Triboo** même sans Prowlarr. Configurez un proxy dans Tracker Dashboard et validez manuellement la connexion sur [triboo.top](https://triboo.top/) avec la même sortie réseau. Renseignez uniquement `PHPSESSID=…` dans le champ de session. La fiche lit le quota NZB du menu membre sans télécharger de fichier. Aucun accès direct de secours. Renouvelez la session après expiration.
 
 Les profils locaux acceptent deux chemins HTTPS relatifs facultatifs sur le domaine déclaré. Le champ facultatif `marker` indique le texte exact du bouton de déconnexion. Utilisez `"quotas": false` pour masquer les quotas. `login` désigne un formulaire POST simple avec les champs `username` et `password`. `account` désigne la page du compte. Sans `login`, fournissez une session. Contrôlez les fichiers avant installation. Ne renseignez jamais de secrets dans ces fichiers.
+
+Un profil peut inclure un relevé local horodaté, par exemple `"snapshot": {"at":"2026-01-15T12:00:00Z","fields":[{"label":"Points","value":"42"}]}`. Ces champs sont visibles dans la fiche. Ils restent inchangés jusqu’au remplacement du fichier. Omettez ce bloc avant de partager un profil.
 
 ### Profils JSON locaux
 
