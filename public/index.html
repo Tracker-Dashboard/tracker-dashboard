@@ -98,7 +98,7 @@
 
     #refresh-btn {
       background: var(--accent);
-      color: #000;
+      color: var(--on-accent, #000);
       border: none;
       border-radius: 8px;
       padding: 7px 16px;
@@ -177,6 +177,68 @@
       gap: 6px;
       margin: 8px 12px 0;
     }
+    :root[data-accent] {
+      --accent: var(--chosen-dark);
+      --blue: var(--accent);
+      --green: var(--accent);
+      --on-accent: #07180e;
+    }
+    :root[data-accent][data-theme="light"] {
+      --accent: var(--chosen-light);
+      --on-accent: #fff;
+    }
+    #accent-toggle, #accent-menu {
+      border: 1px solid var(--border2);
+      background: var(--bg);
+      color: var(--text);
+      border-radius: 9px;
+    }
+    #accent-toggle {
+      display: grid;
+      place-items: center;
+      width: 36px;
+      cursor: pointer;
+    }
+    #accent-toggle::before, #accent-palette button::before {
+      content: "";
+      display: block;
+      background: var(--sample, var(--accent));
+      width: 19px;
+      height: 19px;
+      border-radius: 50%;
+    }
+    #accent-menu {
+      position: fixed;
+      inset: auto auto 98px 10px;
+      margin: 0;
+      width: min(230px, calc(100vw - 20px));
+      max-height: calc(100dvh - 110px);
+      padding: 14px;
+      font-size: 14px;
+      box-shadow: 0 6px 30px #0004;
+    }
+    #accent-palette {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      margin: 8px 0;
+    }
+    #accent-menu button {
+      background: none;
+      color: var(--text);
+      border: 0;
+      border-radius: 8px;
+      min-height: 44px;
+      cursor: pointer;
+    }
+    #accent-palette button { display: grid; place-items: center; }
+    #accent-palette button::before { width: 26px; height: 26px; }
+    #accent-palette button[aria-pressed=true]::before { outline: 2px solid var(--text); outline-offset: 3px; }
+    #accent-menu label { display: flex; align-items: center; justify-content: space-between; cursor: pointer; }
+    #accent-custom { background: none; border: 0; height: 44px; cursor: pointer; }
+    #accent-menu #accent-reset { margin-top: 6px; width: 100%; background: var(--surface); border: 1px solid var(--border2); }
+    @media (max-width: 760px) {
+      #accent-toggle { width: 44px; min-height: 44px; }
+    }
     .theme-switch {
       flex: 1;
       display: flex;
@@ -233,13 +295,13 @@
        boutons gardent la police par défaut du navigateur. */
     .nav-item, .nav-sub-item, .card-refresh, .beta-icon-btn, .rows-table .row-fiche-btn { font-family: inherit; }
     .nav-item:hover { color: var(--text); background: color-mix(in srgb, var(--bg) 60%, transparent); }
-    .nav-item.active { color: var(--accent); border-left-color: var(--accent); background: rgba(74,222,128,.06); }
+    .nav-item.active { color: var(--accent); border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
     .nav-icon { width: 16px; text-align: center; font-size: 14px; flex-shrink: 0; }
     .nav-spacer { flex: 1; }
     .sidebar-run-btn {
       margin: 12px 12px 0;
       background: var(--accent);
-      color: #000;
+      color: var(--on-accent, #000);
       border: none;
       border-radius: 8px;
       padding: 9px 14px;
@@ -1034,7 +1096,7 @@
       align-items: center;
     }
     .beta-icon-btn:hover { border-color: var(--blue); color: var(--text); }
-    .beta-icon-btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+    .beta-icon-btn.primary { background: var(--blue); border-color: var(--blue); color: var(--on-accent, #fff); }
     .beta-note { color: var(--muted); font-size: 12px; line-height: 1.45; }
     .beta-overrides-details { margin-top: 16px; }
     .beta-overrides-details > summary { cursor: pointer; list-style-position: outside; user-select: none; }
@@ -1596,7 +1658,7 @@
     }
     .proxy-actions { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
     .btn-save {
-      background: var(--blue); color: #fff; border: none;
+      background: var(--blue); color: var(--on-accent, #fff); border: none;
       border-radius: 8px; padding: 7px 16px; font-size: 13px; cursor: pointer;
     }
     .btn-save:hover { opacity: .85; }
@@ -1980,7 +2042,7 @@
     .migration-actions .primary {
       border-color: var(--blue);
       background: var(--blue);
-      color: #fff;
+      color: var(--on-accent, #fff);
     }
     /* ── Formulaire « nouveau tracker » ──────────────────────────────────── */
     .newtracker-h {
@@ -2025,7 +2087,7 @@
       background: var(--surface-2, rgba(127,127,127,.05)); transition: border-color .12s, background .12s;
     }
     .guided-engine-card:hover { border-color: var(--green); }
-    .guided-engine-card.selected { border-color: var(--green); background: rgba(46,204,113,.10); }
+    .guided-engine-card.selected { border-color: var(--green); background: color-mix(in srgb, var(--accent) 10%, transparent); }
     .guided-engine-card .ge-title { font-weight: 700; font-size: 14px; }
     .guided-engine-card .ge-suggested { font-size: 10px; font-weight: 700; color: var(--green); margin-left: 8px; }
     .guided-engine-card .ge-desc { font-size: 12px; color: var(--muted); margin-top: 3px; }
@@ -2219,6 +2281,14 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
     </button>
   </div>
+  <button id="accent-toggle" type="button" popovertarget="accent-menu" title="Couleur dominante" aria-label="Couleur dominante"></button>
+  <div id="accent-menu" popover>
+    <strong>Couleur dominante</strong>
+    <div id="accent-palette"></div>
+    <label>Personnalisée <input id="accent-custom" type="color" /></label>
+    <button id="accent-reset" type="button">Restaurer le vert</button>
+  </div>
+  <script src="/accent.js"></script>
   <select class="sidebar-lang" data-lang-select aria-label="Langue"></select>
   </div>
   <button class="sidebar-logout" onclick="logout()">⏻ Déconnexion</button>
@@ -2387,6 +2457,7 @@
           <button type="button" data-mode="rows" onclick="applyViewMode('rows')">Lignes</button>
           <button type="button" data-mode="compact" onclick="applyViewMode('compact')">Compactes</button>
         </div>
+        <small id="priority-warning" hidden>Seuils indisponibles, priorités partielles</small>
         <button type="button" id="priorities" aria-pressed="false" onclick="togglePriorities()">
           <span aria-hidden="true">⚑</span> <span>Priorités</span> <b>0</b>
         </button>
@@ -3818,6 +3889,7 @@
       if (overview.ok) {
         betaOverview = overview;
         betaSettings = overview.settings || betaSettings;
+        if (overview.settings) document.getElementById('priority-warning').hidden = true;
         const usage = new Map();
         for (const group of (overview.qbitStats || [])) {
           if (!group.trackerId) continue;
@@ -6648,14 +6720,17 @@
   }
 
   async function loadBetaSettingsFromServer() {
+    const warning = document.getElementById('priority-warning');
     try {
       const response = await fetch('/api/beta/settings');
       const data = await response.json();
-      if (data.ok) {
-        betaSettings = data.settings || betaSettings;
+      warning.hidden = Boolean(data.ok && data.settings);
+      if (warning.hidden) {
+        betaSettings = data.settings;
         applyBetaFeatureVisibility();
       }
     } catch (error) {
+      warning.hidden = false;
       console.warn('Unable to load beta settings', error);
     }
   }
@@ -8524,6 +8599,7 @@
   // avec les modales sur ordi).
   document.addEventListener('keydown', function (ev) {
     if (ev.key !== 'Escape' || !isSidebarMobile()) return;
+    if (document.getElementById('accent-menu').matches(':popover-open') || document.getElementById('compact-detail').open) return;
     if (!document.body.classList.contains('sidebar-hidden')) setSidebarHidden(true, false);
   });
 

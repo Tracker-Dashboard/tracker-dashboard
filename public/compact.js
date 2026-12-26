@@ -20,7 +20,8 @@ function priorityReasons(stat) {
     if (!isRatiolessTracker(stat) && Number.isFinite(ratio)
         && limits.some(a => a.ratioEnabled && ratio < a.ratioThreshold)) reasons.push('Ratio sous le seuil');
     const buffer = hasStatValue(f.bufferBytes) ? Number(f.bufferBytes)
-      : Number(f.uploadedBytes ?? NaN) - Number(f.downloadedBytes ?? NaN);
+      : hasStatValue(f.uploadedBytes) && hasStatValue(f.downloadedBytes)
+        ? Number(f.uploadedBytes) - Number(f.downloadedBytes) : NaN;
     if (limits.some(a => a.bufferEnabled && buffer < a.bufferThresholdGo * 1e9)) reasons.push('Buffer sous le seuil');
   }
   return reasons;

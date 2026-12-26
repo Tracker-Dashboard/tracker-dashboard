@@ -1307,6 +1307,7 @@ function computeRatio(stat: Pick<TrackerStats, 'fields'>): number | null {
     const n = Number(fields.ratio);
     if (Number.isFinite(n)) return n;
   }
+  if ([fields.uploadedBytes, fields.downloadedBytes].some(v => v == null || String(v).trim() === '')) return null;
   const up = Number(fields.uploadedBytes);
   const down = Number(fields.downloadedBytes);
   if (Number.isNaN(up) || Number.isNaN(down)) return null;

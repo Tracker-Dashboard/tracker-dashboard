@@ -41,7 +41,7 @@ try {
       if (path === '/api/stats') return route.fulfill({ json: { stats } });
       if (path === '/api/config') return route.fulfill({ json: { trackers: stats } });
       if (path.startsWith('/api/')) return route.fulfill({ json: {} });
-      if (['/', '/i18n.js', '/i18n/en.js', '/responsive.css', '/observe.js', '/observe.css', '/compact.css', '/compact.js'].includes(path)) {
+      if (['/', '/i18n.js', '/i18n/en.js', '/responsive.css', '/observe.js', '/observe.css', '/compact.css', '/compact.js', '/accent.js'].includes(path)) {
         return route.fulfill({ path: 'public' + (path === '/' ? '/index.html' : path) });
       }
       return route.abort();
@@ -107,6 +107,16 @@ try {
     await check('BDAC');
     assert.equal(await drag.count(), 4);
     if (mobile) await press(page.locator('#sidebar-toggle'));
+    assert(await page.locator('#priority-warning').isVisible());
+    assert.deepEqual(await page.evaluate(() => {
+      const sample = { id: 'test', status: 'ok', fields: { uploadedBytes: '', downloadedBytes: 100 } };
+      betaSettings.trackerAlerts.test = { bufferEnabled: true, bufferThresholdGo: 1 };
+      const missing = priorityReasons(sample);
+      sample.fields.uploadedBytes = 0;
+      const zero = priorityReasons(sample);
+      delete betaSettings.trackerAlerts.test;
+      return [missing.length, zero.length];
+    }), [0, 1]);
     const priority = page.locator('#priorities');
     const mode = key => page.locator('[data-mode="' + key + '"]');
     assert.equal(await priority.locator('b').textContent(), '1');
@@ -150,6 +160,31 @@ try {
     assert.equal(await cards.first().getAttribute('data-id'), 'delta');
     await press(mode('cards'));
     await check('D');
+    if (mobile) await press(page.locator('#sidebar-toggle'));
+    const accent = page.locator('#accent-toggle');
+    const swatch = page.locator('#accent-palette button').nth(2);
+    const color = () => page.locator('#sidebar-run-btn').evaluate(el => getComputedStyle(el).backgroundColor);
+    await press(page.locator('[data-theme-mode="dark"]'));
+    await press(accent);
+    await press(swatch);
+    assert.equal(await color(), 'rgb(96, 165, 250)');
+    await page.keyboard.press('Escape');
+    await press(page.locator('[data-theme-mode="light"]'));
+    assert.notEqual(await color(), 'rgb(96, 165, 250)');
+    await press(page.locator('[data-theme-mode="system"]'));
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+    assert.equal(await color(), 'rgb(96, 165, 250)');
+    await page.reload();
+    await page.locator('#grid .card-name').first().waitFor();
+    assert.equal(await color(), 'rgb(96, 165, 250)');
+    if (await page.locator('body.sidebar-hidden').count()) await press(page.locator('#sidebar-toggle'));
+    await press(accent);
+    assert.equal(await swatch.getAttribute('aria-pressed'), 'true');
+    await page.locator('#accent-custom').fill('#ff99aa');
+    assert.equal(await color(), 'rgb(255, 153, 170)');
+    await press(page.locator('#accent-reset'));
+    assert.equal(await color(), 'rgb(74, 222, 128)');
     assert.deepEqual(errors, []);
     console.log('Dashboard sort OK', width);
     await page.close();

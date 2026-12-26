@@ -30,7 +30,7 @@
 .dashboard-modes button { border: 0; background: transparent; }
 .dashboard-modes button[aria-pressed=true], #compact-detail .compact-refresh {
   background: var(--accent);
-  color: #07180e;
+  color: var(--on-accent, #07180e);
   font-weight: 650;
 }
 #priorities b {
