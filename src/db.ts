@@ -840,6 +840,36 @@ export function getLatestOkStatSnapshot(tracker: TrackerConfig): TrackerStats | 
   }
 }
 
+// Un point par jour UTC et par compte, même si les fréquences de collecte diffèrent.
+export function dailyDashboardSnapshots(ids: string[]) {
+  if (!ids.length) return [];
+  const start = new Date(Date.now() - 29 * 86400000).toISOString().slice(0, 10);
+  return getDb().prepare(`
+    WITH ranked AS (
+      SELECT id, row_number() OVER (
+        PARTITION BY tracker_id, substr(captured_at, 1, 10)
+        ORDER BY captured_at DESC, id DESC
+      ) AS position
+      FROM stat_snapshots
+      WHERE tracker_id IN (SELECT value FROM json_each(?))
+        AND captured_at >= ? AND status = 'ok'
+    )
+    SELECT tracker_id, captured_at, fields_json
+    FROM ranked JOIN stat_snapshots USING (id)
+    WHERE position = 1 ORDER BY captured_at
+  `).all(JSON.stringify(ids), start).flatMap(row => {
+    try {
+      return [{
+        id: String(row.tracker_id),
+        day: String(row.captured_at).slice(0, 10),
+        fields: JSON.parse(String(row.fields_json)) as TrackerStats['fields'],
+      }];
+    } catch {
+      return [];
+    }
+  });
+}
+
 export function listStatSnapshots(trackerId: string | null, limit = 500): StatSnapshotSummary[] {
   const max = Math.max(1, Math.min(Math.floor(limit), 20000));
   const rows = trackerId

@@ -54,6 +54,7 @@ import {
   getJsonSetting,
   getLatestOkStatSnapshot,
   listStatSnapshots,
+  dailyDashboardSnapshots,
   listTrackerCredentialSummaries,
   listTrackerDefinitionFiles,
   listTrackerSchedules,
@@ -1299,13 +1300,14 @@ function formatStatLine(stat: TrackerStats): string {
   return parts.join(' - ');
 }
 
-function computeRatio(stat: TrackerStats): number | null {
+function computeRatio(stat: Pick<TrackerStats, 'fields'>): number | null {
   const fields = stat.fields ?? {};
   if (fields.ratio !== undefined && fields.ratio !== null && fields.ratio !== '') {
     if (fields.ratio === '∞' || fields.ratio === Infinity) return Infinity;
     const n = Number(fields.ratio);
     if (Number.isFinite(n)) return n;
   }
+  if ([fields.uploadedBytes, fields.downloadedBytes].some(v => v == null || String(v).trim() === '')) return null;
   const up = Number(fields.uploadedBytes);
   const down = Number(fields.downloadedBytes);
   if (Number.isNaN(up) || Number.isNaN(down)) return null;
@@ -3007,6 +3009,16 @@ export async function start(): Promise<void> {
       })),
       cookieSummaries,
     });
+  });
+
+  app.get('/api/dashboard/trends', (_req, res) => {
+    if (isPresentationMode()) return res.json({ points: [] });
+    const ids = loadRawTrackerConfigsFromDb().filter(t => t.enabled !== false && !t.ratioless).map(t => t.id);
+    const points = dailyDashboardSnapshots(ids).flatMap(({ id, day, fields }) => {
+      const ratio = computeRatio({ fields });
+      return ratio !== null && Number.isFinite(ratio) ? [{ id, day, ratio }] : [];
+    });
+    res.json({ points });
   });
 
   app.get('/api/beta/history', (req, res) => {

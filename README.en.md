@@ -12,6 +12,8 @@ Track your ratio, buffer, bonus points and seeding torrents across BitTorrent tr
 
 ## Recent updates
 
+- **26 December 2026 · Accent color** Select the dot between the theme and language controls at the bottom of the sidebar. Pick one of eight colors or choose a custom shade. Your browser remembers the color and adjusts its contrast for light, dark and system themes. Select "Restore green" to reset it.
+- **26 December 2026 · Compact view and Priorities filter** Under "Dashboard" in the sidebar, choose "Cards", "Rows" or "Compact". In compact view, select a card to see the 30-day ratio trend and account statistics in a side panel. On mobile, the panel opens over the grid. Close it with the close button or Escape. Your browser remembers the view. In Cards, Rows and Compact, "Priorities" narrows search results to accounts with errors, maintenance, stale data or a breach of an enabled global or per-tracker threshold for ratio, buffer or session age. The counter shows the number of affected accounts. Turn off this filter to reorder cards.
 - **26 December 2026 · Dashboard sorting** On mobile and desktop, use "Sort by" next to the search field to see the lowest ratios or largest uploads first. The arrow reverses the order. Your browser remembers the setting across card and row views. Select "Manual order" and clear the search to drag cards again.
 - **25 December 2026 · [Usenet](#usenet)** Track Prowlarr indexers, estimated quotas and subscriptions in a dedicated tab.
 - **25 December 2026 · YGGReborn** The seeding count now uses the new active torrents page. The next refresh picks up the change without any account changes.
@@ -29,6 +31,10 @@ Track your ratio, buffer, bonus points and seeding torrents across BitTorrent tr
 [Update history](docs/changes.md)
 
 ![Dashboard with sample data](screens/dashboard-en.png)
+
+Under "Dashboard", select Cards, Rows or Compact and check "Full width" to use all available space. Uncheck it to center the view at a limited width. Your browser remembers the setting separately for each view. Only Compact uses full width by default. If the browser cannot save the setting, your choice stays active in the tab until you reload.
+
+![Compact view with the side panel open and sample data](screens/compact-en.png)
 
 ## Installation
 
