@@ -105,7 +105,7 @@
     <form class="stack" autocomplete="off" data-host="${escape(s.host)}" data-key="${escape(r.key)}">
     ${s.sessionOnly ? `<small>${tr('Proxy obligatoire. Valide la vérification manuelle de Triboo puis renseigne uniquement PHPSESSID=…', 'Proxy required. Complete the manual Triboo check then enter only PHPSESSID=…')}</small>` : `<small>${tr('Proxy global obligatoire pour la connexion et les appels API.', 'Global proxy required for login and API requests.')}</small>`}
     ${s.apiSupported ? `<small>${tr('Une synchronisation par clé API consomme une recherche.', 'Each API sync uses one search.')}</small>${field('apiKey', tr('Clé API', 'API key'))}` : ''}
-    ${s.form ? `<div class="fields">${field('username', tr('Identifiant', 'Username'), 'text')}${field('password', tr('Mot de passe', 'Password'))}</div>` : ''}
+    ${s.form ? `<div class="fields">${field('username', s.emailLogin ? tr('Adresse e-mail', 'Email address') : tr('Identifiant', 'Username'), s.emailLogin ? 'email' : 'text')}${field('password', tr('Mot de passe', 'Password'))}</div>` : ''}
     ${field('cookie', tr('Cookie de session', 'Session cookie'))}
     <label class="row"><input type="checkbox" name="auto">${tr('Synchroniser chaque jour. Arrêt en cas d’échec.', 'Sync daily. Stop on failure.')}</label>
     <small>${tr('Enregistrer remplace tous les accès de cette fiche. Les champs laissés vides seront effacés.', 'Saving replaces all credentials on this card. Blank fields will be cleared.')}</small>

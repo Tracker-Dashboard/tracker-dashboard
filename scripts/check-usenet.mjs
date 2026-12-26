@@ -306,11 +306,60 @@ try {
       await collectAccount(
         siteFor('nzbfinder.ws'),
         { apiKey: 'sample' },
-        { request: async () => ({ data: limits, headers: {}, status: 200 }) },
+        {
+          request: async (opts) => {
+            assert.match(opts.headers['User-Agent'], /^Tracker-Dashboard\//);
+            assert.match(opts.headers.Accept, /application\/xml/);
+            return { data: limits, headers: {}, status: 200 };
+          },
+        },
       )
     ).api.queryLeft,
     2,
   );
+  const crawlerSite = siteFor('usenet-crawler.com');
+  assert.equal(info('demo', crawlerSite).emailLogin, true);
+  const previousCalls = calls.length;
+  assert.equal(
+    (await collectAccount(crawlerSite, { username: 'nickname', password: 'fake' }, mock)).webError,
+    true,
+  );
+  assert.equal(calls.length, previousCalls);
+  const emailResult = await collectAccount(
+    crawlerSite,
+    { username: 'reader@example.invalid', password: 'fake' },
+    mock,
+  );
+  assert.equal(emailResult.web.plan, 'VIP');
+  assert.equal(new URLSearchParams(calls[previousCalls + 1].data).get('username'), 'reader@example.invalid');
+  const sidebar =
+    signed +
+    '<div class="sb-profile-card"><div class="sb-user-info"><span class="sb-role-badge sb-role-lult">LULT</span></div></div><a href="/profile">Profile</a>';
+  assert.deepEqual(webValues('nzbplanet.net', sidebar), { plan: 'LULT', lifetime: true });
+  assert.deepEqual(webValues('nzbplanet.net', signed + '<p>Get LULT</p>'), {});
+  for (const retry of [true, false]) {
+    let gets = 0;
+    const profile = await collectAccount(
+      siteFor('api.nzbplanet.net'),
+      { cookie: 'sid=fake' },
+      {
+        request: async (opts) => {
+          assert.equal(opts.method, 'GET');
+          assert.equal(opts.httpsAgent.proxy.hostname, 'proxy.invalid');
+          if (++gets === 2)
+            throw Object.assign(new Error('temporary'), {
+              isAxiosError: true,
+              response: { status: 503, headers: retry ? {} : { 'retry-after': '120' }, data: 'maintenance' },
+            });
+          return { data: gets === 1 ? sidebar : fields({ 'Grabs total': '51' }), headers: {}, status: 200 };
+        },
+      },
+    );
+    assert.equal(gets, retry ? 3 : 2);
+    assert.equal(profile.web.lifetime, true);
+    assert.equal(profile.web.totalGrabs, retry ? 51 : undefined);
+    assert.equal(!!profile.partial, !retry);
+  }
   removeSource(p, true);
   assert.equal(getJsonSetting('usenet.sync.p:1', null), null);
   assert.equal(getJsonSetting('usenet.account.p:1', null), null);

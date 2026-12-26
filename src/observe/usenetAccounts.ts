@@ -14,11 +14,12 @@ export type Site = {
   account?: string;
   marker?: string;
   sessionOnly?: boolean;
+  emailLogin?: boolean;
 };
 const sites = new Map<string, Site>([
   ['tabula-rasa.pw', { host: 'www.tabula-rasa.pw', api: '/api/v1/api' }],
   ['nzbfinder.ws', { host: 'nzbfinder.ws', api: '/api' }],
-  ['usenet-crawler.com', { host: 'www.usenet-crawler.com', api: '/api', login: '/login' }],
+  ['usenet-crawler.com', { host: 'www.usenet-crawler.com', emailLogin: true, api: '/api', login: '/login' }],
   ['api.nzbplanet.net', { host: 'nzbplanet.net', login: '/login' }],
   ['api.althub.co.za', { host: 'althub.co.za' }],
   ['triboo.top', { host: 'triboo.top', account: '/telechargements.php', sessionOnly: true }],
@@ -77,6 +78,7 @@ export function info(key: string, site: Site) {
   return {
     host: site.host,
     form: !!site.login,
+    emailLogin: !!site.emailLogin,
     apiSupported: !!site.api,
     sessionOnly: !!site.sessionOnly,
     configured: !!s,
@@ -134,6 +136,8 @@ export async function collectAccount(site: Site, login: Login, client = axios) {
       method: body ? 'POST' : 'GET',
       data: body?.toString(),
       headers: {
+        'User-Agent': 'Tracker-Dashboard/1.0 (+https://github.com/Tracker-Dashboard/tracker-dashboard)',
+        Accept: api ? 'application/rss+xml, application/xml, text/xml' : 'text/html, application/xhtml+xml',
         ...(cookie ? { Cookie: cookie } : {}),
         ...(body
           ? { 'Content-Type': 'application/x-www-form-urlencoded', Origin: base, Referer: base + site.login }
@@ -202,7 +206,26 @@ export async function collectAccount(site: Site, login: Login, client = axios) {
                 .find(Boolean);
         if (link && link !== site.account && (!values.registered || site.host === 'triboo.top')) {
           try {
-            return { ...values, ...webValues(site.host, await request(link), site.marker) };
+            let profile: string;
+            try {
+              profile = await request(link);
+            } catch (error) {
+              // One retry for a temporary outage on the optional profile GET only.
+              if (
+                site.host !== 'nzbplanet.net' ||
+                !axios.isAxiosError(error) ||
+                error.response?.status !== 503 ||
+                error.response.headers['cf-mitigated'] ||
+                error.response.headers['retry-after'] !== undefined ||
+                /captcha|challenge-platform|just a moment|you have been blocked/i.test(
+                  String(error.response.data),
+                )
+              )
+                throw error;
+              await new Promise((resolve) => setTimeout(resolve, 1500));
+              profile = await request(link);
+            }
+            return { ...values, ...webValues(site.host, profile, site.marker) };
           } catch {
             result.partial = true;
           }
@@ -216,6 +239,7 @@ export async function collectAccount(site: Site, login: Login, client = axios) {
           requireValid(login.username);
         }
       if (!result.web && site.login && login.username && login.password) {
+        if (site.emailLogin) requireValid(/^[^\s@]+@[^\s@]+$/.test(login.username));
         const page = await request(site.login);
         const $ = load(page);
         const form = $('form').has('input[type=password]');

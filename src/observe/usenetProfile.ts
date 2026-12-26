@@ -216,13 +216,19 @@ export function webValues(host: string, html: string, marker?: string): ProfileS
     setCount('totalGrabs', get('grabs total'));
   }
   if (planet) {
+    const badgePlan = $('.sb-profile-card .sb-user-info .sb-role-badge.sb-role-lult');
+    if (!out.plan && badgePlan.length === 1 && clean(badgePlan.text()) === 'LULT') out.plan = 'LULT';
     usage(out, true, get('daily api'));
     usage(out, false, get('daily dl'));
     const years = (get('nzb retention') || get('retention')).match(/^(\d{1,3}) years?$/i);
     if (years) out.retention = Number(years[1]);
     setDate('starts', get('start date'));
     setDate('expires', get('end date'));
-    if (out.plan === 'LULT' && /lifetime member/i.test(body)) out.lifetime = true;
+    if (
+      out.plan === 'LULT' &&
+      (/lifetime member/i.test(body) || (badgePlan.length === 1 && clean(badgePlan.text()) === 'LULT'))
+    )
+      out.lifetime = true;
     setCount('comments', get('release comments'));
     setCount('posts', get('forum posts'));
     setCount('invites', get('invites remaining'));
