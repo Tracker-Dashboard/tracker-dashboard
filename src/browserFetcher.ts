@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { chromium, type BrowserContext, type Page } from 'playwright';
+import { chromium, errors, type BrowserContext, type Page } from 'playwright';
 import { resolveProxyForTracker, toSshConfig } from './proxy.js';
 import { getSshLocalEndpoint } from './sshTunnel.js';
 import { selectUserAgent } from './userAgent.js';
@@ -360,31 +360,7 @@ async function waitForTrackerContent(tracker: TrackerConfig, page: Page): Promis
     }
   }
   if (tracker.id === 'v3x') {
-    try {
-      await page.waitForFunction(
-        () => {
-          const hasLoginForm = Boolean(
-            document.querySelector('input[name="login"]') &&
-            document.querySelector('input[name="password"]') &&
-            document.querySelector('button[type="submit"]'),
-          );
-          if (hasLoginForm) return false;
-          const text = document.body?.innerText ?? '';
-          return /Upload/i.test(text)
-            && /Download/i.test(text)
-            && /Buffer/i.test(text)
-            && /Ratio/i.test(text)
-            && /Temps de seed/i.test(text)
-            && /Points\s*\/\s*h/i.test(text)
-            && text.includes('Seeds en cours');
-        },
-        null,
-        { timeout: 30_000 },
-      );
-      return true;
-    } catch {
-      return false;
-    }
+    return await waitForV3xPage(page) === 'activity';
   }
   if (['kufirc', 'happyfappy', 'empornium'].includes(tracker.id)) {
     try {
@@ -499,10 +475,30 @@ function looksAntiBot(html: string): boolean {
     h.includes('ddos-guard');
 }
 
-function isV3xLoginPage(html: string): boolean {
-  return /<input\b[^>]*\bname=["']login["'][^>]*>/i.test(html)
-    && /<input\b[^>]*\bname=["']password["'][^>]*>/i.test(html)
-    && /<button\b[^>]*\btype=["']submit["'][^>]*>/i.test(html);
+// Le premier DOM de /activity peut être vide avant une redirection côté client.
+async function waitForV3xPage(page: Page): Promise<'activity' | 'login' | 'unknown'> {
+  const state = await page.waitForFunction(() => {
+    if (document.querySelector('input[name="login"]') &&
+        document.querySelector('input[name="password"]') &&
+        document.querySelector('button[type="submit"]')) return 'login';
+    const text = document.body?.innerText ?? '';
+    return /Upload/i.test(text)
+      && /Download/i.test(text)
+      && /Buffer/i.test(text)
+      && /Ratio/i.test(text)
+      && /Temps de seed/i.test(text)
+      && /Points\s*\/\s*h/i.test(text)
+      && text.includes('Seeds en cours') ? 'activity' : false;
+  }, null, { timeout: 30_000 }).catch(error => {
+    if (error instanceof errors.TimeoutError) return null;
+    throw error;
+  });
+  if (!state) return 'unknown';
+  try {
+    return (await state.jsonValue()) || 'unknown';
+  } finally {
+    await state.dispose();
+  }
 }
 
 function extractV3xLoginError(html: string): string | null {
@@ -642,8 +638,18 @@ async function ensureLoggedIn(
   page: Page,
   overrides?: BrowserFetchOverrides,
 ): Promise<void> {
+  const v3xPage = tracker.id === 'v3x' ? await waitForV3xPage(page) : null;
   const html = await safeContent(page);
-  if (!hasFailurePattern(html, tracker.login.failurePatterns ?? [])) {
+  if (v3xPage === 'unknown') {
+    if (looksAntiBot(html)) {
+      const url = page.url();
+      const dump = writeBrowserDump(tracker, url, html, 'antibot');
+      const suffix = dump ? ` - dump: ${dump}` : '';
+      throw new Error(`Challenge anti-bot/Cloudflare reçu depuis ${url} - renouveler les cookies depuis la même IP de sortie${suffix}`);
+    }
+    throw new Error('V3X : page d’activité ou formulaire de connexion introuvable');
+  }
+  if (v3xPage === 'activity' || (!v3xPage && !hasFailurePattern(html, tracker.login.failurePatterns ?? []))) {
     trace(tracker, page, 'session already valid, no login needed');
     return;
   }
@@ -842,19 +848,6 @@ async function ensureLoggedIn(
   await waitForLiveView(page);
   trace(tracker, page, 'login done');
 
-  if (tracker.id === 'v3x') {
-    const postHtml = await safeContent(page);
-    const authenticated = await waitForTrackerContent(tracker, page);
-    if (!authenticated && isV3xLoginPage(postHtml)) {
-      const currentUrl = page.url();
-      const dump = writeBrowserDump(tracker, currentUrl, postHtml, 'login-refused');
-      const suffix = dump ? ` - dump: ${dump}` : '';
-      const loginError = extractV3xLoginError(postHtml);
-      const detail = loginError ? ` : ${loginError}` : ' : formulaire de connexion toujours affiché';
-      throw new Error(`Login V3X échoué${detail}${suffix}`);
-    }
-  }
-
   // ── 2FA en deux étapes : page de challenge après le mot de passe ────────────
   if (totpSecret) {
     const postHtml = await safeContent(page);
@@ -913,12 +906,15 @@ export async function fetchWithBrowser(
     await waitForLiveView(page);
     trace(tracker, page, 'première page chargée');
     await ensureLoggedIn(tracker, credentials, page, overrides);
-    await page.goto(url, { waitUntil: 'commit', timeout: 45_000 });
-    await page.waitForLoadState('domcontentloaded', { timeout: 30_000 }).catch(() => {});
-    await waitForAnubis(page);
-    await waitForAntiBotChallenge(page);
-    await waitForLiveView(page);
-    await page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {});
+    // V3X est déjà sur /activity, y compris après submitV3xApiLogin.
+    if (tracker.id !== 'v3x') {
+      await page.goto(url, { waitUntil: 'commit', timeout: 45_000 });
+      await page.waitForLoadState('domcontentloaded', { timeout: 30_000 }).catch(() => {});
+      await waitForAnubis(page);
+      await waitForAntiBotChallenge(page);
+      await waitForLiveView(page);
+      await page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {});
+    }
     if (tracker.id === 'nostradamus') {
       // Activity est rendu côté client via Phoenix LiveView - on attend que
       // l'écran "Chargement de l'activité..." disparaisse avant de lire le HTML

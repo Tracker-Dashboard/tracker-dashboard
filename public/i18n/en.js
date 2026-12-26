@@ -3,6 +3,7 @@
 // reprise dans la traduction par {1}, {2}… dans l'ordre d'apparition.
 (window.TD_I18N = window.TD_I18N || {}).en = {
   exact: {
+    "V3X : page d’activité ou formulaire de connexion introuvable": "V3X: neither the activity page nor the login form was found",
     "Pleine largeur": "Full width",
     "Couleur dominante": "Accent color",
     "Personnalisée": "Custom",
