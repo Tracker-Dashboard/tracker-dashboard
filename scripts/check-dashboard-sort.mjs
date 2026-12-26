@@ -66,6 +66,13 @@ try {
     assert.equal(await drag.count(), 0);
     await press(direction);
     await check('ABCD');
+    stats[1].fields.ratio = 'N/A';
+    await page.evaluate(() => loadStats());
+    await check('ABCD');
+    await press(direction);
+    await check('CBAD');
+    await press(direction);
+    delete stats[1].fields.ratio;
     await page.reload();
     await check('ABCD');
     await search.fill('brav');

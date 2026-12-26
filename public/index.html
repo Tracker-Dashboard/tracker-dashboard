@@ -6783,7 +6783,10 @@
       case 'lastdl':   return Date.parse(stat.qbitLastAddedAt || '') || null;
       case 'download': return numeric(f.downloadedBytes);
       case 'upload':   return numeric(f.uploadedBytes);
-      case 'ratio':    return numeric(computedRatio(f));
+      case 'ratio': {
+        const ratio = parseFloat(computedRatio(f));
+        return Number.isNaN(ratio) ? null : ratio;
+      }
       case 'buffer': {
         if (hasStatValue(f.bufferBytes)) return numeric(f.bufferBytes);
         if (hasStatValue(f.uploadedBytes) && hasStatValue(f.downloadedBytes)) {
