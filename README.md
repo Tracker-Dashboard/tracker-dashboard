@@ -58,6 +58,8 @@ Sauvegardez le dossier `./config`. Il contient vos accès, vos réglages et votr
 
 Sur le dashboard, **+ Usenet** affiche les indexeurs sur 30 jours sous les torrents. Les deux groupes suivent le même format (Cartes, Lignes ou Compactes) et les mêmes réglages de largeur. Le navigateur mémorise ce choix. Ouvrez une fiche pour consulter le compte, modifier l’abonnement et vérifier la source des quotas. L’onglet **Usenet** garde sa propre période et son propre affichage.
 
+Les trois vues indiquent la formule, l’échéance ou la mention "À vie" quand le compte les fournit. Les jauges affichent la consommation API et NZB sur la période du quota. Le vert passe au jaune à 75 % et au rouge à 90 %. Le signe ≈ identifie les estimations Prowlarr, utilisées en l’absence de relevé du site. Une consommation sans plafond connu reste en chiffres seuls. Le symbole ∞ indique un accès illimité. Les recherches et téléchargements suivent la période choisie dans l’onglet, ou les 30 derniers jours sur le dashboard mixte.
+
 Dans **Configuration > Indexeurs Usenet**, ajoutez un indexeur intégré ou un profil JSON local, puis configurez le compte. Un compte autonome suit l’abonnement sans historique de recherches Prowlarr. Les indexeurs importés se gèrent dans Prowlarr. Retirer un compte autonome efface aussi ses accès et son abonnement enregistrés.
 
 Les logos des indexeurs intégrés sont mis en cache via le proxy global sans transmettre les identifiants du compte. Cliquez sur **Rafraîchir les logos** pour réessayer. Les PNG locaux sont prioritaires. Pour les profils avec alias, seul le monogramme local s’affiche et aucune icône distante n’est demandée.
@@ -90,6 +92,8 @@ Un profil peut inclure un relevé local horodaté, par exemple `"snapshot": {"at
 ### Profils JSON locaux
 
 Le champ `alias` remplace le nom et le domaine dans Usenet et les rapports d’Observabilité. Choisissez un monogramme neutre. Ce masquage dépend du fichier local et ne rend pas anonyme la base source.
+
+Un profil local peut associer les libellés de ses relevés aux jauges avec un objet facultatif `summary`. Par exemple, `"summary": {"grabUsed":"Used","grabs":"Limit","periodDays":"Window"}` reprend trois valeurs numériques. Les autres clés possibles sont `queryUsed`, `queries`, `credits` et `expiry`. Pour `expiry`, indiquez le libellé des lots datés, sans le suffixe ` · AAAA-MM-JJ`. La carte indique le solde de crédits et la prochaine expiration à partir de la date UTC du jour.
 
 Pour un profil dynamique, remplacez `login`, `account` et `snapshot` par un objet `layout`. Indiquez un chemin relatif dans `route`, le nom du cookie dans `cookie`, un sélecteur CSS dans `ready` et une liste d’objets avec `label` et `selector` dans `fields`. Chaque champ lit le premier entier par défaut. Utilisez `index` pour en choisir un autre à partir de zéro. Saisissez la valeur du cookie uniquement dans la fiche. Le service navigateur de même version exécute la page dans une session isolée via le proxy global HTTP ou HTTPS. Un échec suspend la collecte quotidienne.
 

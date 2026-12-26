@@ -68,6 +68,29 @@ try {
   );
   const profileFile = 'config/usenet/test.json';
   const original = fs.readFileSync(profileFile, 'utf8');
+  const mapped = {
+    ...JSON.parse(original),
+    summary: { grabUsed: 'Current', grabs: 'Cap', credits: 'Balance', expiry: 'Batch' },
+    snapshot: {
+      at: '2025-03-15T12:00:00Z',
+      fields: [
+        { label: 'Current', value: '0' }, { label: 'Cap', value: '50' },
+        { label: 'Balance', value: '37' }, { label: 'Batch · 2100-01-03', value: '25' },
+        { label: 'Batch · 2099-12-01', value: '12' }, { label: 'Batch · 2000-01-01', value: '4' },
+        { label: 'Batch · 2099-02-31', value: '7' },
+      ],
+    },
+  };
+  fs.writeFileSync(profileFile, JSON.stringify(mapped));
+  const summary = usenet(7).rows[0].counters;
+  assert.equal(summary.grabUsed, 0);
+  assert.equal(summary.grabs, 50);
+  assert.equal(summary.credits, 37);
+  assert.equal(summary.next, '2099-12-01');
+  assert.equal(summary.amount, 12);
+  assert.equal(summary.queries, undefined);
+  fs.writeFileSync(profileFile, JSON.stringify({ ...mapped, summary: { unrecognized: 'Cap' } }));
+  assert.equal(usenet(7).invalid, 2);
   fs.writeFileSync(profileFile, JSON.stringify({ ...JSON.parse(original), alias: 'Demo' }));
   assert.equal(maskLocal('Lab - lab.invalid'), 'Demo - Demo');
   assert.equal(usenet(7).rows[0].name, 'Demo');

@@ -199,6 +199,7 @@
       (site?.grabLeft != null && site.grabLeft <= site.grabs * 0.1)
     )
       alerts.push(tr('Quota NZB faible', 'Low NZB quota'));
+    const meters = meter(consumption(r, 'api')) + meter(consumption(r, 'nzb'));
     const stat = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
     const count = (k) => n(h.length ? sum(h, k) : null);
     const quota = (v, m) => (m ? n(v) + ' / ' + n(m) : '–');
@@ -206,7 +207,9 @@
  <div class="between"><div class="identity">${icon(r) ? `<img class="badge" alt="" src="${icon(r)}">` : `<span class="badge" data-monogram="${escape(r.key)}">${escape(r.monogram)}</span>`}
  <div><h3>${escape(r.name)}</h3><small>${escape(r.collector)}${r.local ? ' · ' + tr('Profil local', 'Local profile') : ''}</small></div></div>
  <span class="${health(r) ? 'warn' : 'good'}">${state}</span></div>
+ ${credits(r) ? `<strong>${escape(credits(r))}</strong>` : ''}
  ${alerts.length ? `<strong class="warn">${alerts.join(' · ')}</strong>` : ''}
+ ${meters ? `<div class="nz-pair">${meters}</div>` : ''}
  ${r.standalone ? '' : `<div><div class="between"><small>${tr('Recherches par jour', 'Daily searches')}</small><small>${date(data.from)} - ${date(data.now)}</small></div>${trend(h, data.from)}</div>`}
  <dl>
  ${
@@ -259,12 +262,12 @@
   }
   function metric(r, k) {
     if (k === 'name') return r.name;
-    if (k === 'plan') return r.settings.plan;
+    if (k === 'plan') return r.settings.plan || credits(r) || null;
     if (k === 'hit') return r.measured ? r.positive / r.measured : null;
     if (k === 'ms') return sum(r.history, 'timed') ? sum(r.history, 'ms') / sum(r.history, 'timed') : null;
     if (k === 'expiry') return r.settings.expires;
-    if (k === 'api')
-      return r.quotas === false ? null : (r.sync?.api?.queryLeft ?? r.sync?.web?.queryLeft ?? r.queryLeft);
+    if (k === 'api' || k === 'nzb') return consumption(r, k)?.used;
+    if (k === 'last') return lastReading(r) ? new Date(lastReading(r)).getTime() : null;
     return r.history.length ? sum(r.history, k) : null;
   }
   function synced(r) {
@@ -277,8 +280,9 @@
     if (needsSetup(r)) return tr('À configurer', 'Setup required');
     if (r.disabled) return tr('Désactivé', 'Disabled');
     if (r.until) return tr('Suspendu', 'Suspended');
-    if (r.stale || r.sync?.webError || r.sync?.apiError || (r.standalone && !synced(r)))
+    if (r.sync?.webError || r.sync?.apiError || (r.standalone && !synced(r)))
       return tr('À vérifier', 'Check');
+    if (r.sync?.partial) return tr('Profil partiel', 'Partial profile');
     return '';
   }
   function fillIcons(area, data) {
@@ -309,44 +313,93 @@
       ? `<img class="tracker-logo" alt="" src="${icon(r)}">`
       : `<span class="nz-mono" data-monogram="${escape(r.key)}" aria-hidden="true">${escape(r.monogram)}</span>`;
   }
+  // Keep the numerator and denominator from one reading, including when a web and API poll differ.
+  function consumption(r, kind) {
+    const api = kind === 'api';
+    const [usedKey, maxKey, leftKey] = api
+      ? ['queryUsed', 'queries', 'queryLeft']
+      : ['grabUsed', 'grabs', 'grabLeft'];
+    const label = api ? 'API' : 'NZB';
+    const sources = [[r.counters, tr('Relevé local', 'Local reading')]];
+    if (r.quotas !== false) {
+      sources.push([r.sync?.api, 'API'], [r.sync?.web, tr('Profil', 'Profile')]);
+      if (!r.disabled && !r.stale && !r.standalone) sources.push([r, 'Prowlarr']);
+    }
+    for (const [source, origin] of sources) {
+      if (!source) continue;
+      const unlimited = !api && source.unlimited;
+      const limit = !unlimited && source[maxKey] > 0 ? source[maxKey] : null;
+      const used = source[usedKey] ?? (limit && source[leftKey] != null ? Math.max(0, limit - source[leftKey]) : null);
+      if (used == null && !unlimited) continue;
+      const estimated = source === r;
+      const period = source === r.counters && source.periodDays
+        ? n(source.periodDays, tr(' j', ' d'))
+        : estimated ? n(r.hours, ' h') : '';
+      const pct = limit ? Math.min(100, (100 * used) / limit) : null;
+      const text = (estimated ? '≈ ' : '') + n(used) + (unlimited ? ' / ∞' : limit ? ' / ' + n(limit) : '');
+      const title = [origin, label, text, period, estimated ? tr('Estimation', 'Estimate') : '',
+        unlimited ? tr('Illimité', 'Unlimited') : '', pct == null ? '' : n(pct, ' %')].filter(Boolean).join(' · ');
+      return { label, text, title, period, used, pct };
+    }
+  }
+  function meter(q, card = false) {
+    if (!q) return '';
+    const tone = q.pct >= 90 ? 'high' : q.pct >= 75 ? 'medium' : 'normal';
+    const bar = q.pct == null ? '' :
+      `<span class="nz-track" aria-hidden="true"><span class="nz-fill ${tone}${q.pct > 0 ? ' nz-nonzero' : ''}" style="width:${q.pct}%"></span></span>`;
+    const title = q.label === 'API' ? tr('Appels API', 'API calls') : tr('NZB utilisés', 'NZB used');
+    const label = (card ? title : q.label) + (q.period ? ' · ' + q.period : '');
+    return `<span class="nz-meter${card ? ' stat' : ''}" title="${escape(q.title)}">
+      <span class="nz-caption${card ? ' stat-label' : ''}">${label}</span><span class="nz-value${card ? ' stat-value' : ''}">${q.text}</span>${bar}</span>`;
+  }
+  function expiry(r) {
+    return r.settings.expires ? date(r.settings.expires) : r.sync?.web?.lifetime ? tr('À vie', 'Lifetime') : '';
+  }
+  function plan(r) {
+    return [r.settings.plan, expiry(r)].filter(Boolean).join(' · ');
+  }
+  function lastReading(r) {
+    return r.sync?.at || r.snapshot?.at || r.last;
+  }
+  function shortStamp(r) {
+    const at = lastReading(r);
+    if (!at) return '';
+    const d = new Date(at);
+    const recent = d.toDateString() === new Date().toDateString();
+    const text = recent ? d.toLocaleTimeString(tdLocale(), {hour:'2-digit',minute:'2-digit'})
+      : d.toLocaleDateString(tdLocale(), {day:'2-digit',month:'2-digit'});
+    return `<span class="nz-time" title="${timestamp(at)}">◷ ${text}</span>`;
+  }
+  function credits(r) {
+    const c = r.counters;
+    if (c?.credits == null) return '';
+    const next = c.next ? ` · ${n(c.amount)} ${tr('le', 'on')} ${date(c.next)}` : '';
+    return n(c.credits, tr(' crédits', ' credits')) + next;
+  }
   function tile(r) {
     const status = health(r),
       id = escape(r.key);
     const button = (action, label, icon, cls = '') =>
       `<button class="card-refresh ${cls}" title="${label}" aria-label="${label}" data-item="${id}" data-action="${action}">${icon}</button>`;
-    const counters = { ...r.sync?.web, ...r.sync?.api };
-    const cells = r.standalone
-      ? [
-          [tr('Formule', 'Plan'), r.settings.plan || '–'],
-          [
-            tr('Échéance', 'Expiry'),
-            r.sync?.web?.lifetime && !r.settings.expires ? tr('À vie', 'Lifetime') : date(r.settings.expires),
-          ],
-          [tr('Prix annuel', 'Annual cost'), n(r.settings.annual, ' €')],
-          [
-            tr('Synchronisation', 'Sync'),
-            r.sync?.auto ? tr('Chaque jour', 'Daily') : tr('Manuelle', 'Manual'),
-          ],
-          ...(r.quotas === false
-            ? []
-            : [
-                [tr('API restantes', 'API left'), n(counters.queryLeft)],
-                [tr('NZB restants', 'NZB left'), n(counters.grabLeft)],
-              ]),
-        ]
-      : [
-          [tr('Recherches', 'Searches'), n(metric(r, 'searches'))],
-          ['NZB', n(metric(r, 'grabs'))],
-          [tr('Avec résultats', 'With results'), ratio(r.positive, r.measured), 'good'],
-          [tr('Latence', 'Latency'), n(metric(r, 'ms'), ' ms')],
-          ...(r.quotas === false
-            ? [[tr('Erreurs', 'Errors'), n(metric(r, 'errors'))]]
-            : [[tr('API restantes', 'API left'), n(metric(r, 'api'))]]),
-          [
-            tr('Échéance', 'Expiry'),
-            r.sync?.web?.lifetime && !r.settings.expires ? tr('À vie', 'Lifetime') : date(r.settings.expires),
-          ],
-        ];
+    const stat = (label, value, cls) => statCell(label, escape(value), '', cls);
+    const api = consumption(r, 'api'), nzb = consumption(r, 'nzb');
+    const cells = r.standalone ? [] : [
+      stat(tr('Recherches', 'Searches'), n(metric(r, 'searches'))),
+      stat(tr('NZB récupérés', 'NZB grabs'), n(metric(r, 'grabs'))),
+    ];
+    if (api) cells.push(meter(api, true));
+    if (nzb) cells.push(meter(nzb, true));
+    if (r.counters?.credits != null) cells.push(stat(tr('Crédits', 'Credits'), n(r.counters.credits)));
+    if (r.counters?.next) cells.push(stat(tr(n(r.counters.amount) + ' expirent le', n(r.counters.amount) + ' expire on'), date(r.counters.next)));
+    if (!r.standalone) {
+      cells.push(stat(tr('Avec résultats', 'With results'), ratio(r.positive, r.measured), 'good'));
+      if (cells.length < 6) cells.push(stat(tr('Latence', 'Latency'), n(metric(r, 'ms'), ' ms')));
+      if (cells.length < 6) cells.push(stat(tr('Erreurs', 'Errors'), n(metric(r, 'errors'))));
+      if (cells.length < 6) cells.push(stat(tr('Résultats', 'Results'), n(r.hits)));
+    } else {
+      if (r.settings.annual != null) cells.push(stat(tr('Prix annuel', 'Annual cost'), n(r.settings.annual, ' €')));
+      cells.push(stat(tr('Synchronisation', 'Sync'), r.sync?.auto ? tr('Chaque jour', 'Daily') : tr('Manuelle', 'Manual')));
+    }
     return `<div class="card ${status && !needsSetup(r) ? 'card--err' : 'card--ok'}">
       <div class="card-header card-header--2l">
         <span class="tracker-name-line tracker-name-line--split"><span class="card-name" title="${escape(r.name)}">${logo(r)}${escape(r.name)}</span><span class="tracker-marks-line"></span></span>
@@ -356,9 +409,9 @@
           ${button('refresh', r.sync?.configured ? tr('Synchroniser', 'Sync') : tr('Actualiser', 'Refresh'), CARD_ICON_REFRESH)}
         </div>
       </div>
-      <div class="card-badges"><span class="badge badge-memberclass">Usenet</span>${r.settings.plan ? `<span class="badge badge-memberclass">${escape(r.settings.plan)}</span>` : ''}${status ? `<span class="badge ${needsSetup(r) ? 'badge-memberclass' : 'badge-error'}">${status}</span>` : ''}</div>
-      <div class="stats">${cells.map(([label, value, color]) => statCell(label, escape(value), '', color)).join('')}</div>
-      <div class="card-footer">${tr('Dernière collecte', 'Last collection')} · ${timestamp(r.sync?.at || r.last)}</div>
+      <div class="card-badges"><span class="badge badge-memberclass">Usenet</span>${plan(r) ? `<span class="badge badge-memberclass">${escape(plan(r))}</span>` : ''}${status ? `<span class="badge ${needsSetup(r) ? 'badge-memberclass' : 'badge-error'}">${status}</span>` : ''}</div>
+      <div class="stats">${cells.join('')}</div>
+      <div class="card-footer">${tr('Dernière collecte', 'Last collection')} · ${timestamp(lastReading(r))}</div>
     </div>`;
   }
   function compact(r) {
@@ -366,40 +419,58 @@
     const points = r.history
       .map((x) => ({ day: new Date(x.at).toISOString(), ratio: x.searches }))
       .sort((a, b) => a.day.localeCompare(b.day));
+    const api = consumption(r, 'api'), nzb = consumption(r, 'nzb');
+    const summary = credits(r);
+    const head = plan(r) || status;
+    const activity = r.standalone ? tr('Autonome', 'Standalone')
+      : `${n(metric(r, 'searches'))} ${tr('rech.', 'searches')} · ${n(metric(r, 'grabs'))} NZB`;
+    const extra = summary || (status !== head ? status : '');
     return `<button type="button" class="compact-card" data-item="${escape(r.key)}" aria-expanded="${selected === r.key}">
-      <span class="compact-head">${logo(r)}<strong>${escape(r.name)}</strong></span>
-      <span class="compact-middle"><span><small>${r.standalone ? tr('Échéance', 'Expiry') : tr('Recherches', 'Searches')}</small><b>${r.standalone ? date(r.settings.expires) : n(metric(r, 'searches'))}</b></span><span class="compact-spark">${compactPlot(points)}</span></span>
-      <span class="compact-foot"><span>${r.standalone ? tr('Autonome', 'Standalone') : 'NZB <b>' + n(metric(r, 'grabs')) + '</b>'}</span><span class="${status ? 'warn' : ''}">${status || escape(r.settings.plan) || tr('Actif', 'Active')}</span></span></button>`;
+      <span class="compact-head">${logo(r)}<strong title="${escape(r.name)}">${escape(r.name)}</strong>
+        ${head ? `<span class="nz-plan ${status ? 'warn' : ''}" title="${escape([plan(r), status].filter(Boolean).join(' · '))}">${escape(head)}</span>` : ''}</span>
+      ${api || nzb || summary
+        ? `<span class="nz-mini">${meter(api)}${meter(nzb)}${(!api || !nzb) && extra ? `<span class="nz-note">${escape(extra)}</span>` : ''}</span>`
+        : `<span class="compact-middle"><span><small>${r.standalone ? tr('Échéance', 'Expiry') : tr('Recherches', 'Searches')}</small><b>${r.standalone ? expiry(r) || '–' : n(metric(r, 'searches'))}</b></span><span class="compact-spark">${compactPlot(points)}</span></span>`}
+      <span class="compact-foot"><span>${!r.standalone && !api && !nzb && !summary ? 'NZB ' + n(metric(r, 'grabs')) : activity}</span>${shortStamp(r)}</span></button>`;
   }
   function grid(rows, format) {
-    if (format === 'rows') return table(rows);
-    return `<div class="nz-grid ${format === 'compact' ? 'nz-small' : ''}">${rows.map(format === 'compact' ? compact : tile).join('')}</div>`;
+    const delayed = [...new Set(rows.filter(r => r.stale && !r.disabled).map(r => r.collector))];
+    const note = delayed.length ? `<div class="nz-stale">${escape(delayed.join(', '))} · ${tr(
+      'Historique à actualiser. Les quotas du site suivent la synchronisation du compte.',
+      'Activity needs refreshing. Site quotas follow the account sync.',
+    )}</div>` : '';
+    if (format === 'rows') return note + table(rows);
+    return note + `<div class="nz-grid ${format === 'compact' ? 'nz-small' : ''}">${rows.map(format === 'compact' ? compact : tile).join('')}</div>`;
   }
   function table(rows) {
     const cols = [
       ['name', tr('Indexeur', 'Indexer')],
       ['plan', tr('Formule', 'Plan')],
+      ['api', tr('Appels API', 'API calls')],
+      ['nzb', tr('NZB utilisés', 'NZB used')],
+      ['expiry', tr('Échéance', 'Expiry')],
       ['searches', tr('Recherches', 'Searches')],
       ['hit', tr('Avec résultats', 'With results')],
       ['grabs', 'NZB'],
       ['ms', tr('Latence', 'Latency')],
       ['errors', tr('Erreurs', 'Errors')],
-      ['api', tr('API restantes¹', 'API left¹')],
-      ['expiry', tr('Échéance', 'Expiry')],
+      ['last', tr('Collecte', 'Last sync')],
     ];
     return `<div class="nz-grid grid--rows"><table class="rows-table"><thead><tr><th>${tr('MàJ', 'Update')}</th>${cols.map(([key, label]) => `<th aria-sort="${key === sortKey ? (direction === 1 ? 'ascending' : 'descending') : 'none'}"><button data-order="${key}">${label}${key === sortKey ? (direction === 1 ? ' ↑' : ' ↓') : ''}</button></th>`).join('')}<th>${tr('État', 'Status')}</th></tr></thead><tbody>${rows
       .map(
         (r) => `<tr class="row-main">
       <td><button class="row-refresh" data-action="refresh" data-item="${escape(r.key)}">${tr('MàJ', 'Update')}</button></td>
       <td class="cell-name"><button class="nz-name" data-item="${escape(r.key)}" aria-expanded="${selected === r.key}">${logo(r)}${escape(r.name)}</button><button class="row-fiche-btn" data-item="${escape(r.key)}">${tr('Fiche', 'Details')}</button></td>
-      <td>${escape(r.settings.plan) || '–'}</td><td>${n(metric(r, 'searches'))}</td><td>${ratio(r.positive, r.measured)}</td>
+      <td>${escape([r.settings.plan, credits(r)].filter(Boolean).join(' · ') || '–')}</td>
+      <td>${meter(consumption(r, 'api')) || '–'}</td><td>${meter(consumption(r, 'nzb')) || '–'}</td>
+      <td>${expiry(r) || '–'}</td><td>${n(metric(r, 'searches'))}</td><td>${ratio(r.positive, r.measured)}</td>
       <td>${n(metric(r, 'grabs'))}</td><td>${n(metric(r, 'ms'), ' ms')}</td><td>${n(metric(r, 'errors'))}</td>
-      <td>${n(metric(r, 'api'))}</td><td>${r.sync?.web?.lifetime && !r.settings.expires ? tr('À vie', 'Lifetime') : date(r.settings.expires)}</td>
+      <td>${timestamp(lastReading(r))}</td>
       <td class="${health(r) ? 'warn' : 'good'}">${health(r) || tr('Actif', 'Active')}</td></tr>`,
       )
       .join(
         '',
-      )}</tbody></table></div><small>${tr('¹ Dernier relevé du site ou estimation Prowlarr.', '¹ Latest site reading or Prowlarr estimate.')}</small>`;
+      )}</tbody></table></div><small>${tr('Consommation / plafond · ≈ estimation Prowlarr.', 'Used / limit · ≈ Prowlarr estimate.')}</small>`;
   }
   function compareRows(a, b) {
     const x = metric(a, sortKey),

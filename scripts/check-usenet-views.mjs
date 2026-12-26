@@ -63,6 +63,8 @@ const data = {
       confirmed: 10 + i,
       probable: 2,
       comparison: { unique: 10 - i, shared: 13 + i, samples: 30 },
+      quotas: i !== 5 && i !== 7,
+      counters: i === 5 ? { grabUsed: 7, grabs: 50, periodDays: 14, credits: 37, next: '2027-03-19', amount: 12 } : undefined,
       queries: 1000,
       queryLeft: 851 - 100 * i,
       grabs: 100,
@@ -71,7 +73,15 @@ const data = {
       stale: i === 6,
       cost: 0.11,
       sync: {
-        web: { lifetime: i === 2, registered: '2024-01-02' },
+        web: {
+          lifetime: i === 2, registered: '2024-01-02',
+          ...(i === 2 ? { unlimited: true, grabUsed: 5 } : {}),
+          ...(i === 6 ? { queryUsed: 8, grabUsed: 0 } : {}),
+        },
+        api: i < 5 ? {
+          queryLeft: [420, 200, 980, 30, 0][i], queries: 1000,
+          ...(i === 2 ? {} : { grabs: 100, grabLeft: [100, 60, 0, 20, 10][i] }),
+        } : undefined,
         host: 'example.invalid',
         at: now,
         auto: true,
@@ -172,8 +182,24 @@ const data = {
       await page.goto('https://dashboard.invalid/#/usenet');
       const root = page.locator('#usenet');
       await root.locator('.nz-tools').waitFor();
+      async function checkSummary(area, mode) {
+        const entries = area.locator('.nz-grid ' + ({ cards: '.card', rows: '.row-main', compact: '.compact-card' })[mode]);
+        const entry = name => entries.filter({ hasText: name }).first();
+        assert.equal(await entry('altHUB').locator('.nz-fill').count(), 2);
+        assert.equal(await entry('altHUB').locator('.nz-fill').first().evaluate(e => e.style.width), '58%');
+        assert.equal(await entry('altHUB').locator('.nz-fill').last().evaluate(e => e.style.width), '0%');
+        assert.equal(await entry('NZBFinder').locator('.nz-fill.medium').count(), 1);
+        assert.equal(await entry('Tabula Rasa').locator('.nz-fill.high').count(), 1);
+        assert.equal(await entry('Nova Demo').locator('.nz-meter').count(), 0);
+        assert.equal(await entry('Orion Demo').locator('.nz-track').count(), 0);
+        assert((await entry('NZBPlanet').textContent()).includes('∞'));
+        assert((await entry('NZBPlanet').textContent()).includes(lang === 'fr' ? 'À vie' : 'Lifetime'));
+        assert((await entry('Atlas Demo').innerText()).includes('37'));
+        assert((await entry('Atlas Demo').innerText()).includes('2027'));
+      }
       for (const mode of ['cards', 'rows', 'compact']) {
         await root.locator('[data-format=' + mode + ']').click();
+        await checkSummary(root, mode);
         await page.evaluate(() => window.scrollTo(0, 0));
         if (destination && lang === 'fr' && (width > 500 || mode === 'compact'))
           await page.screenshot({ path: destination + '/' + (width > 500 ? mode : 'mobile') + '.png' });
@@ -227,6 +253,7 @@ const data = {
       ]) {
         await page.evaluate((m) => applyViewMode(m), format);
         await mixed.locator(selector).first().waitFor();
+        await checkSummary(mixed, format);
         const tracker = page.locator('#grid ' + selector).first();
         await tracker.waitFor();
         if (format !== 'rows') {

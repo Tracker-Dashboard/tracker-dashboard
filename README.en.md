@@ -58,6 +58,8 @@ Of the [79 built-in trackers](docs/trackers.md), 27 offer an API option for stat
 
 Use **+ Usenet** on the dashboard to show the last 30 days of indexer activity below your torrents. Both groups follow the same Cards, Rows or Compact layout and width controls. The browser remembers this choice. Open a card for subscription settings, account details and quota sources. The separate **Usenet** tab keeps its own date range and layout.
 
+All three views show the plan and expiry date or "Lifetime" when available. API and NZB meters show usage within the quota window. Green changes to yellow at 75% and red at 90%. The ≈ symbol marks Prowlarr estimates when the site provides no reading. Usage without a known limit appears as a count. The ∞ symbol means unlimited. Searches and grabs follow the selected date range in the tab or the last 30 days on the combined dashboard.
+
 In **Configuration > Usenet indexers**, add a built-in indexer or a local JSON profile, then configure the account. Standalone accounts track subscriptions without Prowlarr activity. Imported indexers are managed in Prowlarr. Removing a standalone account also clears its credentials and subscription.
 
 Built-in favicons are cached locally using the global proxy without account credentials. Use **Refresh logos** to retry. Local PNGs take priority. Aliased profiles use neutral initials and skip remote icons.
@@ -90,6 +92,8 @@ Profiles may include a timestamped local snapshot such as `"snapshot": {"at":"20
 ### Local JSON profiles
 
 Set `alias` to replace the indexer name and host in Usenet and Observability reports. Choose a neutral monogram. This display setting depends on the local file and does not anonymize the source database.
+
+Local profiles can map reading labels to meters with an optional `summary` object. For example, `"summary": {"grabUsed":"Used","grabs":"Limit","periodDays":"Window"}` maps three numeric readings. Other supported keys are `queryUsed`, `queries`, `credits` and `expiry`. Set `expiry` to the batch label without the ` · YYYY-MM-DD` suffix. The card shows the credit balance and first expiry on or after today’s UTC date.
 
 For a dynamic profile, replace `login`, `account` and `snapshot` with a `layout` object. Set `route` to a relative path, `cookie` to the cookie name, `ready` to a CSS selector and `fields` to a list of objects with `label` and `selector`. Each field reads the first integer by default. Use `index` to select another integer starting at zero. Supply the session value in the account form only. The matching browser service runs the page in an isolated session through the global HTTP or HTTPS proxy. A failed daily sync pauses the schedule.
 

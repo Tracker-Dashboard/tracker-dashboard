@@ -44,7 +44,35 @@ function validate(a: Account) {
     if (n !== undefined) requireValid(Number.isInteger(n) && n > 0 && n <= 100000000);
   if (a.hours !== undefined) requireValid([1, 24].includes(a.hours));
 }
+const summaryKeys = ['queryUsed', 'queries', 'grabUsed', 'grabs', 'periodDays', 'credits', 'expiry'] as const;
+type SummaryMap = Partial<Record<(typeof summaryKeys)[number], string>>;
+
+// Match only explicitly mapped fields. Local selectors and credentials stay on the server.
+function summarize(mapping: SummaryMap | undefined, fields: { label: string; value: string }[] | undefined, now: number) {
+  if (!mapping || !fields) return;
+  const number = (label?: string) => {
+    const values = fields.filter((f) => f.label === label);
+    if (values.length === 1 && /^\d{1,10}$/.test(values[0].value)) return Number(values[0].value);
+  };
+  const today = new Date(now).toISOString().slice(0, 10);
+  const expiries = mapping.expiry
+    ? fields.filter((f) => f.label.startsWith(mapping.expiry + ' · ') && /^\d{1,10}$/.test(f.value))
+        .map((f) => ({ day: f.label.slice(mapping.expiry!.length + 3), amount: Number(f.value) }))
+        .filter(({ day, amount }) => amount > 0 && /^\d{4}-\d{2}-\d{2}$/.test(day) && day >= today &&
+          Number.isFinite(Date.parse(day)) && new Date(day).toISOString().startsWith(day))
+        .sort((a, b) => a.day.localeCompare(b.day))
+    : [];
+  const next = expiries[0]?.day;
+  return {
+    queryUsed: number(mapping.queryUsed), queries: number(mapping.queries),
+    grabUsed: number(mapping.grabUsed), grabs: number(mapping.grabs),
+    periodDays: number(mapping.periodDays), credits: number(mapping.credits),
+    next, amount: next ? expiries.reduce((sum, e) => sum + (e.day === next ? e.amount : 0), 0) : undefined,
+  };
+}
+
 type Profile = {
+  summary?: SummaryMap;
   version: 1;
   name: string;
   host: string;
@@ -88,6 +116,7 @@ function profiles() {
                 'marker',
                 'quotas',
                 'snapshot',
+                'summary',
                 'alias',
                 'layout',
               ].includes(k),
@@ -115,6 +144,13 @@ function profiles() {
         if (p.defaults !== undefined) {
           validate(p.defaults);
           requireValid(p.defaults.expires === undefined);
+        }
+        if (p.summary !== undefined) {
+          requireValid(
+            p.summary && typeof p.summary === 'object' && !Array.isArray(p.summary) &&
+            Object.entries(p.summary).every(([k, v]) => summaryKeys.some((key) => key === k) &&
+              typeof v === 'string' && v.trim().length > 0 && v.length <= 64),
+          );
         }
         if (p.snapshot !== undefined) {
           const snap = p.snapshot;
@@ -450,6 +486,7 @@ export function usenet(days: number) {
       prolonged,
       local: !!profile,
       quotas: profile?.quotas !== false,
+      counters: summarize(profile?.summary, sync?.readings ?? profile?.snapshot?.fields, now),
       snapshot: sync?.readings ? { at: sync.at, fields: sync.readings } : profile?.snapshot,
       logo: profile?.alias ? undefined : profile?.logo,
       icon: cachedIcon(iconId(c.host, items)),

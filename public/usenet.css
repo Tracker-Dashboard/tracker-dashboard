@@ -272,3 +272,95 @@
 #nz-settings .row {
   flex-wrap: wrap;
 }
+
+.nz-meter {
+  position: relative;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 3px 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.nz-caption, .nz-time {
+  color: var(--muted);
+  font-size: 11px;
+}
+.nz-value {
+  text-align: right;
+  font-weight: 650;
+}
+.nz-track {
+  grid-column: 1 / -1;
+  background: color-mix(in srgb, var(--muted) 24%, transparent);
+  height: 4px;
+  border-radius: 6px;
+  overflow: hidden;
+  display: block;
+}
+.nz-fill {
+  display: block;
+  background: var(--accent);
+  height: 100%;
+  border-radius: inherit;
+}
+.nz-fill.medium { background: var(--yellow); }
+.nz-fill.high { background: var(--red); }
+.nz-grid .stat.nz-meter {
+  display: flex;
+  align-items: stretch;
+  gap: 3px;
+}
+.stat.nz-meter .nz-track {
+  position: absolute;
+  inset: auto 11px 3px;
+  height: 3px;
+}
+.stat.nz-meter .nz-value {
+  text-align: left;
+}
+.nz-grid .stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.nz-plan {
+  margin-left: auto;
+  font-size: 12px;
+  max-width: 57%;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  color: var(--accent);
+  font-weight: 600;
+}
+.nz-grid .compact-card { container-type: inline-size; }
+.nz-mini {
+  width: 100%;
+  /* Match the tracker sparkline, which occupies 48% of the middle row. */
+  display: grid;
+  align-content: center;
+  gap: 7px;
+  min-height: max(51px, 16.286cqi);
+}
+.nz-mini .nz-meter {
+  grid-template-columns: auto minmax(24px, 1fr) auto;
+  gap: 7px;
+}
+.nz-mini .nz-track { grid-area: 1 / 2; }
+.nz-mini .nz-value { grid-column: 3; }
+.nz-mini .nz-caption { min-width: 25px; }
+.nz-mini .nz-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+.nz-grid .rows-table .nz-meter { min-width: 125px; }
+.nz-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 12px;
+}
+.nz-fill.nz-nonzero { min-width: 2px; }
+.nz-stale {
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.nz-main > .nz-stale { margin-bottom: 12px; }
