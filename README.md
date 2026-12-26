@@ -15,6 +15,7 @@ Suivez le ratio, le buffer, les points bonus et les torrents en seed de vos trac
 - **26 décembre 2026 · Couleur dominante** En bas du menu, cliquez sur la pastille entre le thème et la langue. Choisissez une des huit couleurs ou créez la vôtre. Le navigateur conserve ce choix et adapte le contraste au thème clair, sombre ou automatique. "Restaurer le vert" rétablit la couleur initiale.
 - **26 décembre 2026 · Vue Compactes et filtre Priorités** Dans le menu latéral, sous "Dashboard", choisissez "Cartes", "Lignes" ou "Compactes". En vue compacte, sélectionnez une carte pour afficher le ratio sur 30 jours et les statistiques dans un panneau latéral. Sur mobile, la fiche se superpose à la grille. Fermez-la avec la croix ou Échap. Le navigateur mémorise la vue. Dans Cartes, Lignes et Compactes, "Priorités" limite les résultats de la recherche aux comptes en erreur, en maintenance, avec des données anciennes ou un seuil atteint (ratio, buffer ou âge de session, selon les seuils activés globalement ou par tracker). Le compteur indique le nombre de comptes concernés. Désactivez ce filtre pour réorganiser les cartes.
 - **26 décembre 2026 · Tri du dashboard** Sur mobile et ordinateur, utilisez "Trier par" à côté de la recherche pour afficher les ratios les plus faibles ou les plus gros volumes envoyés en premier. La flèche inverse le tri. Le navigateur mémorise votre choix pour les cartes et les lignes. Sélectionnez "Ordre manuel" et videz la recherche pour déplacer à nouveau les cartes.
+- **25 décembre 2026 · [Usenet](#usenet)** Suivez vos indexeurs Prowlarr, leurs quotas estimés et vos abonnements depuis un onglet dédié.
 - **25 décembre 2026 · YGGReborn** Le compteur de torrents en partage utilise la nouvelle adresse de la page des torrents actifs. La prochaine collecte le met à jour sans modifier votre compte.
 - **25 décembre 2026 · FlareSolverr** Les nouvelles installations utilisent [smeinecke/FlareSolverr](https://github.com/smeinecke/FlareSolverr), dont l’image est reconstruite chaque semaine. Vous pouvez conserver l’image officielle ou [changer d’image](docs/configuration.md#repli-cloudflare-flaresolverr-puis-trawl).
 - **23 décembre 2026 · PepeTorrent** Le portail de récupération affiche les points et le classement après connexion automatique par pseudo ou e-mail et mot de passe. Ajoutez votre clé personnelle et activez la lecture par API pour suivre les quotas de requêtes et de téléchargements restants.
@@ -52,6 +53,43 @@ Sauvegardez le dossier `./config`. Il contient vos accès, vos réglages et votr
 [Fiche tracker](screens/fiche-tracker-fr.png) · [Graphiques](screens/graphiques-fr.png) · [Configuration](screens/configuration-fr.png)
 
 [Vue d’ensemble](screens/observability/overview-fr.png) · [Indexeurs](screens/observability/indexers-fr.png) · [Applications](screens/observability/apps-fr.png) · [Transferts](screens/observability/transfers-fr.png) · [Comparateur](screens/observability/compare-fr.png) · [Cross-seeding](screens/qui/cross-seeding-fr.png)
+
+## Usenet
+
+Dans **Observabilité > Collecteurs**, activez Prowlarr et lancez une collecte. L’onglet **Usenet** affiche ensuite les indexeurs sur 7, 30, 90 ou 365 jours UTC. Ouvrir la page ne lance aucune recherche. Le taux de recherches avec résultats exclut les erreurs, les résultats inconnus, les flux RSS et les recherches du comparateur. Les exclusivités et les doublons concernent uniquement les indexeurs Usenet comparés dans les 50 dernières comparaisons réussies de la période. Lancer une comparaison consomme potentiellement du quota.
+
+Dans **Modifier mon abonnement**, renseignez la formule, l’échéance, le prix annuel en euros et les plafonds manquants. Les valeurs personnelles priment sur le profil local, puis sur Prowlarr. Les quotas restants sont des estimations sur 1 ou 24 heures glissantes (recherches et RSS, ou récupérations NZB). Les usages hors Prowlarr ne sont pas comptés. Les cartes signalent une échéance dans les 14 jours, un solde inférieur ou égal à 10 % et une suspension observée depuis au moins une heure.
+
+Activez aussi SABnzbd pour suivre les téléchargements terminés. Le coût estimé divise le prix annuel au prorata de la période par le nombre de téléchargements terminés associés par identifiant unique. Les correspondances par titre ou domaine restent indicatives. Sans identifiant commun, le coût reste inconnu. La rétention des détails limite les rapprochements et les comparaisons. Un historique incomplet peut fausser les estimations.
+
+### Connexion et synchronisation
+
+Les connexions web et les appels API directs aux indexeurs Usenet exigent le proxy global de Tracker Dashboard. Configurez par exemple le proxy HTTP de Gluetun. Si le proxy est désactivé ou indisponible, la synchronisation échoue sans connexion directe.
+
+Dans chaque fiche compatible, vérifiez le domaine indiqué avant de saisir les accès. Les secrets sont chiffrés avec la clé locale `config/observe.key`. Sauvegardez-la avec la base et protégez l’accès à l’interface. Enregistrer remplace les accès de la fiche. Une synchronisation quotidienne facultative s’arrête au premier échec. La simple consultation de l’onglet ne contacte aucun site.
+
+- **Quotas**. Tabula Rasa, NZBFinder et Usenet Crawler peuvent renvoyer les limites et la consommation API et NZB dans [Newznab](https://newznab.readthedocs.io/en/latest/misc/api.html). Saisissez séparément la clé du site pour activer cette lecture. Chaque synchronisation consomme une recherche. Les valeurs du site datent du dernier relevé et restent séparées des estimations Prowlarr. Tracker Dashboard ne lit pas la base de Prowlarr.
+- **Session web**. Les fiches affichent les données reconnues dans le HTML d’une session valide. Les pages qui chargent les données uniquement en JavaScript nécessitent une autre source. Prowlarr peut aussi fournir une échéance VIP configurée. La saisie manuelle reste prioritaire. NZBPlanet et Usenet Crawler proposent une reconnexion par formulaire simple. Les autres sites intégrés fonctionnent par cookie. Une vérification interactive exige une intervention manuelle.
+- **Détails du profil**. Selon le site, la fiche indique la formule, les dates du compte, les compteurs quotidiens et les téléchargements cumulés. NZBPlanet ajoute la rétention, les invitations et les badges. NZBFinder affiche les dates et montants des paiements sans identifiants. altHUB fournit un historique sur 30 jours. Une ancienne expiration Premium reste distincte de l’échéance actuelle. Tabula Rasa utilise les quotas Newznab et ignore les offres commerciales. Triboo ajoute le statut et les statistiques sur 90 jours sans conserver les titres.
+- **Triboo**. Utilisez **Ajouter Triboo** même sans Prowlarr. Configurez un proxy dans Tracker Dashboard et validez manuellement la connexion sur [triboo.top](https://triboo.top/) avec la même sortie réseau. Renseignez uniquement `PHPSESSID=…` dans le champ de session. La fiche lit le quota NZB du menu membre sans télécharger de fichier. Aucun accès direct de secours. Renouvelez la session après expiration.
+
+Les profils locaux acceptent deux chemins HTTPS relatifs facultatifs sur le domaine déclaré. Le champ facultatif `marker` indique le texte exact du bouton de déconnexion. Utilisez `"quotas": false` pour masquer les quotas. `login` désigne un formulaire POST simple avec les champs `username` et `password`. `account` désigne la page du compte. Sans `login`, fournissez une session. Contrôlez les fichiers avant installation. Ne renseignez jamais de secrets dans ces fichiers.
+
+### Profils JSON locaux
+
+Déposez un fichier par indexeur dans `config/usenet/` sur le serveur et actualisez l’onglet. Exemple fictif pour un indexeur configuré dans Prowlarr
+
+```json
+{
+  "version": 1,
+  "name": "Example",
+  "host": "api.example.invalid",
+  "monogram": "EX",
+  "defaults": { "plan": "Free", "queries": 100, "grabs": 10, "hours": 24 }
+}
+```
+
+Le domaine de l’API identifie l’indexeur. Le nom départage les profils du même domaine. `defaults` est facultatif, tout comme `logo` (PNG en base64, sans préfixe). Limites de 100 fichiers et 32 Kio par fichier. La lecture des profils ne fait aucun appel réseau. Ne partagez que des valeurs génériques autorisées, sans clé, URL personnelle ni donnée de compte. Les fichiers sont exclus de Git et du contexte Docker. Les données saisies dans l’interface restent dans la base locale.
 
 ## Guides
 

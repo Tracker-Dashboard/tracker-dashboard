@@ -1,0 +1,81 @@
+#usenet .cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(375px, 100%), 1fr));
+}
+#usenet article {
+  overflow-wrap: anywhere;
+  align-content: start;
+}
+#usenet .identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+#usenet .identity h3 {
+  margin: 0;
+}
+#usenet .badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: var(--accent);
+  background: var(--wash);
+  font: 600 15px var(--mono);
+}
+#usenet dl,
+#usenet .fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+  margin: 0;
+}
+#usenet dt {
+  font-size: 12px;
+  color: var(--dim);
+}
+#usenet dd {
+  font: 600 15px/1.6 var(--mono);
+  margin: 0;
+}
+#usenet details {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+#usenet summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+#usenet form {
+  margin-top: 12px;
+}
+#usenet input,
+#usenet select {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+}
+#usenet .nzb-trend {
+  display: flex;
+  height: 42px;
+  align-items: end;
+  gap: 0;
+}
+#usenet .nzb-trend i {
+  flex: 1;
+  background: var(--accent);
+  border-radius: 2px;
+  box-shadow: inset -0.5px 0 var(--surface);
+  min-width: 0;
+}
+#usenet .nzb-trend i.nzb-empty {
+  background: var(--border);
+}
+#usenet .metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+}
+#usenet input[type='checkbox'] {
+  width: auto;
+  margin: 0;
+}
