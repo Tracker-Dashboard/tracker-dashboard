@@ -12,6 +12,7 @@ Suivez le ratio, le buffer, les points bonus et les torrents en seed de vos trac
 
 ## Dernières nouveautés
 
+- **26 décembre 2026 · Diagnostic Turnstile** Si un formulaire de connexion reste sans jeton, le navigateur indique le code Cloudflare reconnu ou une erreur de chargement du script ou du cadre, avec une piste de vérification. Sans indice, la cause reste inconnue. Cet échec ne produit plus de copie HTML du formulaire.
 - **26 décembre 2026 · HD-Space et V3X** HD-Space lit les statistiques dans la nouvelle barre de compte et dans l’ancien tableau. Sur V3X, le navigateur attend la page d’activité ou le formulaire de connexion avant de décider si la session est valide.
 - **26 décembre 2026 · [Usenet sur le dashboard](#usenet)** Cliquez sur **+ Usenet** pour mélanger vos indexeurs et vos trackers dans une grille commune ou les afficher dans deux sections. Les vues Cartes, Lignes et Compactes indiquent les abonnements, les échéances et les quotas consommés. Activez la synchronisation quotidienne via le proxy pour les comptes compatibles. Cliquez sur le nom d’un indexeur pour ouvrir son site. [PR #309](https://github.com/Tracker-Dashboard/tracker-dashboard/pull/309)
 - **26 décembre 2026 · Couleur dominante** En bas du menu, cliquez sur la pastille entre le thème et la langue. Choisissez une des huit couleurs ou créez la vôtre. Le navigateur conserve ce choix et adapte le contraste au thème clair, sombre ou automatique. "Restaurer le vert" rétablit la couleur initiale.

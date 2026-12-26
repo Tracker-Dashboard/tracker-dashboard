@@ -3,6 +3,15 @@
 // reprise dans la traduction par {1}, {2}… dans l'ordre d'apparition.
 (window.TD_I18N = window.TD_I18N || {}).en = {
   exact: {
+    "Clé de site invalide ou inconnue. Prévenez le gestionnaire du tracker.": "Invalid or unknown site key. Contact the tracker administrator.",
+    "Domaine non autorisé. Vérifiez le domaine du tracker avec son gestionnaire.": "Unauthorized domain. Check the domain with the tracker administrator.",
+    "Délai de validation dépassé. Vérifiez l’heure du système et réessayez.": "Verification timed out. Check the system clock and try again.",
+    "Délai d’interaction dépassé. Validez la connexion dans votre navigateur.": "Interaction timed out. Complete sign-in in your browser.",
+    "Vérifiez l’heure du système et le cache du proxy éventuel.": "Check the system clock and any proxy cache.",
+    "Chargement du cadre impossible. Vérifiez l’accès à challenges.cloudflare.com.": "The iframe failed to load. Check access to challenges.cloudflare.com.",
+    "Vérification refusée. Essayez une connexion manuelle dans votre navigateur.": "Verification failed. Try signing in manually in your browser.",
+    "Échec du chargement du script. Vérifiez l’accès à challenges.cloudflare.com.": "The script failed to load. Check access to challenges.cloudflare.com.",
+    "Cloudflare Turnstile - Aucun jeton reçu. Cause inconnue. Vérifiez la connexion dans votre navigateur.": "Cloudflare Turnstile - No token received. Cause unknown. Check sign-in in your browser.",
     "V3X : page d’activité ou formulaire de connexion introuvable": "V3X: neither the activity page nor the login form was found",
     "Pleine largeur": "Full width",
     "Couleur dominante": "Accent color",
@@ -835,6 +844,9 @@
     "placeholders : {{username}} {{password}} {{otp}} {{_csrf}}": "placeholders: {{username}} {{password}} {{otp}} {{_csrf}}",
   },
   patterns: [
+    ["Cloudflare Turnstile ({}) - {}", "Cloudflare Turnstile ({1}) - {2}"],
+    ["Cloudflare Turnstile - {}", "Cloudflare Turnstile - {1}"],
+    ["Erreur HTTP {} lors du chargement. Vérifiez l’accès à challenges.cloudflare.com.", "HTTP {1} while loading. Check access to challenges.cloudflare.com."],
     ["{} · vérifier les identifiants WebUI, le nom d’hôte et le proxy","{1} · check WebUI credentials, hostname and proxy"],
     ["{} · vérifier la clé API, son activation et la transmission de l’en-tête Authorization","{1} · check the API key, its activation and whether the Authorization header is forwarded"],
     ["qBittorrent · {} · réponse JSON invalide", "qBittorrent · {1} · invalid JSON response"],

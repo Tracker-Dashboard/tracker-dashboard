@@ -100,7 +100,7 @@ jobs:
             const runtime = paths.some(path => [
               'Dockerfile.browser', 'package.json', 'package-lock.json', 'browser-runtime/package.json',
               'browser-runtime/package-lock.json', 'tsconfig.json', 'src/browserRuntime.ts',
-              'src/browserRuntimeApi.ts', 'src/browserFetcher.ts', 'src/cookies.ts', 'src/db.ts',
+              'src/browserRuntimeApi.ts', 'src/browserFetcher.ts', 'src/turnstileDiagnostics.ts', 'src/cookies.ts', 'src/db.ts',
               'src/proxy.ts', 'src/sshTunnel.ts', 'src/totp.ts', 'src/trackerTemplates.ts',
               'src/types.ts', 'src/userAgent.ts',
             ].includes(path));

@@ -196,6 +196,11 @@ server.setServerLanguage('fr');
 assert.equal(server.t('Timeout lors du refresh'), 'Timeout lors du refresh');
 
 const frenchEngine = loadEngine('fr');
+const turnstile = 'Cloudflare Turnstile (110200) - Domaine non autorisé. Vérifiez le domaine du tracker avec son gestionnaire.';
+assert.equal(frenchEngine.tdT(turnstile), turnstile);
+assert.match(engine.tdT(turnstile), /110200.*Unauthorized domain/);
+assert.match(engine.tdT('Cloudflare Turnstile - Erreur HTTP 503 lors du chargement. Vérifiez l’accès à challenges.cloudflare.com.'),
+  /HTTP 503 while loading/);
 assert.equal(frenchEngine.tdT('Vue lignes'), 'Vue lignes');
 assert.equal(frenchEngine.tdLocale(), 'fr-FR');
 assert.equal(loadEngine('de').tdLanguage(), 'fr', 'Une langue non prise en charge retombe sur le français');
