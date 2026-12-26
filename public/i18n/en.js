@@ -69,6 +69,7 @@
     "Graphiques": "Charts",
     "Calendrier": "Calendar",
     "Trackers activés": "Enabled trackers",
+    "Indexeurs Usenet": "Usenet indexers",
     "Ajouter un tracker": "Add a tracker",
     "Tracker intégré": "Built-in tracker",
     "Tracker personnel": "Custom tracker",

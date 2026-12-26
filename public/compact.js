@@ -66,7 +66,7 @@ async function loadCompactTrends() {
       trends.get(point.id).push(point);
     }
     // Ne pas reconstruire les boutons pendant une interaction clavier.
-    document.querySelectorAll('.compact-spark').forEach(el => {
+    document.querySelectorAll('.compact-spark[data-id]').forEach(el => {
       el.innerHTML = ratioPlot(el.dataset.id);
     });
     if (compactId) document.getElementById('compact-chart').innerHTML = ratioPlot(compactId, true);
@@ -76,7 +76,10 @@ async function loadCompactTrends() {
 }
 
 function ratioPlot(id, large = false) {
-  const points = trends.get(id) || [];
+  return compactPlot(trends.get(id) || [], large);
+}
+
+function compactPlot(points, large = false) {
   if (points.length < 2) return large ? '<small>Historique insuffisant</small>' : '';
   const values = points.map(p => p.ratio);
   const min = Math.min(...values), max = Math.max(...values);
@@ -122,7 +125,7 @@ function renderCompact(stat) {
 }
 
 function closeCompact(restore = true) {
-  const selected = document.querySelector('.compact-card[aria-expanded="true"]');
+  const selected = document.querySelector('.compact-card[data-id][aria-expanded="true"]');
   compactId = null;
   detail.close();
   selected?.setAttribute('aria-expanded', 'false');
@@ -132,7 +135,7 @@ function closeCompact(restore = true) {
 function selectCompact(id) {
   if (compactId === id) return closeCompact();
   compactId = id;
-  document.querySelectorAll('.compact-card').forEach(card => {
+  document.querySelectorAll('.compact-card[data-id]').forEach(card => {
     card.setAttribute('aria-expanded', String(card.dataset.id === id));
   });
   showCompactDetail(latestSortedStats.find(stat => stat.id === id));
