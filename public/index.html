@@ -6778,13 +6778,30 @@
     }
   }
 
+  // Si le quota est atteint, garder les choix de l'onglet jusqu'au rechargement.
+  const unsavedViewPreferences = new Map();
+
+  function readViewPreference(key) {
+    if (unsavedViewPreferences.has(key)) return unsavedViewPreferences.get(key);
+    try { return localStorage.getItem(key); } catch { return null; }
+  }
+
+  function saveViewPreference(key, value) {
+    try {
+      localStorage.setItem(key, value);
+      unsavedViewPreferences.delete(key);
+    } catch {
+      unsavedViewPreferences.set(key, value);
+    }
+  }
+
   function setDashboardWidth(enabled) {
     const key = 'tracker-dashboard-full-width-' + viewMode;
     if (enabled === undefined) {
-      const saved = localStorage.getItem(key);
+      const saved = readViewPreference(key);
       enabled = saved === null ? viewMode === 'compact' : saved === '1';
     } else {
-      localStorage.setItem(key, enabled ? '1' : '0');
+      saveViewPreference(key, enabled ? '1' : '0');
     }
     document.getElementById('dashboard-full-width').checked = enabled;
     document.querySelector('[data-view="dashboard"]').classList.toggle('dashboard-wide', enabled);
@@ -6795,7 +6812,7 @@
     document.querySelectorAll('.dashboard-modes button').forEach(button => {
       button.setAttribute('aria-pressed', String(button.dataset.mode === viewMode));
     });
-    localStorage.setItem('tracker-dashboard-view', viewMode);
+    saveViewPreference('tracker-dashboard-view', viewMode);
     document.getElementById('dashboard-body').classList.toggle('compact-layout', viewMode === 'compact');
     setDashboardWidth();
     // Le curseur de taille n'a de sens qu'en vue cartes.
@@ -6805,7 +6822,7 @@
   }
 
   function loadViewMode() {
-    applyViewMode(localStorage.getItem('tracker-dashboard-view') || 'cards');
+    applyViewMode(readViewPreference('tracker-dashboard-view') || 'cards');
   }
 
   // ── Taille des cartes (vue cartes) ──────────────────────────────────────────
