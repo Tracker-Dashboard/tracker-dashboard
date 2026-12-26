@@ -93,6 +93,8 @@ Set `alias` to replace the indexer name and host in Usenet and Observability rep
 
 For a dynamic profile, replace `login`, `account` and `snapshot` with a `layout` object. Set `route` to a relative path, `cookie` to the cookie name, `ready` to a CSS selector and `fields` to a list of objects with `label` and `selector`. Each field reads the first integer by default. Use `index` to select another integer starting at zero. Supply the session value in the account form only. The matching browser service runs the page in an isolated session through the global HTTP or HTTPS proxy. A failed daily sync pauses the schedule.
 
+Optional fields are omitted when absent. If the interval between the earliest and latest dates exceeds the stated duration, the card flags the duration once and keeps each date as reported.
+
 Place one file per indexer in `config/usenet/` on the server and refresh the tab. This fictional example matches an indexer configured in Prowlarr
 
 ```json

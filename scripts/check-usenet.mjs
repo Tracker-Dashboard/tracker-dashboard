@@ -399,6 +399,25 @@ try {
     readings(layout, [['2 / 10'], ['8 - 5 mai 2027']]).map((x) => x.value),
     ['8', '8'],
   );
+  const dated = {
+    ...layout,
+    fields: [
+      { selector: '.event', label: 'Event', kind: 'date', optional: true },
+      { selector: '.duration', label: 'Duration' },
+      { ...layout.fields[1], total: undefined, span: 1 },
+    ],
+  };
+  validateLayout(dated);
+  const rows = [['4'], ['2 - 9 mai 2028', '3 - 1er mai 2028', '1 - 4 mai 2028']];
+  const withoutEvent = readings(dated, [[], ...rows]);
+  const withEvent = readings(dated, [['3 mai à 09:30'], ...rows]);
+  assert.equal(withEvent[0].value, '05-03 09:30');
+  assert.deepEqual(withEvent.slice(1), withoutEvent);
+  assert.deepEqual(withoutEvent.filter(r => r.warning), [
+    { label: 'Duration', value: '4', warning: true, spanDays: 8 },
+  ]);
+  assert.deepEqual(withoutEvent.slice(1).map(r => r.value), ['3', '1', '2']);
+  assert.ok(!readings(dated, [[], ['8'], rows[1]]).some(r => r.warning));
   const crawlerSite = siteFor('usenet-crawler.com');
   assert.equal(info('demo', crawlerSite).emailLogin, true);
   const previousCalls = calls.length;

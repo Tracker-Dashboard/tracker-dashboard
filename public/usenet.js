@@ -146,6 +146,16 @@
       return `<i class="${v ? '' : 'nzb-empty'}" style="height:${v ? Math.max(5, (100 * v) / max) : 4}%" title="${date(t)} · ${n(v)}"></i>`;
     }).join('')}</span>`;
   }
+  function snapshotFields(fields) {
+    const notes = fields.filter(f => f.warning && Number.isSafeInteger(f.spanDays)).map(f =>
+      `<p class="warn">${escape(f.label)} · ${tr(
+        `Les dates couvrent ${n(f.spanDays)} jours, au-delà de la durée annoncée. Les dates du site sont conservées.`,
+        `The dates span ${n(f.spanDays)} days, exceeding the stated duration. Dates are shown as reported by the site.`,
+      )}</p>`
+    );
+    const rows = fields.map(f => `<div><dt>${escape(f.label)}</dt><dd class="${f.warning ? 'warn' : ''}">${escape(f.value)}</dd></div>`);
+    return notes.join('') + '<dl>' + rows.join('') + '</dl>';
+  }
   function card(r, data) {
     const h = r.history,
       a = r.settings,
@@ -226,7 +236,7 @@
  ${stat(tr('Prix annuel', 'Annual price'), n(a.annual, ' €'))}
  ${stat(tr('Coût / terminé', 'Cost / completion'), n(r.cost, ' €'))}</dl>
  ${r.standalone ? '' : `<small>${tr('Dernière collecte', 'Last collection')} · ${timestamp(r.last)}</small>`}
- ${r.snapshot ? `<details class="nz-local"><summary>${r.sync?.readings ? tr('Relevé automatique', 'Automatic reading') : tr('Relevé local', 'Local snapshot')} · ${timestamp(r.snapshot.at)}</summary><dl>${r.snapshot.fields.map((f) => `<div><dt>${escape(f.label)}</dt><dd class="${f.warning ? 'warn' : ''}">${escape(f.value)}</dd></div>`).join('')}</dl></details>` : ''}
+ ${r.snapshot ? `<details class="nz-local"><summary>${r.sync?.readings ? tr('Relevé automatique', 'Automatic reading') : tr('Relevé local', 'Local snapshot')} · ${timestamp(r.snapshot.at)}</summary>${snapshotFields(r.snapshot.fields)}</details>` : ''}
  ${connection(r)}${editor(r)}</article>`;
   }
   let mode,

@@ -151,7 +151,13 @@ const data = {
                       ...data,
                       rows: [
                         ...data.rows,
-                        { ...data.rows[0], name: 'Sample', key: 'web:sample', standalone: true },
+                        {
+                          ...data.rows[0], name: 'Sample', key: 'web:sample', standalone: true,
+                          snapshot: {at: now, fields: [
+                            {label:'Duration',value:'4',warning:true,spanDays:8},
+                            {label:'First',value:'2'}, {label:'Last',value:'1'},
+                          ]},
+                        },
                       ],
                     }
                   : data,
@@ -242,6 +248,12 @@ const data = {
       await settings.locator('form button').click();
       await root.locator('.nz-side form[data-host] input').first().waitFor();
       assert.equal(await root.locator('.nz-side h3').textContent(), 'Sample');
+      const snapshot = root.locator('.nz-side .nz-local');
+      await snapshot.locator('summary').click();
+      assert.equal(await snapshot.locator('p.warn').count(), 1);
+      assert.match(await snapshot.locator('p.warn').innerText(), lang === 'fr' ? /8 jours/ : /8 days/);
+      assert.equal(await snapshot.locator('dd.warn').count(), 1);
+      assert.equal(await snapshot.locator('dd').count(), 3);
       empty = true;
       await root.locator('[data-days="7"]').click();
       await root.locator('p.panel').waitFor();

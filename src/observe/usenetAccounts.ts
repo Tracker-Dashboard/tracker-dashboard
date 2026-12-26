@@ -260,6 +260,8 @@ export async function collectAccount(site: Site, login: Login, client = axios) {
             (f) =>
               typeof f.label === 'string' &&
               f.label.length < 80 &&
+              (f.warning === undefined || typeof f.warning === 'boolean') &&
+              (f.spanDays === undefined || (Number.isSafeInteger(f.spanDays) && f.spanDays > 0)) &&
               typeof f.value === 'string' &&
               /^[0-9 :.-]{1,30}$/.test(f.value),
           ),

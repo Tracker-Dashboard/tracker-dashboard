@@ -93,6 +93,8 @@ Le champ `alias` remplace le nom et le domaine dans Usenet et les rapports d’O
 
 Pour un profil dynamique, remplacez `login`, `account` et `snapshot` par un objet `layout`. Indiquez un chemin relatif dans `route`, le nom du cookie dans `cookie`, un sélecteur CSS dans `ready` et une liste d’objets avec `label` et `selector` dans `fields`. Chaque champ lit le premier entier par défaut. Utilisez `index` pour en choisir un autre à partir de zéro. Saisissez la valeur du cookie uniquement dans la fiche. Le service navigateur de même version exécute la page dans une session isolée via le proxy global HTTP ou HTTPS. Un échec suspend la collecte quotidienne.
 
+Les champs facultatifs absents sont omis. Si l’écart entre la première et la dernière date dépasse la durée annoncée, la fiche signale cette durée une seule fois et conserve chaque date fournie par le site.
+
 Déposez un fichier par indexeur dans `config/usenet/` sur le serveur et actualisez l’onglet. Exemple fictif pour un indexeur configuré dans Prowlarr
 
 ```json

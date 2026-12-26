@@ -1,5 +1,5 @@
 // Local definitions describe numeric readings. No page text or HTML leaves the browser service.
-export type Reading = { label: string; value: string; warning?: boolean };
+export type Reading = { label: string; value: string; warning?: boolean; spanDays?: number };
 type Field = {
   label: string;
   selector: string;
@@ -58,11 +58,12 @@ function parseDay(line: string) {
 }
 export function readings(layout: Layout, rows: string[][]): Reading[] {
   const result: Reading[] = [];
-  const values: number[] = [];
+  // A field can produce zero or many rows. References use the layout index.
+  const numeric: Reading[] = [];
   for (const [i, f] of layout.fields.entries()) {
     const lines = rows[i].filter((t) => !f.contains || t.includes(f.contains));
     if (!lines.length && f.optional) {
-      valid(f.total === undefined || values[f.total] === 0);
+      valid(f.total === undefined || numeric[f.total]?.value === '0');
       continue;
     }
     valid(lines.length > 0 && lines.length <= 50 && (f.kind === 'batches' || lines.length === 1));
@@ -94,20 +95,24 @@ export function readings(layout: Layout, rows: string[][]): Reading[] {
         continue;
       }
       const value = Math.max(0, num(f.index ?? 0) - (f.minus === undefined ? 0 : num(f.minus)));
-      values[i] = value;
-      result.push({ label: f.label, value: String(value) });
+      numeric[i] = { label: f.label, value: String(value) };
+      result.push(numeric[i]);
     }
     if (batches.length) {
       batches.sort((a, b) => a.date.getTime() - b.date.getTime());
-      if (f.total !== undefined) valid(batches.reduce((a, b) => a + b.amount, 0) === values[f.total]);
-      const warning =
-        f.span !== undefined &&
-        batches[batches.length - 1].date.getTime() - batches[0].date.getTime() > values[f.span] * 86400000;
+      if (f.total !== undefined) valid(batches.reduce((a, b) => a + b.amount, 0) === Number(numeric[f.total]?.value));
+      if (f.span !== undefined) {
+        const duration = numeric[f.span];
+        const days = (batches[batches.length - 1].date.getTime() - batches[0].date.getTime()) / 86400000;
+        if (duration && days > Number(duration.value)) {
+          duration.warning = true;
+          duration.spanDays = Math.max(duration.spanDays ?? 0, days);
+        }
+      }
       for (const b of batches)
         result.push({
           label: f.label + ' · ' + b.date.toISOString().slice(0, 10),
           value: String(b.amount),
-          warning,
         });
     }
   }
