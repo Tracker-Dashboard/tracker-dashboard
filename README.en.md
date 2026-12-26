@@ -12,6 +12,7 @@ Track your ratio, buffer, bonus points and seeding torrents across BitTorrent tr
 
 ## Recent updates
 
+- **26 December 2026 · Dashboard sorting** On mobile and desktop, use "Sort by" next to the search field to see the lowest ratios or largest uploads first. The arrow reverses the order. Your browser remembers the setting across card and row views. Select "Manual order" and clear the search to drag cards again.
 - **25 December 2026 · YGGReborn** The seeding count now uses the new active torrents page. The next refresh picks up the change without any account changes.
 - **25 December 2026 · FlareSolverr** New installations use [smeinecke/FlareSolverr](https://github.com/smeinecke/FlareSolverr), rebuilt weekly. Existing installations can keep the official image or [switch images](docs/configuration.en.md#cloudflare-fallback-flaresolverr-then-trawl).
 - **December 23, 2026 · PepeTorrent** Sign in to the recovery portal with your username or email address and password. Add your personal API key and enable API reads to see remaining request and download quotas alongside points and rank.

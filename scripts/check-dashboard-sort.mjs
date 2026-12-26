@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+
+const stats = ['Bravo', 'Delta', 'Alpha', 'Charlie'].map((name, i) => ({
+  id: name.toLowerCase(), name, enabled: true, status: i === 1 ? 'error' : 'ok',
+  error: i === 1 ? 'Test' : undefined,
+  lastUpdated: '2026-12-01T10:00:00Z',
+  lastLoginAt: i === 1 ? undefined : '2026-12-0' + (i + 2) + 'T10:00:00Z',
+  qbitLastAddedAt: i === 1 ? undefined : '2026-12-0' + (6 - i) + 'T10:00:00Z',
+  qbitSeeding: i === 0 ? 2 : undefined,
+  fields: i === 1 ? {} : {
+    uploadedBytes: [20, 0, 0, 10][i], downloadedBytes: i === 3 ? 0 : 10,
+    seeding: i === 0 ? undefined : i + 1, seedBonus: ['1 234,50', '', '0', '21'][i],
+  },
+}));
+
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+try {
+  for (const width of [1440, 390, 320]) {
+    const mobile = width < 760;
+    const page = await browser.newPage({
+      viewport: { width, height: 900 }, isMobile: mobile, hasTouch: mobile,
+      locale: mobile ? 'en-GB' : 'fr-FR',
+    });
+    page.setDefaultTimeout(4000);
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.route('**/*', route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === '/api/stats') return route.fulfill({ json: { stats } });
+      if (path === '/api/config') return route.fulfill({ json: { trackers: stats } });
+      if (path.startsWith('/api/')) return route.fulfill({ json: {} });
+      if (['/', '/i18n.js', '/i18n/en.js', '/responsive.css', '/observe.js', '/observe.css'].includes(path)) {
+        return route.fulfill({ path: 'public' + (path === '/' ? '/index.html' : path) });
+      }
+      return route.abort();
+    });
+    const sort = page.locator('#dashboard-sort');
+    const direction = page.locator('#dashboard-direction');
+    const search = page.locator('#dashboard-tracker-search');
+    const drag = page.locator('#grid [draggable="true"]');
+    const check = async expected => {
+      const names = page.locator('#grid .card-name');
+      await names.first().waitFor();
+      assert.equal((await names.allTextContents()).map(s => s.trim()[0]).join(''), expected);
+    };
+    const press = locator => mobile ? locator.tap() : locator.click();
+    await page.goto('https://dashboard.test/');
+    await check('BDAC');
+    assert.equal(await drag.count(), 4);
+    assert(await direction.isDisabled());
+    assert.equal(await sort.locator('option').first().textContent(), mobile ? 'Manual order' : 'Ordre manuel');
+    for (const control of [search, sort, direction]) {
+      const box = await control.boundingBox();
+      assert(box.x >= 0 && box.x + box.width <= width && (!mobile || box.height >= 44), JSON.stringify(box));
+    }
+    for (const [key, order] of Object.entries({
+      name: 'ABCD', download: 'BACD', buffer: 'BCAD', seeding: 'CABD',
+      bonus: 'BCAD', lastconn: 'CABD', lastdl: 'BACD', status: 'DBAC',
+    })) {
+      await sort.selectOption(key);
+      await check(order);
+    }
+    await sort.selectOption('ratio');
+    await check('CBAD');
+    assert.equal(await drag.count(), 0);
+    await press(direction);
+    await check('ABCD');
+    await page.reload();
+    await check('ABCD');
+    await search.fill('brav');
+    await check('B');
+    await search.clear();
+    await page.evaluate(() => loadStats());
+    await check('ABCD');
+    if (mobile) await press(page.locator('#sidebar-toggle'));
+    await press(page.locator('#view-toggle'));
+    if (mobile) await press(page.locator('#sidebar-toggle'));
+    await check('ABCD');
+    await press(page.locator('#grid th').filter({ hasText: 'Upload' }));
+    assert.equal(await sort.inputValue(), 'upload');
+    await check('BCAD');
+    await press(direction);
+    await check('ACBD');
+    await sort.selectOption('');
+    await check('BDAC');
+    if (mobile) await press(page.locator('#sidebar-toggle'));
+    await press(page.locator('#view-toggle'));
+    await check('BDAC');
+    assert.equal(await drag.count(), 4);
+    assert.deepEqual(errors, []);
+    console.log('Dashboard sort OK', width);
+    await page.close();
+  }
+} finally {
+  await browser.close();
+}
