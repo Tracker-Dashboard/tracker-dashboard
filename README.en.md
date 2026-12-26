@@ -15,7 +15,6 @@ Track your ratio, buffer, bonus points and seeding torrents across BitTorrent tr
 - **26 December 2026 · Accent color** Select the dot between the theme and language controls at the bottom of the sidebar. Pick one of eight colors or choose a custom shade. Your browser remembers the color and adjusts its contrast for light, dark and system themes. Select "Restore green" to reset it.
 - **26 December 2026 · Compact view and Priorities filter** Under "Dashboard" in the sidebar, choose "Cards", "Rows" or "Compact". In compact view, select a card to see the 30-day ratio trend and account statistics in a side panel. On mobile, the panel opens over the grid. Close it with the close button or Escape. Your browser remembers the view. In Cards, Rows and Compact, "Priorities" narrows search results to accounts with errors, maintenance, stale data or a breach of an enabled global or per-tracker threshold for ratio, buffer or session age. The counter shows the number of affected accounts. Turn off this filter to reorder cards.
 - **26 December 2026 · Dashboard sorting** On mobile and desktop, use "Sort by" next to the search field to see the lowest ratios or largest uploads first. The arrow reverses the order. Your browser remembers the setting across card and row views. Select "Manual order" and clear the search to drag cards again.
-- **25 December 2026 · [Usenet](#usenet)** Track Prowlarr indexers, estimated quotas and subscriptions in a dedicated tab.
 - **25 December 2026 · YGGReborn** The seeding count now uses the new active torrents page. The next refresh picks up the change without any account changes.
 - **25 December 2026 · FlareSolverr** New installations use [smeinecke/FlareSolverr](https://github.com/smeinecke/FlareSolverr), rebuilt weekly. Existing installations can keep the official image or [switch images](docs/configuration.en.md#cloudflare-fallback-flaresolverr-then-trawl).
 - **December 23, 2026 · PepeTorrent** Sign in to the recovery portal with your username or email address and password. Add your personal API key and enable API reads to see remaining request and download quotas alongside points and rank.
@@ -53,43 +52,6 @@ Of the [79 built-in trackers](docs/trackers.md), 27 offer an API option for stat
 [Tracker details](screens/fiche-tracker-en.png) · [Charts](screens/graphiques-en.png) · [Configuration](screens/configuration-en.png)
 
 [Overview](screens/observability/overview-en.png) · [Indexers](screens/observability/indexers-en.png) · [Applications](screens/observability/apps-en.png) · [Transfers](screens/observability/transfers-en.png) · [Comparison](screens/observability/compare-en.png) · [Cross-seeding](screens/qui/cross-seeding-en.png)
-
-## Usenet
-
-Enable Prowlarr in **Observability > Collectors** and run a collection. The **Usenet** tab shows indexers over 7, 30, 90 or 365 UTC days. Opening the page runs no searches. Hit rate excludes errors, unknown counts, RSS and comparison queries. Exclusive and shared releases cover only Usenet indexers compared in the latest 50 successful comparisons during the period. Running a comparison may consume quota.
-
-Use **Edit subscription** to enter a plan, expiry date, annual price in euros and missing limits. Personal values override local profile defaults, then Prowlarr settings. Remaining quotas are estimates over rolling 1 or 24 hour windows (searches plus RSS, or NZB grabs). Usage outside Prowlarr is invisible. Cards flag expiry within 14 days, remaining quota at or below 10%, and suspensions observed for at least one hour.
-
-Enable SABnzbd to track completions. Estimated cost divides the prorated annual price by completed downloads matched by a unique ID. Title and host matches are tentative. Without a shared ID, cost remains unknown. Detail retention limits attribution and comparisons. Partial history may skew estimates.
-
-### Login and sync
-
-Web logins and direct Usenet indexer API requests require the global Tracker Dashboard proxy. You can use the Gluetun HTTP proxy. If the proxy is disabled or unavailable, sync fails without a direct connection.
-
-Check the domain shown on each supported card before entering credentials. Secrets are encrypted with the local `config/observe.key` key. Back it up with the database and restrict dashboard access. Saving replaces the credentials on that card. Optional daily sync pauses on the first failure. Viewing the tab never contacts an indexer.
-
-- **Quotas**. Tabula Rasa, NZBFinder and Usenet Crawler may report API and NZB limits and usage through [Newznab](https://newznab.readthedocs.io/en/latest/misc/api.html). Enter the site API key separately to enable this feature. Each sync uses one search. Site counters reflect the last sync and appear separately from Prowlarr estimates. Tracker Dashboard does not read the Prowlarr database.
-- **Web session**. Cards display recognized fields from authenticated HTML. Pages that load data only through JavaScript require another source. Prowlarr can also supply a configured VIP expiry. Manual entries take precedence. NZBPlanet and Usenet Crawler support simple form login. Other built-in sites use a session cookie. Interactive checks require manual input.
-- **Profile details**. Depending on the site, cards show membership, account dates, daily counters and lifetime downloads. NZBPlanet adds retention, invites and badges. NZBFinder shows payment dates and amounts without transaction IDs. altHUB provides 30 days of activity. A past Premium expiry is separate from the current expiry. Tabula Rasa uses Newznab quotas and ignores advertised plans. Triboo adds account status and 90-day statistics without storing titles.
-- **Triboo**. Use **Add Triboo** even without Prowlarr. Configure a proxy in Tracker Dashboard and sign in manually on [triboo.top](https://triboo.top/) through the same network exit. Enter only `PHPSESSID=…` in the session field. The card reads the NZB quota from the member menu without downloading files. There is no direct network fallback. Renew expired sessions manually.
-
-Local profiles support two optional relative HTTPS paths on the declared host. The optional `marker` field specifies the exact logout button text. Use `"quotas": false` to hide quotas. `login` points to a simple POST form with `username` and `password` fields. `account` points to the account page. Without `login`, supply a session. Review files before installing them. Never include secrets in these files.
-
-### Local JSON profiles
-
-Place one file per indexer in `config/usenet/` on the server and refresh the tab. This fictional example matches an indexer configured in Prowlarr
-
-```json
-{
-  "version": 1,
-  "name": "Example",
-  "host": "api.example.invalid",
-  "monogram": "EX",
-  "defaults": { "plan": "Free", "queries": 100, "grabs": 10, "hours": 24 }
-}
-```
-
-The API host identifies the indexer. The name distinguishes profiles sharing a host. Both `defaults` and `logo` (base64 PNG without a prefix) are optional. Limits are 100 files and 32 KiB per file. Reading a profile makes no network requests. Only share permitted generic values, without keys, personal URLs or account data. Git and the Docker build context exclude these files. Values entered in the UI stay in the local database.
 
 ## Guides
 

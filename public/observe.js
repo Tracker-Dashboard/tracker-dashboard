@@ -1716,7 +1716,6 @@
     });
   let accountId;
   window.tdObserve = {
-    selectPanel(panel) { tab = panel === "compare" ? 4 : 6; },
     open: load,
     async account(id) {
       const box = document.querySelector('#obs-account');

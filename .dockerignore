@@ -7,4 +7,3 @@ config/browser-profile/
 config/debug/
 *.zip
 config/observe.key
-config/usenet/

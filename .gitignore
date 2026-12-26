@@ -9,4 +9,3 @@ config/logos/auto/
 @eaDir/
 docker-compose.dev.yml
 config/observe.key
-config/usenet/

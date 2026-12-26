@@ -67,7 +67,6 @@ export function removeSource(s: Source, erase: boolean) {
   try {
     if (erase) {
       sql('DELETE FROM obs_events WHERE source=?').run(s.id);
-      sql('DELETE FROM obs_search WHERE source=?').run(s.id);
       sql('DELETE FROM obs_hours WHERE source=?').run(s.id);
       sql('DELETE FROM obs_cross WHERE source=?').run(s.id);
       sql('DELETE FROM obs_cross_bytes WHERE source=?').run(s.id);
@@ -97,8 +96,6 @@ export function removeSource(s: Source, erase: boolean) {
         .map(({ key, name, protocol, link }) => ({ key, name, protocol, link }));
       setJsonSetting('observe.archived', [...archived(), { id: s.id, name: s.name, type: s.type, at: Date.now(), indexes }]);
     }
-    sql("DELETE FROM settings WHERE instr(key,?)=1").run('usenet.sync.' + s.id + ':');
-    sql("DELETE FROM settings WHERE instr(key,?)=1").run('usenet.account.' + s.id + ':');
     sql('DELETE FROM obs_blocks WHERE source=?').run(s.id);
     for (const key of ['status', 'cursor', 'hook'])
       sql('DELETE FROM settings WHERE key=?').run('observe.' + key + '.' + s.id);
@@ -132,29 +129,10 @@ export function migrate() {
  calls INTEGER,searches INTEGER,rss INTEGER,grabs INTEGER,errors INTEGER,ms REAL,timed INTEGER,results INTEGER,
  starts INTEGER,done INTEGER,failed INTEGER,seed INTEGER,down INTEGER,up INTEGER,
  PRIMARY KEY(bucket,source,idx,app)) WITHOUT ROWID;
- CREATE INDEX IF NOT EXISTS obs_activity ON obs_hours(source,idx,bucket);
  CREATE TABLE IF NOT EXISTS obs_runs(id TEXT PRIMARY KEY,at INTEGER,cache TEXT,status TEXT,data TEXT);
  CREATE INDEX IF NOT EXISTS obs_cache ON obs_runs(cache,at);
  CREATE TABLE IF NOT EXISTS obs_blocks(source TEXT,idx TEXT,until INTEGER,seen INTEGER,PRIMARY KEY(source,idx,until));
  UPDATE obs_runs SET status='interrupted' WHERE status='running';`);
-  // One transactional backfill. Keep only counters after event details expire.
-  if (!sql("SELECT 1 FROM sqlite_master WHERE type='table' AND name='obs_search'").get()) {
-    const db = getDb();
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      db.exec(`CREATE TABLE obs_search(bucket INTEGER,source TEXT,idx TEXT,measured INTEGER,positive INTEGER,hits INTEGER,
-        PRIMARY KEY(source,idx,bucket)) WITHOUT ROWID;
-        INSERT INTO obs_search
-        SELECT at-at%3600000,source,idx,count(*),sum(json_extract(details,'$.results')>0),sum(json_extract(details,'$.results'))
-        FROM obs_events WHERE kind='search' AND json_extract(details,'$.ok')=1
-        AND json_type(details,'$.results') IN ('integer','real')
-        AND coalesce(json_extract(details,'$.app'),'') != 'TDCompare' COLLATE NOCASE GROUP BY 1,2,3;
-        COMMIT;`);
-    } catch (error) {
-      db.exec('ROLLBACK');
-      throw error;
-    }
-  }
 }
 const fields = [
   'calls',
@@ -178,8 +156,6 @@ export function save(s: Source, r: Sample, now = Date.now()) {
   const agg = sql(
     `INSERT INTO obs_hours VALUES(?,?,?, ?,${fields.map(() => '?')}) ON CONFLICT DO UPDATE SET ${fields.map((k) => k + '=CASE WHEN excluded.' + k + ' IS NULL THEN ' + k + ' ELSE coalesce(' + k + ',0)+excluded.' + k + ' END')}`,
   );
-  const search = sql(`INSERT INTO obs_search VALUES(?,?,?,1,?,?) ON CONFLICT DO UPDATE SET
-    measured=measured+1,positive=positive+excluded.positive,hits=hits+excluded.hits`);
   const traffic = sql(`INSERT INTO obs_cross_bytes VALUES(?,?,?,?,?,?) ON CONFLICT DO UPDATE SET
  down=CASE WHEN excluded.down IS NULL THEN down ELSE coalesce(down,0)+excluded.down END,
  up=CASE WHEN excluded.up IS NULL THEN up ELSE coalesce(up,0)+excluded.up END`);
@@ -199,8 +175,6 @@ export function save(s: Source, r: Sample, now = Date.now()) {
         at >= rawCut ? JSON.stringify(detail) : null,
       ) as { changes: number };
       if (!change.changes || /^TDCompare$/i.test(e.app || '')) continue;
-      if (kind === 'search' && e.ok && e.results != null)
-        search.run(Math.floor(at / hour) * hour, s.id, idx, +(e.results > 0), e.results);
       if (kind === 'transfer' && e.origin)
         traffic.run(Math.floor(at / hour) * hour, s.id, idx, e.origin, e.down ?? null, e.up ?? null);
       const p = s.type === 'prowlarr',
@@ -261,7 +235,6 @@ export function purge(now = Date.now()) {
     sql('UPDATE obs_events SET title=NULL,details=NULL,ref=NULL WHERE at<? AND details IS NOT NULL').run(
       now - o.raw * day,
     );
-  sql('DELETE FROM obs_search WHERE bucket<?').run(Math.floor(cut / hour) * hour);
   sql('DELETE FROM obs_hours WHERE bucket<?').run(Math.floor(cut / hour) * hour);
   sql('DELETE FROM obs_runs WHERE at<?').run(now - o.raw * day);
   sql('DELETE FROM obs_blocks WHERE until<?').run(cut);
@@ -336,8 +309,6 @@ export function inventory() {
   }
   return { list, catalog, accounts, resolve };
 }
-export const correlations = ` (SELECT min(g.source||':'||g.idx) FROM obs_events g WHERE e.kind IN ('start','done','failed','seed','error') AND g.ref=e.ref AND g.kind='grab' AND g.at BETWEEN e.at-2592000000 AND e.at+300000 AND json_extract(g.details,'$.ok')=1 HAVING count(distinct g.source||':'||g.idx)=1) exact,
- (SELECT min(g.source||':'||g.idx) FROM obs_events g WHERE e.kind IN ('start','done','failed') AND g.title=e.title AND instr(e.title,'…')=0 AND length(e.title)<180 AND g.kind='grab' AND g.at BETWEEN e.at-3600000 AND e.at+60000 AND json_extract(g.details,'$.ok')=1 AND (g.ref IS NULL OR e.ref IS NULL) HAVING count(distinct g.source||':'||g.idx)=1) probable`;
 export function report(from: number, to: number, offset: number, filter: string) {
   const { list, catalog, accounts, resolve } = inventory();
   const candidates = (getJsonSetting<any>('beta_settings', {}).qbitClients || [])
@@ -356,6 +327,8 @@ export function report(from: number, to: number, offset: number, filter: string)
       to,
     );
   const decorate = (row: any) => ({ ...row, link: resolve(row.source, row.idx) });
+  const correlations = ` (SELECT min(g.source||':'||g.idx) FROM obs_events g WHERE e.kind IN ('start','done','failed','seed','error') AND g.ref=e.ref AND g.kind='grab' AND g.at BETWEEN e.at-2592000000 AND e.at+300000 AND json_extract(g.details,'$.ok')=1 HAVING count(distinct g.source||':'||g.idx)=1) exact,
+ (SELECT min(g.source||':'||g.idx) FROM obs_events g WHERE e.kind IN ('start','done','failed') AND g.title=e.title AND instr(e.title,'…')=0 AND length(e.title)<180 AND g.kind='grab' AND g.at BETWEEN e.at-3600000 AND e.at+60000 AND json_extract(g.details,'$.ok')=1 AND (g.ref IS NULL OR e.ref IS NULL) HAVING count(distinct g.source||':'||g.idx)=1) probable`;
   const origins = sql(`WITH terminal AS MATERIALIZED (
  SELECT source,kind,${correlations} FROM obs_events e
  WHERE kind IN ('done','failed') AND at>=? AND at<? AND details IS NOT NULL)
