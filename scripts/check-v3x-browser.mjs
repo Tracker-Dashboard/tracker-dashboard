@@ -11,6 +11,7 @@ const launch = chromium.launchPersistentContext;
 const executablePath = [chromium.executablePath(), '/usr/bin/google-chrome', '/usr/bin/chromium'].find(p => fs.existsSync(p));
 let authenticated = false;
 let posts = 0;
+let activityVisits = 0;
 const form = '<input name="login"><input name="password"><button type="submit">Login</button>';
 const activity = 'Upload Download Buffer Ratio Temps de seed Points / h <span>Points</span><b>42</b>'
   + '<button>Seeds en cours <span class="rounded-full">1</span></button>';
@@ -23,6 +24,7 @@ chromium.launchPersistentContext = async function (dir, options) {
     const html = body => route.fulfill({ contentType: 'text/html', body });
     switch (req.url()) {
       case 'https://v3x.club/activity':
+        activityVisits++;
         return html(authenticated ? activity : '<script>setTimeout(() => location.replace("/login"), 350)</script>');
       case 'https://v3x.club/login':
         return html(form);
@@ -54,10 +56,12 @@ try {
   const options = { engine: 'chromium', proxy: null };
   try {
     for (const scenario of ['redirection tardive', 'session valide']) {
+      const before = activityVisits;
       const result = await fetchWithBrowser(tracker, { username: 'test', password: 'fixture' }, options);
       assert.equal(result.authConfirmed, true, scenario);
       assert.equal(result.url, 'https://v3x.club/activity', scenario);
       assert.equal(posts, 1, scenario);
+      assert.equal(activityVisits - before, scenario === 'session valide' ? 1 : 2, scenario);
     }
     authenticated = false;
     await assert.rejects(fetchWithBrowser(tracker, { username: '', password: '' },

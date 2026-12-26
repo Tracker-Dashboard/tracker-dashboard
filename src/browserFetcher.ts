@@ -639,10 +639,16 @@ async function ensureLoggedIn(
   overrides?: BrowserFetchOverrides,
 ): Promise<void> {
   const v3xPage = tracker.id === 'v3x' ? await waitForV3xPage(page) : null;
+  const html = await safeContent(page);
   if (v3xPage === 'unknown') {
+    if (looksAntiBot(html)) {
+      const url = page.url();
+      const dump = writeBrowserDump(tracker, url, html, 'antibot');
+      const suffix = dump ? ` - dump: ${dump}` : '';
+      throw new Error(`Challenge anti-bot/Cloudflare reçu depuis ${url} - renouveler les cookies depuis la même IP de sortie${suffix}`);
+    }
     throw new Error('V3X : page d’activité ou formulaire de connexion introuvable');
   }
-  const html = await safeContent(page);
   if (v3xPage === 'activity' || (!v3xPage && !hasFailurePattern(html, tracker.login.failurePatterns ?? []))) {
     trace(tracker, page, 'session already valid, no login needed');
     return;
