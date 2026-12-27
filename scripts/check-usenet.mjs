@@ -256,13 +256,13 @@ try {
       assert.equal(opts.proxy, false);
       assert.equal(opts.httpsAgent.proxy.hostname, 'proxy.invalid');
       assert.equal(opts.maxRedirects, 0);
-      if (opts.url.endsWith('/login') && opts.method === 'GET')
+      if (opts.url.endsWith('/login') && opts.method.toUpperCase() === 'GET')
         return {
           data: '<i class="fa-solid fa-fingerprint"></i><form method="post"><input type="hidden" name="csrf" value="token"><input name="username"><input name="password" type="password"></form>',
           headers: { 'set-cookie': ['seed=one; Path=/'] },
           status: 200,
         };
-      if (opts.method === 'POST')
+      if (opts.method.toUpperCase() === 'POST')
         return { headers: { location: '/', 'set-cookie': ['sid=test-session; Path=/'] }, status: 302 };
       return {
         data: '<a href="/logout">Logout</a><dl><dt>Plan</dt><dd>VIP</dd><dt>Expires</dt><dd>2030-01-01</dd></dl>',
@@ -359,17 +359,22 @@ try {
       { api: true, form: true, cookie: true, browser: false });
     const row = () => usenet(7).rows.find((o) => o.key === key);
     assert.equal(row().sync.emailLogin, true);
-    let posts = 0;
+    let posts = 0, apiChecks = 0, expectedApiKey = 'fake-key';
     axios.defaults.adapter = async (opts) => {
       assert.equal(opts.httpsAgent.proxy.hostname, 'proxy.invalid');
       const url = new URL(opts.url);
       assert.equal(url.host, profile.host);
       if (url.pathname === '/api') {
-        assert.equal(url.searchParams.get('apikey'), 'fake-key');
+        apiChecks++;
+        if (url.searchParams.get('apikey') === 'bad-key') throw Error('rejected');
+        assert.equal(url.searchParams.get('apikey'), expectedApiKey);
         assert.equal(opts.headers.Cookie, undefined);
         return { data: limits, status: 200, headers: {} };
       }
-      if (url.pathname === '/') return { data: 'Expired', status: 200, headers: {} };
+      if (url.pathname === '/') {
+        const data = opts.headers.Cookie === 'sid=valid' ? '<a href="/logout">Logout</a>' : 'Expired';
+        return { data, status: 200, headers: {} };
+      }
       if (opts.method === 'get') return {
         data: '<form method="post"><input type="hidden" name="csrf" value="token"><input name="email"><input name="password" type="password"></form>',
         status: 200, headers: {},
@@ -378,25 +383,96 @@ try {
       const body = new URLSearchParams(opts.data);
       assert.equal(body.get('csrf'), 'token');
       assert.equal(body.get('email'), 'reader@example.invalid');
-      assert.equal(body.get('password'), 'test-secret');
+      if (body.get('password') !== 'test-secret') return { data: 'Invalid', status: 200, headers: {} };
       posts++;
       return { data: '<a href="/logout">Logout</a><dl><dt>Plan</dt><dd>VIP</dd></dl>',
         status: 200, headers: { 'set-cookie': ['sid=test-session; Path=/'] } };
     };
-    await accountAction({ action: 'usenetConfigure', key, host: profile.host, auto: true,
-      login: { username: 'reader@example.invalid', password: 'test-secret', apiKey: 'fake-key' } });
+    const test = (login) => accountAction({ action: 'usenetTest', key, host: profile.host, login });
+    const commit = (ticket, more = {}) => accountAction({
+      action: 'usenetSave', key, host: profile.host, auto: true, token: ticket.token, ...more,
+    });
+    const stored = () => getJsonSetting('usenet.sync.' + key, null);
+    const credentials = { username: 'reader@example.invalid', password: 'test-secret', apiKey: '' };
+    const first = await test({ apiKey: 'fake-key' });
+    assert.equal(stored(), null);
+    assert.deepEqual(Object.keys(first).sort(), ['expiresIn', 'token']);
+    assert.equal(row().sync.configured, false);
+    await assert.rejects(commit(first, { host: 'different.invalid' }));
+    await assert.rejects(commit(first, { login: { apiKey: 'bad-key' } }));
+    await assert.rejects(commit({ token: 'wrong' }));
+    await commit(first);
+    await assert.rejects(commit(first));
+    assert.equal(row().sync.apiKeySaved, true);
+    assert.equal(row().sync.api.queryLeft, 2);
+    assert.equal(apiChecks, 1);
+    const initial = stored();
+    await assert.rejects(test({}));
+    await assert.rejects(test({ username: 'reader@example.invalid' }));
+    await assert.rejects(test({ ...credentials, cookie: 'sid=other' }));
+    await assert.rejects(test({ cookie: 'sid=expired' }));
+    assert.deepEqual(stored(), initial);
+    const web = await test({ ...credentials, apiKey: '   ' });
+    assert.deepEqual(stored(), initial);
+    assert.equal(posts, 1);
+    await commit(web);
+    assert.equal(posts, 1);
+    assert.equal(apiChecks, 1);
     assert.equal(row().sync.web.plan, 'VIP');
     assert.equal(row().sync.api.queryLeft, 2);
     assert.equal(row().sync.auto, true);
+    const combined = stored();
+    await assert.rejects(test({ apiKey: 'bad-key' }));
+    await assert.rejects(test({ ...credentials, password: 'wrong' }));
+    assert.deepEqual(stored(), combined);
+    // Expired session falls back to the saved password, and the old API key still works.
     await accountAction({ action: 'usenetSync', key });
     assert.equal(posts, 2);
+    assert.equal(apiChecks, 3);
+    assert.equal(row().sync.api.queryLeft, 2);
+    assert.equal(row().sync.web.plan, 'VIP');
+    const before = stored();
+    const expired = await test(credentials);
+    const realNow = Date.now;
+    try {
+      Date.now = () => realNow() + expired.expiresIn + 1;
+      await assert.rejects(commit(expired));
+    } finally {
+      Date.now = realNow;
+    }
+    assert.deepEqual(stored(), before);
+    const stale = await test(credentials);
+    expectedApiKey = 'replacement-key';
+    const latest = await test({ apiKey: expectedApiKey });
+    await assert.rejects(commit(stale));
+    await commit(latest);
+    assert.equal(row().sync.web.plan, 'VIP');
+    assert.equal(posts, 4);
+    const cookie = await test({ cookie: 'sid=valid' });
+    await commit(cookie);
+    const withCookie = stored();
+    await assert.rejects(test({ ...credentials, password: 'wrong' }));
+    assert.deepEqual(stored(), withCookie);
+    await accountAction({ action: 'usenetSync', key });
+    assert.equal(row().sync.api.queryLeft, 2);
+    assert.deepEqual(row().sync.web, {});
+    assert.equal(posts, 4);
+    const changed = await test(credentials);
+    await accountAction({ action: 'usenetSchedule', key, auto: false });
+    await assert.rejects(commit(changed));
+    assert.equal(row().sync.auto, false);
     assert.doesNotMatch(JSON.stringify([row(), indexerSettings(), getJsonSetting('usenet.personal', [])]),
-      /test-secret|test-session|fake-key/);
+      /test-secret|test-session|fake-key|replacement-key|sid=valid/);
+    const forgotten = await test(credentials);
+    await accountAction({ action: 'usenetForget', key });
+    await assert.rejects(commit(forgotten));
+    assert.equal(row().sync.apiKeySaved, false);
     await toggle(key.slice(4), false);
     assert.equal(row(), undefined);
     assert.equal(getJsonSetting('usenet.sync.' + key, null), null);
     assert.deepEqual(getJsonSetting('usenet.personal', []), []);
     axios.defaults.adapter = mock.request;
+    delete login.cookie;
     // A reimport must not inherit login details, even if the uploaded file carries the old UUID.
     const { importProfile, scheduledAccounts } = await import('../dist/observe/usenet.js');
     const local = { version: 1, name: 'Web', host: 'local-site.invalid', alias: 'Private', monogram: 'PR' };
@@ -410,23 +486,32 @@ try {
     const target = visible().sync.target;
     const authorize = (host) => accountAction({ action: 'usenetConfigure', key: localKey,
       host, auto: true, login: { cookie: 'sid=session' } });
-    await authorize(target);
+    const testLocal = () => accountAction({ action: 'usenetTest', key: localKey,
+      host: target, login: { cookie: 'sid=session' } });
+    const saveLocal = (host, token) => accountAction({ action: 'usenetSave', key: localKey,
+      host, auto: true, token });
+    await saveLocal(target, (await testLocal()).token);
     assert.equal(visible().sync.auto, true);
+    await accountAction({ action: 'usenetSync', key: localKey });
+    assert.equal(visible().sync.configured, true);
     const stateKey = 'usenet.sync.' + localKey;
     const saved = getJsonSetting(stateKey, null);
     setJsonSetting(stateKey, { ...saved, at: 1 });
+    const pending = await testLocal();
     const copy = JSON.parse(fs.readFileSync(file, 'utf8'));
     assert.equal(copy.installationId, saved.installationId);
     fs.unlinkSync(file);
     assert.equal(importProfile(JSON.stringify({ ...copy, account: '/other' })).ok, true);
     assert.notEqual(visible().sync.target, target);
+    await assert.rejects(saveLocal(target, pending.token));
+    await assert.rejects(saveLocal(visible().sync.target, pending.token));
     assert.equal(visible().sync.configured, false);
-    const before = calls.length;
+    const beforeSchedule = calls.length;
     await scheduledAccounts();
     await assert.rejects(accountAction({ action: 'usenetSync', key: localKey }));
     await assert.rejects(accountAction({ action: 'usenetSchedule', key: localKey, auto: true }));
     await assert.rejects(authorize(target));
-    assert.equal(calls.length, before);
+    assert.equal(calls.length, beforeSchedule);
     assert.equal(getJsonSetting(stateKey, null).secret, saved.secret);
     await authorize(visible().sync.target);
     assert.equal(visible().sync.configured, true);

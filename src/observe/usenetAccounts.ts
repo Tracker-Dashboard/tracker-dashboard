@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Layout, Reading } from './rendered.js';
 import { collectReadings } from '../browserBackend.js';
 import { webValues, type ProfileStats as Values } from './usenetProfile.js';
@@ -127,6 +128,7 @@ export function info(key: string, site: Site) {
     form: !!site.login,
     emailLogin: !!site.emailLogin,
     apiSupported: !!site.api,
+    apiKeySaved: !!site.api && !!(s?.api || s?.apiError),
     sessionOnly: !!site.sessionOnly,
     configured: !!s,
     auto: s?.auto,
@@ -145,18 +147,26 @@ export function info(key: string, site: Site) {
   };
 }
 const busy = new Set<string>();
-export async function configureAccount(
-  key: string, site: Site, input: Login, auto: boolean, stillCurrent: () => boolean = () => true,
-) {
-  requireValid(
-    !busy.has(key) && busy.size < 2 && typeof auto === 'boolean' && input && typeof input === 'object',
-  );
+// A test is short-lived and scoped to one account and connector. Only the opaque
+// reference goes to the browser. The tested session stays encrypted on the server.
+const tests = new Map<string, {
+  token: string;
+  expires: number;
+  connector: string;
+  previous: string;
+  candidate: State;
+}>();
+const testLifetime = 5 * 60_000;
+
+function parseLogin(site: Site, input: Login) {
+  requireValid(input && typeof input === 'object' && !Array.isArray(input));
   const login: Login = {};
   for (const k of ['username', 'password', 'cookie', 'apiKey'] as const) {
     const v = input[k];
     if (v === undefined || v === '') continue;
     requireValid(typeof v === 'string' && v.length <= (k === 'cookie' ? 8192 : 512) && !/[\r\n\0]/.test(v));
-    login[k] = k === 'password' ? v : v.trim();
+    const value = k === 'password' ? v : v.trim();
+    if (value) login[k] = value;
   }
   if (site.apiOnly) requireValid(login.apiKey && !login.cookie && !login.username && !login.password);
   if (site.layout) requireValid(login.cookie && !login.apiKey && !login.username && !login.password);
@@ -164,30 +174,82 @@ export async function configureAccount(
   requireValid((!login.username && !login.password) || (site.login && login.username && login.password));
   if (site.host === 'triboo.top') requireValid(/^PHPSESSID=[a-zA-Z0-9,-]+$/.test(login.cookie || ''));
   requireValid(login.apiKey || login.cookie || login.username);
-  // The old record must survive a bad replacement, a proxy outage or an interrupted login.
+  // A cookie must never validate an incorrect password, or vice versa.
+  requireValid(!login.cookie || !login.username);
+  return login;
+}
+
+export async function testAccount(key: string, site: Site, input: Login) {
+  requireValid(!busy.has(key) && busy.size < 2);
+  tests.delete(key);
+  const login = parseLogin(site, input);
+  const previous = state(key, site);
+  const saved: Login = previous ? JSON.parse(open(previous.secret)) : {};
+  const web = !!(login.username || login.cookie);
   busy.add(key);
   try {
+    // Only contact the services explicitly supplied for this test. In particular,
+    // a web login must not spend API quota or fall back to a stored session.
     const snapshot = await collectAccount(site, login);
-    requireValid(!snapshot.webError && !snapshot.apiError && stillCurrent());
-    setJsonSetting(storage(key), {
+    requireValid(!snapshot.webError && !snapshot.apiError);
+    requireValid(!web || snapshot.web || snapshot.readings);
+    requireValid(!login.apiKey || snapshot.api);
+    if (login.username) delete saved.cookie;
+    const candidate: State = {
       site: site.host,
       installationId: site.installationId,
-      secret: seal(JSON.stringify(login)),
-      auto,
+      secret: seal(JSON.stringify({ ...saved, ...login })),
+      auto: previous?.auto ?? false,
       at: Date.now(),
+      ...(!login.apiKey && previous && { api: previous.api, apiError: previous.apiError }),
+      ...(!web && previous && {
+        web: previous.web, readings: previous.readings, webError: previous.webError,
+        partial: previous.partial, profileStatus: previous.profileStatus, profileIssue: previous.profileIssue,
+      }),
       ...snapshot,
+    };
+    const token = randomUUID();
+    tests.set(key, {
+      token, expires: Date.now() + testLifetime, connector: JSON.stringify(site),
+      previous: JSON.stringify(previous), candidate,
     });
+    setTimeout(() => {
+      if (tests.get(key)?.token === token) tests.delete(key);
+    }, testLifetime).unref();
+    return { token, expiresIn: testLifetime };
   } finally {
     busy.delete(key);
   }
 }
+
+export function saveAccount(key: string, site: Site, token: string, auto: boolean) {
+  const test = tests.get(key);
+  requireValid(test && test.token === token && !busy.has(key) && typeof auto === 'boolean');
+  tests.delete(key);
+  requireValid(test.expires > Date.now() && test.connector === JSON.stringify(site));
+  requireValid(test.previous === JSON.stringify(state(key, site)));
+  requireValid(!auto || (!test.candidate.webError && !test.candidate.apiError));
+  setJsonSetting(storage(key), { ...test.candidate, auto });
+}
+
+// Internal callers without a browser still validate before committing.
+export async function configureAccount(
+  key: string, site: Site, input: Login, auto: boolean, stillCurrent: () => boolean = () => true,
+) {
+  requireValid(typeof auto === 'boolean');
+  const { token } = await testAccount(key, site, input);
+  requireValid(stillCurrent());
+  saveAccount(key, site, token, auto);
+}
 export function changeSchedule(key: string, site: Site, auto: boolean) {
   const s = state(key, site);
   requireValid(s && !busy.has(key) && typeof auto === 'boolean' && (!auto || (!s.webError && !s.apiError)));
+  tests.delete(key);
   setJsonSetting(storage(key), { ...s, auto });
 }
 export function forgetAccount(key: string) {
   requireValid(!busy.has(key));
+  tests.delete(key);
   setJsonSetting(storage(key), null);
 }
 
@@ -442,6 +504,7 @@ export async function syncAccount(key: string, site: Site, scheduled = false) {
     } else {
       setJsonSetting(storage(key), {
         site: site.host,
+        installationId: site.installationId,
         secret: seal(JSON.stringify(login)),
         at: Date.now(),
         auto: s.auto && !snapshot.webError && !snapshot.apiError,

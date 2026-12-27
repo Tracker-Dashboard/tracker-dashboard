@@ -107,6 +107,7 @@ const data = {
         viewport: { width, height: width > 500 ? 1050 : 880 },
       });
       page.setDefaultTimeout(3000);
+      let tests = 0, commits = 0;
       let releaseUpload, uploads = 0;
       const resume = new Promise((resolve) => { releaseUpload = resolve; });
       let added = false,
@@ -172,6 +173,21 @@ const data = {
             });
             return r.fulfill({ status: 400, json: { ok: false } });
           }
+          if (action === 'usenetTest') {
+            const { login } = r.request().postDataJSON();
+            assert.equal(login.apiKey, '');
+            assert.equal(login.username, 'reader');
+            tests++;
+            if (login.password !== 'valid') return r.fulfill({ status: 400, json: { ok: false } });
+            return r.fulfill({ json: { token: 'checked-' + tests, expiresIn: 300000 } });
+          }
+          if (action === 'usenetSave') {
+            assert.deepEqual(r.request().postDataJSON(), {
+              action, key: 'web:sample', host: 'example.invalid', token: 'checked-' + tests, auto: true,
+            });
+            commits++;
+            return r.fulfill({ json: { ok: true } });
+          }
           if (action === 'usenetToggle') {
             assert.equal(id, 'sample');
             assert.equal(enabled, true);
@@ -189,6 +205,7 @@ const data = {
                         ...data.rows,
                         {
                           ...data.rows[0], name: 'Sample', key: 'web:sample', standalone: true,
+                          sync: { ...data.rows[0].sync, form: true, apiSupported: true, apiKeySaved: true },
                           snapshot: {at: now, fields: [
                             {label:'Duration',value:'4',warning:true,spanDays:8},
                             {label:'First',value:'2'}, {label:'Last',value:'1'},
@@ -516,6 +533,35 @@ const data = {
       await settings.locator('form button').click();
       await root.locator('.nz-side form[data-host] input').first().waitFor();
       assert.equal(await root.locator('.nz-side h3').textContent(), 'Sample');
+      const form = root.locator('.nz-side form[data-host]');
+      const testLogin = form.locator('[data-test-login]');
+      const saveLogin = form.locator('[data-save-login]');
+      assert(await form.locator('[data-api-saved]').isVisible());
+      assert.equal(await form.locator('[name=apiKey]').inputValue(), '');
+      assert(await form.locator('[name=auto]').isChecked());
+      assert(await saveLogin.isDisabled());
+      await form.locator('[name=username]').fill('reader');
+      await form.locator('[name=password]').fill('invalid');
+      await testLogin.click();
+      await form.locator('[role=status].warn').waitFor();
+      assert(await saveLogin.isDisabled());
+      await form.locator('[name=password]').fill('valid');
+      await testLogin.click();
+      await form.locator('[role=status].good').waitFor();
+      assert.equal(commits, 0);
+      assert(await saveLogin.isEnabled());
+      await form.locator('[name=apiKey]').fill('changed');
+      assert(await saveLogin.isDisabled());
+      await form.locator('[name=apiKey]').fill('');
+      await testLogin.click();
+      await form.locator('[role=status].good').waitFor();
+      await saveLogin.click();
+      await form.locator('[role=status]').filter({ hasText: /enregistrés|saved/i }).waitFor();
+      assert.equal(commits, 1);
+      assert.equal(tests, 3);
+      assert.equal(await form.locator('[name=password]').inputValue(), '');
+      assert(await saveLogin.isDisabled());
+      assert(await form.evaluate((x) => x.scrollWidth <= x.clientWidth + 1));
       const snapshot = root.locator('.nz-side .nz-local');
       await snapshot.locator('summary').click();
       assert.equal(await snapshot.locator('p.warn').count(), 1);
