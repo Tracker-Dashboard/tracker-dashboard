@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { createRequire } from 'module';
 import { type Credentials, type StatSource, type TrackerConfig, type TrackerStats } from './types.js';
-import { applyEnginePreset } from './trackerTemplates.js';
+import { applyEnginePreset, legacyGuidedEngine } from './trackerTemplates.js';
 
 const require = createRequire(import.meta.url);
 const { DatabaseSync } = require('node:sqlite') as {
@@ -585,7 +585,16 @@ export function loadRawTrackerConfigsFromDb(): TrackerConfig[] {
  * le tronc commun moteur vit dans ENGINE_TEMPLATES (source unique).
  */
 export function loadTrackerConfigsFromDb(): TrackerConfig[] {
-  return loadRawTrackerConfigsFromDb().map(applyEnginePreset);
+  return loadRawTrackerConfigsFromDb().map(config => {
+    const engine = legacyGuidedEngine(config);
+    if (engine) {
+      const source = config.baseId ?? config.id;
+      if (!isDefaultTracker(source) && !loadTrackerDefinitionFile(source)) {
+        return applyEnginePreset({ ...config, engine });
+      }
+    }
+    return applyEnginePreset(config);
+  });
 }
 
 export function saveTrackerConfig(config: TrackerConfig): void {

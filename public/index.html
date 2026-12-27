@@ -4081,6 +4081,7 @@
   // ── Formulaire « Configurer un nouveau tracker » ───────────────────────────
   // editingTrackerId : non-null si on édite un tracker custom existant.
   let ntEditingTrackerId = null;
+  let ntEngine = null;
 
   function ntSetVal(id, value) { const el = document.getElementById(id); if (el) el.value = value ?? ''; }
   function ntGetVal(id) { const el = document.getElementById(id); return el ? el.value.trim() : ''; }
@@ -4137,6 +4138,7 @@
   // Ouvre le formulaire vierge (création).
   function openNewTrackerForm({ replace = false } = {}) {
     ntEditingTrackerId = null;
+    ntEngine = null;
     setNavGroupOpen('config', true);
     setNavGroupOpen('add', true);
     setNavGroupOpen('add-personal', true);
@@ -4207,6 +4209,7 @@
 
     const config = {
       id: ntGetVal('nt-id').toLowerCase(),
+      ...(ntEngine ? { engine: ntEngine, createOnly: !ntEditingTrackerId } : {}),
       name: ntGetVal('nt-name'),
       baseUrl: ntGetVal('nt-baseurl'),
       enabled: true,
@@ -4317,6 +4320,7 @@
       if (!cfg) { openNewTrackerForm({ replace: true }); return; }
       openNewTrackerForm({ replace });
       ntEditingTrackerId = trackerId;
+      ntEngine = cfg.engine || null;
       syncRoute({ replace: true });
       document.getElementById('newtracker-title').textContent = 'Éditer : ' + cfg.name;
       ntSetVal('nt-id', cfg.id); document.getElementById('nt-id').disabled = true;
@@ -4460,6 +4464,7 @@
       const r = await fetch(`/api/tracker-engines/${encodeURIComponent(gdSelectedEngine)}/preset`);
       const d = await r.json();
       if (!d.ok) throw new Error(d.error || 'Preset indisponible');
+      if (d.engine !== gdSelectedEngine) return;
       gdPreset = d.preset;
       const meta = gdEngines.find(e => e.id === gdSelectedEngine) || {};
       // adapte le libellé du champ identifiant (MAM = email)
@@ -4491,6 +4496,8 @@
       name,
       baseUrl,
       enabled: true,
+      engine: gdSelectedEngine,
+      createOnly: true,
       ...(cfg.curlBinary ? { curlBinary: cfg.curlBinary } : {}),
       ...(cfg.ratioless ? { ratioless: true } : {}),
       dashboard: { byteUnit },
@@ -4580,6 +4587,7 @@
     const config = gdBuildConfig();
     const creds = gdCredsPayload();
     openNewTrackerForm();
+    ntEngine = config.engine;
     ntSetVal('nt-id', config.id);
     ntSetVal('nt-name', config.name);
     ntSetVal('nt-baseurl', config.baseUrl);

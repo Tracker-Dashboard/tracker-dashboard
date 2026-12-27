@@ -12,6 +12,7 @@ Track your ratio, buffer, bonus points and seeding torrents across BitTorrent tr
 
 ## Recent updates
 
+- **27 December 2026 · Guided wizard** The wizard remembers the selected engine. For UNIT3D trackers, open the tracker settings and expand "Advanced options" to save a personal API key if the site supports `/api/user`. Recognized older entries work without recreating them or migrating the database. Unrecognized custom configurations remain unchanged.
 - **26 December 2026 · Turnstile diagnostics** When a login form receives no token, the browser reports a recognized Cloudflare code or a script or iframe loading error and suggests what to check. If there is no evidence, the cause remains unknown. This failure no longer saves an HTML copy of the form.
 - **26 December 2026 · HD-Space and V3X** HD-Space reads statistics from both the new account bar and the previous table. On V3X, the browser waits for the activity page or login form before deciding whether the session is valid.
 - **26 December 2026 · [Usenet on the dashboard](#usenet)** Click **+ Usenet** to mix indexers and trackers in a shared grid or display them in separate sections. Cards, Rows and Compact views show subscriptions, expiry dates and quota usage. Enable daily sync through the proxy for supported accounts. Click an indexer name to open its website. [PR #309](https://github.com/Tracker-Dashboard/tracker-dashboard/pull/309)
