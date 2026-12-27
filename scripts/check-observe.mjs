@@ -431,8 +431,15 @@ try {
   assert.deepEqual(await api('usenet', { days: 7 }), { presentation: true });
   assert.deepEqual(await api('usenetSettings'), { presentation: true });
   assert.deepEqual(await api('usenetIcons'), { ok: false });
+  const personal = { profile: { name: 'Custom', host: 'newznab.invalid', apiOnly: true, api: '/api' } };
+  assert.deepEqual(await api('usenetCreate', personal), { ok: false });
   setJsonSetting('presentationMode', { enabled: false });
-  assert.ok(Array.isArray((await api('usenet', { days: 7 })).rows));
+  const { key: indexerKey } = await api('usenetCreate', personal);
+  assert.match(indexerKey, /^web:custom-/);
+  const indexer = (await api('usenet', { days: 7 })).rows.find((row) => row.key === indexerKey);
+  assert.equal(indexer.sync.apiOnly, true);
+  assert.equal(indexer.sync.apiSupported, true);
+  assert.deepEqual(await api('usenetToggle', { id: indexerKey.slice(4), enabled: false }), { ok: true });
   const url = 'http://10.100.100.100';
   const service = {
     type: 'qui',

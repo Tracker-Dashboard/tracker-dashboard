@@ -1,6 +1,7 @@
 import { validateLayout, type Layout } from './rendered.js';
 import {
   integrated,
+  type Site,
   accountTarget,
   changeSchedule,
   configureAccount,
@@ -9,6 +10,7 @@ import {
   siteFor,
   syncAccount,
 } from './usenetAccounts.js';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { cachedIcon, refreshIcons } from './usenetLogos.js';
 import { getJsonSetting, setJsonSetting } from '../db.js';
@@ -255,15 +257,62 @@ function enabledIds() {
     ...(getJsonSetting('usenet.triboo', false) ? ['triboo'] : []),
   ]);
 }
+// Personal definitions have their own account keys. Never apply them to Prowlarr imports.
+type Personal = Pick<Site, 'host' | 'api' | 'login' | 'account' | 'emailLogin' | 'marker' | 'apiOnly'> & {
+  id: string;
+  name: string;
+};
+function personalSites() {
+  return getJsonSetting<Personal[]>('usenet.personal', []);
+}
+export function createIndexer(input: unknown) {
+  requireValid(input && typeof input === 'object' && !Array.isArray(input));
+  const fields = Object.entries(input);
+  requireValid(fields.every(([k, v]) =>
+    ['name', 'host', 'api', 'login', 'account', 'marker', 'emailLogin', 'apiOnly'].includes(k) &&
+    (['emailLogin', 'apiOnly'].includes(k) ? typeof v === 'boolean' : typeof v === 'string'),
+  ));
+  const site = Object.fromEntries(fields) as Personal;
+  requireValid(site.name && /^[\p{L}\p{N}][\p{L}\p{N} ._+-]{0,59}$/u.test(site.name) && site.name === site.name.trim());
+  requireValid(site.host && site.host.length <= 253 &&
+    /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(site.host) &&
+    !/\.(?:localhost|local|internal|lan|home|arpa|onion)$/.test(site.host) &&
+    new URL('https://' + site.host).hostname === site.host);
+  for (const path of [site.api, site.login, site.account]) {
+    if (path !== undefined)
+      requireValid(/^\/[a-zA-Z0-9._/-]{0,120}$/.test(path) && !/\.\.|\/\//.test(path) &&
+        new URL(path, 'https://' + site.host).pathname === path);
+  }
+  if (site.marker !== undefined) requireValid(/^[\p{L} -]{2,36}$/u.test(site.marker));
+  requireValid(!site.emailLogin || site.login);
+  requireValid(!site.apiOnly || (site.api && !site.login && !site.account && !site.marker));
+  const saved = personalSites();
+  const { items } = profiles();
+  requireValid(saved.length < 100 && ![...definitions(items), ...saved, ...imported()].some((d) =>
+    d.host === site.host || d.name.toLowerCase() === site.name.toLowerCase() ||
+    (d.host && siteFor(d.host)?.host === site.host),
+  ) && !items.some((p) => p.host.toLowerCase() === site.host));
+  site.id = 'custom-' + randomUUID();
+  setJsonSetting('usenet.personal', [...saved, site]);
+  return { key: 'web:' + site.id };
+}
+function capabilities(site?: Site) {
+  return site && {
+    api: !!site.api, form: !!site.login, cookie: !site.apiOnly, browser: !!site.layout,
+  };
+}
 function catalog(items = profiles().items) {
-  const list = imported(),
-    ids = enabledIds();
-  for (const { id, name, host } of definitions(items)) {
-    if (ids.has(id))
+  const list: (ReturnType<typeof imported>[number] & { personal?: Personal })[] = imported();
+  const ids = enabledIds();
+  const saved = new Map(personalSites().map((site) => [site.id, site]));
+  for (const { id, name, host } of [...definitions(items), ...saved.values()]) {
+    const personal = saved.get(id);
+    if (personal || ids.has(id))
       list.push({
         id,
         name,
         host,
+        personal,
         key: 'web:' + id,
         source: 'web',
         protocol: 'usenet',
@@ -304,15 +353,21 @@ export function indexerSettings() {
     options: definitions(items).map(({ id, name, host }) => ({
       id,
       name,
+      capabilities: capabilities(siteFor(host, profileFor(items, host, name))),
       added: ids.has(id),
       imported: list.some((c) => c.host === host),
     })),
-    active: catalog(items).map((c) => ({
-      name: profileFor(items, c.host || '', c.name)?.alias ?? c.name,
-      websiteHost: websiteHost(c.host, profileFor(items, c.host || '', c.name)),
-      key: c.key,
-      standalone: c.standalone,
-    })),
+    active: catalog(items).map((c) => {
+      const profile = profileFor(items, c.host || '', c.name);
+      return {
+        name: profile?.alias ?? c.name,
+        websiteHost: websiteHost(c.host, profile),
+        key: c.key,
+        personal: !!c.personal,
+        capabilities: capabilities(c.personal ?? siteFor(c.host || '', profile)),
+        standalone: c.standalone,
+      };
+    }),
   };
 }
 export async function refreshIndexerIcons(force = false) {
@@ -326,16 +381,19 @@ export async function refreshIndexerIcons(force = false) {
   };
 }
 function toggleIndexer(id: string, enabled: boolean) {
-  const ids = enabledIds(),
-    d = definitions(profiles().items).find((x) => x.id === id);
+  const ids = enabledIds();
+  const saved = personalSites();
+  const personal = saved.find((site) => site.id === id);
+  const d = personal ?? definitions(profiles().items).find((x) => x.id === id);
   requireValid(d && typeof enabled === 'boolean');
   if (enabled) {
-    requireValid(!imported().some((c) => c.host === d.host));
+    requireValid(!personal && !imported().some((c) => c.host === d.host));
     ids.add(id);
   } else {
     forgetAccount('web:' + id);
     setJsonSetting('usenet.account.web:' + id, {});
     ids.delete(id);
+    if (personal) setJsonSetting('usenet.personal', saved.filter((site) => site.id !== id));
   }
   setJsonSetting('usenet.added', [...ids]);
   if (id === 'triboo') setJsonSetting('usenet.triboo', false);
@@ -352,7 +410,7 @@ export async function accountAction(b: any) {
   const c = catalog().find((c) => c.key === b.key);
   requireValid(c);
   if (b.action === 'usenetForget') return forgetAccount(c.key);
-  const site = siteFor(c.host || '', profileFor(profiles().items, c.host || '', c.name));
+  const site = c.personal ?? siteFor(c.host || '', profileFor(profiles().items, c.host || '', c.name));
   requireValid(site && c.enabled && !c.disabled && !(Number(c.until) > Date.now()));
   if (b.action === 'usenetSchedule') return changeSchedule(c.key, site, b.auto);
   if (b.action === 'usenetConfigure') {
@@ -367,7 +425,7 @@ export async function scheduledAccounts() {
   const { items } = profiles();
   for (const c of catalog(items)) {
     if (!c.enabled || c.disabled || Number(c.until) > Date.now()) continue;
-    const site = siteFor(c.host || '', profileFor(items, c.host || '', c.name));
+    const site = c.personal ?? siteFor(c.host || '', profileFor(items, c.host || '', c.name));
     if (site && (await syncAccount(c.key, site, true))) break;
   }
 }
@@ -459,7 +517,7 @@ export function usenet(days: number) {
   const block = sql('SELECT seen FROM obs_blocks WHERE source=? AND idx=? AND until=?');
   const rows = list.map((c) => {
     const profile = profileFor(items, c.host || '', c.name);
-    const site = siteFor(c.host || '', profile);
+    const site = c.personal ?? siteFor(c.host || '', profile);
     const sync = site ? info(c.key, site) : undefined;
     const account = getJsonSetting<Account>('usenet.account.' + c.key, {});
     const settings = {

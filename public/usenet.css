@@ -418,3 +418,27 @@
 @media (min-width:761px) and (max-width:1180px) {
   .dashboard-tools:has(#nz-layout:not([hidden])) .dashboard-options { grid-column: 1 / -1; }
 }
+
+.req-mark-api {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+.req-mark-login {
+  color: #16ad89;
+  background: color-mix(in srgb, #16ad89 15%, transparent);
+}
+.nz-editor {
+  max-width: 660px;
+  overflow-wrap: anywhere;
+}
+.nz-editor label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.nz-editor :is(input, select) {
+  width: 100%;
+}
+.nz-editor [hidden], .nz-editor [role=alert]:empty {
+  display: none;
+}

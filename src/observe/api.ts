@@ -1,4 +1,4 @@
-import { indexerSettings, refreshIndexerIcons, maskLocal, usenet, updateAccount, accountAction, scheduledAccounts } from './usenet.js';
+import { createIndexer, indexerSettings, refreshIndexerIcons, maskLocal, usenet, updateAccount, accountAction, scheduledAccounts } from './usenet.js';
 import { hydranosEndpoint } from '../hydranos.js';
 import { QbitError, normalizeApiKey } from '../qbitSession.js';
 import { cleanCrossSeedBaseUrl } from '../crossSeed.js';
@@ -285,6 +285,8 @@ export function install(app: Express, notify: (count: number) => Promise<void>) 
       switch (b.action) {
         case 'usenetSettings':
           return res.json(indexerSettings());
+        case 'usenetCreate':
+          return res.json(createIndexer(b.profile));
         case 'usenetIcons':
           return res.json(await refreshIndexerIcons(b.force===true));
         case 'usenetToggle':

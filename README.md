@@ -12,6 +12,7 @@ Suivez le ratio, le buffer, les points bonus et les torrents en seed de vos trac
 
 ## Dernières nouveautés
 
+- **27 décembre 2026 · [Catalogue Usenet](#usenet)** Dépliez **Ajouter un indexeur** pour voir les modes de connexion disponibles ou créer un indexeur personnel en mode Guidé ou Expert.
 - **27 décembre 2026 · [Menu BitTorrent et Usenet](#captures)** Dans "Mes sites", changez de réseau pour accéder à vos trackers ou à vos indexeurs. Les raccourcis et le bouton d’ajout changent, la disposition du tableau de bord reste la même.
 - **27 décembre 2026 · Assistant guidé** Le moteur choisi est conservé. Pour les trackers UNIT3D, dans "BitTorrent", cliquez sur la roue dentée à côté de "Mes trackers", sélectionnez le tracker puis dépliez "Options avancées" pour enregistrer une clé API personnelle si le site propose `/api/user`. Les anciennes fiches reconnues sont prises en charge à la lecture, sans recréation ni migration de la base. Les configurations personnalisées non reconnues restent inchangées.
 - **26 décembre 2026 · Diagnostic Turnstile** Si un formulaire de connexion reste sans jeton, le navigateur indique le code Cloudflare reconnu ou une erreur de chargement du script ou du cadre, avec une piste de vérification. Sans indice, la cause reste inconnue. Cet échec ne produit plus de copie HTML du formulaire.
@@ -56,7 +57,7 @@ Sauvegardez le dossier `./config`. Il contient vos accès, vos réglages et votr
 
 [Menu BitTorrent](screens/menu-bittorrent-fr.png) · [Menu Usenet](screens/menu-usenet-fr.png)
 
-Dans **BitTorrent**, ouvrez **Mes trackers** pour consulter les fiches ou cliquez sur la roue dentée à côté pour configurer les trackers actifs. Cliquez sur **Ajouter un tracker** pour déplier le catalogue intégré et les modes Guidé et Expert. Le chevron pointe vers le bas quand le menu est ouvert. **Synchroniser les trackers** actualise uniquement les comptes BitTorrent. Dans **Usenet**, ouvrez **Activité et quotas** ou **Mes indexeurs**. **Ajouter un indexeur** vous amène directement au choix du site. Retrouvez l’affichage, les notifications, les proxies et la fréquence des visites dans **Paramètres**.
+Dans **BitTorrent**, ouvrez **Mes trackers** pour consulter les fiches ou cliquez sur la roue dentée à côté pour configurer les trackers actifs. Cliquez sur **Ajouter un tracker** pour déplier le catalogue intégré et les modes Guidé et Expert. Le chevron pointe vers le bas quand le menu est ouvert. **Synchroniser les trackers** actualise uniquement les comptes BitTorrent. Dans **Usenet**, ouvrez **Activité et quotas** ou **Mes indexeurs**. **Ajouter un indexeur** déplie le catalogue et les deux modes de création. Retrouvez l’affichage, les notifications, les proxies et la fréquence des visites dans **Paramètres**.
 
 [Fiche tracker](screens/fiche-tracker-fr.png) · [Graphiques](screens/graphiques-fr.png) · [Configuration](screens/configuration-fr.png)
 
@@ -70,7 +71,16 @@ Dans la grille commune, la recherche et le tri par **Nom** s’appliquent aux de
 
 Les trois vues indiquent la formule, l’échéance ou la mention "À vie" quand le compte les fournit. Les jauges affichent la consommation API et NZB sur la période du quota. Le vert passe au jaune à 75 % et au rouge à 90 %. Le signe ≈ identifie les estimations Prowlarr, utilisées en l’absence de relevé du site. Elles excluent les recherches en cache. Une consommation sans plafond connu reste en chiffres seuls. Le symbole ∞ indique un accès illimité. Les recherches et téléchargements suivent la période choisie dans l’onglet, ou les 30 derniers jours sur le dashboard mixte.
 
-Dans **Usenet > Mes indexeurs**, ajoutez un indexeur intégré ou un profil JSON local, puis configurez le compte. Un compte autonome suit l’abonnement sans historique de recherches Prowlarr. Les indexeurs importés se gèrent dans Prowlarr. Retirer un compte autonome efface aussi ses accès et son abonnement enregistrés.
+Dans **Usenet > Ajouter un indexeur**, ouvrez **Indexeur intégré** pour voir les sites disponibles, y compris les profils JSON locaux. Le serveur bleu indique l’API Newznab, la clé verte la connexion automatique, le cookie jaune une session manuelle et le navigateur une page qui nécessite le service de rendu. Cliquez sur un site puis confirmez avec **Ajouter** dans **Mes indexeurs**.
+
+Pour un site absent du catalogue, ouvrez **Indexeur personnel**.
+
+- **Guidé** vous demande le nom et le domaine HTTPS, puis le mode de connexion. Vérifiez le récapitulatif avant de créer la fiche.
+- **Expert** permet aussi de combiner une session web et une API sur le même domaine et de préciser le texte exact du bouton de déconnexion. Indiquez des chemins comme `/login` ou `/api`, sans clé ni paramètres.
+
+Saisissez les accès sur la fiche et cliquez sur **Enregistrer et tester**. Avec des identifiants, Tracker Dashboard tente de se reconnecter si la session expire. Le formulaire doit accepter une requête POST simple avec `username` ou `email` en mode e-mail et `password`. En présence d’un CAPTCHA ou d’une double authentification, utilisez une session obtenue manuellement. Pour les quotas API, le site doit renvoyer `apilimits`. Chaque relevé API consomme une recherche.
+
+Dans **Mes indexeurs**, gérez les comptes autonomes sans historique de recherches Prowlarr. Retirer un compte efface ses accès, son abonnement enregistré et, le cas échéant, la définition personnelle créée dans l’interface. Les fichiers JSON restent en place. Gérez les indexeurs importés dans Prowlarr.
 
 Les logos des indexeurs intégrés sont mis en cache via le proxy global sans transmettre les identifiants du compte. Cliquez sur **Rafraîchir les logos** pour réessayer. Les PNG locaux sont prioritaires. Pour les profils avec alias, seul le monogramme local s’affiche et aucune icône distante n’est demandée.
 
