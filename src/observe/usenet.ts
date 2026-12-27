@@ -76,6 +76,7 @@ function summarize(mapping: SummaryMap | undefined, fields: { label: string; val
 }
 
 type Profile = {
+  installationId?: string;
   summary?: SummaryMap;
   version: 1;
   name: string;
@@ -96,14 +97,18 @@ const maxProfiles = 100;
 const localId = (host: string) => 'local-' + digest(host).slice(0, 24);
 const maxProfileBytes = 32 * 1024;
 
-function parseProfile(raw: string): Profile {
-  requireValid(typeof raw === 'string' && Buffer.byteLength(raw) <= maxProfileBytes);
+// Only a stored document may need space for the server-generated UUID.
+const storedBytes = maxProfileBytes + Buffer.byteLength(',"installationId":"' + '0'.repeat(36) + '"');
+
+function parseProfile(raw: string, stored = false): Profile {
+  requireValid(typeof raw === 'string' && Buffer.byteLength(raw) <= (stored ? storedBytes : maxProfileBytes));
   const p: Profile = JSON.parse(raw);
   requireValid(
     p.version === 1 &&
       Object.keys(p).every((k) =>
         [
           'version',
+          'installationId',
           'name',
           'host',
           'monogram',
@@ -127,6 +132,10 @@ function parseProfile(raw: string): Profile {
       typeof p.monogram === 'string' &&
       /^[\p{L}\d]{1,4}$/u.test(p.monogram),
   );
+  if (p.installationId !== undefined) {
+    requireValid(typeof p.installationId === 'string' &&
+      /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(p.installationId));
+  } else requireValid(Buffer.byteLength(raw) <= maxProfileBytes);
   if (p.marker !== undefined)
     requireValid(typeof p.marker === 'string' && /^[\p{L} -]{2,36}$/u.test(p.marker));
   if (p.quotas !== undefined) requireValid(typeof p.quotas === 'boolean');
@@ -196,8 +205,8 @@ function profiles() {
     for (const file of profileFiles().slice(0, maxProfiles)) {
       try {
         const path = profileDir + '/' + file.name;
-        requireValid(fs.statSync(path).size <= maxProfileBytes);
-        items.push(parseProfile(fs.readFileSync(path, 'utf8')));
+        requireValid(fs.statSync(path).size <= storedBytes);
+        items.push(parseProfile(fs.readFileSync(path, 'utf8'), true));
       } catch {
         invalid++;
       }
@@ -238,23 +247,39 @@ export function importProfile(raw: string) {
   try {
     fs.mkdirSync(profileDir, { recursive: true, mode: 0o700 });
     requireValid(fs.lstatSync(profileDir).isDirectory());
-    if (integrated.some((d) => d.host === host || siteFor(d.host)?.host === host) ||
+    const path = profileDir + '/' + id + '.json';
+    if (fs.existsSync(path) || integrated.some((d) => d.host === host || siteFor(d.host)?.host === host) ||
         personalSites().some((p) => p.host === host) ||
         profiles().items.some((p) => p.host.toLowerCase() === host))
       return { error: 'duplicate' };
     if (profileFiles().length >= maxProfiles) return { error: 'limit' };
-    // Never use a client-supplied filename or overwrite an existing file.
-    const path = profileDir + '/' + id + '.json';
-    const contents = JSON.stringify(profile);
-    requireValid(Buffer.byteLength(contents) <= maxProfileBytes);
-    const fd = fs.openSync(path, 'wx', 0o600);
+    // A replacement may target the same host with different routes or selectors.
+    // Never accept the previous installation's authorization, even on an identical upload.
+    const contents = JSON.stringify({ ...profile, installationId: randomUUID() });
+    requireValid(Buffer.byteLength(contents) <= storedBytes);
+    const tmp = profileDir + '/.' + randomUUID() + '.tmp';
+    const fd = fs.openSync(tmp, 'wx', 0o600);
     try {
-      fs.writeFileSync(fd, contents);
-    } catch (error) {
-      fs.unlinkSync(path);
-      throw error;
+      try {
+        fs.writeFileSync(fd, contents);
+        fs.fsyncSync(fd);
+      } finally {
+        fs.closeSync(fd);
+      }
+      // Publish a complete file exclusively, including when another writer won the race.
+      try {
+        fs.linkSync(tmp, path);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'EEXIST') return { error: 'duplicate' };
+        throw error;
+      }
     } finally {
-      fs.closeSync(fd);
+      try {
+        fs.unlinkSync(tmp);
+      } catch {
+        // A leftover .tmp is never loaded or counted as a profile.
+        console.warn('[Usenet] Temporary profile cleanup failed');
+      }
     }
     return { ok: true, id };
   } catch {
@@ -279,11 +304,16 @@ export function maskLocal<T>(data: T): T {
     .sort((a, b) => b.length - a.length)
     .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   const re = new RegExp('(?<![a-z0-9])(?:' + words.join('|') + ')(?![a-z0-9])', 'gi');
-  return JSON.parse(
-    JSON.stringify(data, (_, v) =>
-      typeof v === 'string' ? v.replace(re, (k) => labels.get(k.toLowerCase()) || k) : v,
-    ),
-  );
+  // The client submits keys, targets and comparison entries verbatim. Only redact display text.
+  const text = (value: string) => value.replace(re, (k) => labels.get(k.toLowerCase()) || k);
+  const fields = new Set(['name', 'host', 'label', 'tracker', 'title', 'collector', 'query', 'app', 'category']);
+  const lists = new Set(['alerts', 'aliases', 'tags', 'pausedIndexers']);
+  return JSON.parse(JSON.stringify(data, (key, value) => {
+    if (typeof value === 'string' && (!key || fields.has(key))) return text(value);
+    if (Array.isArray(value) && lists.has(key))
+      return value.map((v) => typeof v === 'string' ? text(v) : v);
+    return value;
+  }));
 }
 function imported() {
   const list = sources()
@@ -485,9 +515,14 @@ export async function accountAction(b: any) {
   }
   if (b.action === 'usenetConfigure') {
     requireValid(b.host === accountTarget(site));
-    return configureAccount(c.key, site, b.login, b.auto, () =>
-      catalog().some((current) => current.key === c.key && current.host === c.host && current.enabled && !current.disabled),
-    );
+    return configureAccount(c.key, site, b.login, b.auto, () => {
+      const { items } = profiles();
+      const current = catalog(items).find((row) => row.key === c.key);
+      if (!current || current.host !== c.host || !current.enabled || current.disabled) return false;
+      const host = current.host || '';
+      const activeSite = current.personal ?? siteFor(host, profileFor(items, host, current.name));
+      return !!activeSite && accountTarget(activeSite) === b.host;
+    });
   }
   await syncAccount(c.key, site);
 }

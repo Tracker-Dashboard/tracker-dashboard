@@ -93,6 +93,10 @@ try {
   assert.equal(usenet(7).invalid, 2);
   fs.writeFileSync(profileFile, JSON.stringify({ ...JSON.parse(original), alias: 'Demo' }));
   assert.equal(maskLocal('Lab - lab.invalid'), 'Demo - Demo');
+  const ids = { key: 'lab:1', id: 'lab', link: 'lab:1', source: 'lab', target: 'lab.invalid', keys: ['lab:1'] };
+  assert.deepEqual(maskLocal({ ...ids, name: 'Lab', host: 'lab.invalid', alerts: ['Lab · offline'],
+    entries: [{ source: 'lab:1', title: 'Lab' }] }),
+    { ...ids, name: 'Demo', host: 'Demo', alerts: ['Demo · offline'], entries: [{ source: 'lab:1', title: 'Demo' }] });
   assert.equal(usenet(7).rows[0].name, 'Demo');
   assert.equal(usenet(7).rows[0].websiteHost, undefined);
   fs.writeFileSync(profileFile, original);
@@ -469,6 +473,50 @@ try {
     assert.deepEqual(getJsonSetting('usenet.personal', []), []);
     axios.defaults.adapter = mock.request;
     delete login.cookie;
+    // A reimport must not inherit login details, even if the uploaded file carries the old UUID.
+    const { importProfile, scheduledAccounts } = await import('../dist/observe/usenet.js');
+    const local = { version: 1, name: 'Web', host: 'local-site.invalid', alias: 'Private', monogram: 'PR' };
+    const installed = importProfile(JSON.stringify(local));
+    assert.equal(installed.ok, true);
+    const file = 'config/usenet/' + installed.id + '.json';
+    const localKey = 'web:' + installed.id;
+    await toggle(installed.id, true);
+    const visible = () => maskLocal(usenet(7)).rows.find((x) => x.key === localKey);
+    assert.equal(visible().name, 'Private');
+    const target = visible().sync.target;
+    const authorize = (host) => accountAction({ action: 'usenetConfigure', key: localKey,
+      host, auto: true, login: { cookie: 'sid=session' } });
+    const testLocal = () => accountAction({ action: 'usenetTest', key: localKey,
+      host: target, login: { cookie: 'sid=session' } });
+    const saveLocal = (host, token) => accountAction({ action: 'usenetSave', key: localKey,
+      host, auto: true, token });
+    await saveLocal(target, (await testLocal()).token);
+    assert.equal(visible().sync.auto, true);
+    await accountAction({ action: 'usenetSync', key: localKey });
+    assert.equal(visible().sync.configured, true);
+    const stateKey = 'usenet.sync.' + localKey;
+    const saved = getJsonSetting(stateKey, null);
+    setJsonSetting(stateKey, { ...saved, at: 1 });
+    const pending = await testLocal();
+    const copy = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.equal(copy.installationId, saved.installationId);
+    fs.unlinkSync(file);
+    assert.equal(importProfile(JSON.stringify({ ...copy, account: '/other' })).ok, true);
+    assert.notEqual(visible().sync.target, target);
+    await assert.rejects(saveLocal(target, pending.token));
+    await assert.rejects(saveLocal(visible().sync.target, pending.token));
+    assert.equal(visible().sync.configured, false);
+    const beforeSchedule = calls.length;
+    await scheduledAccounts();
+    await assert.rejects(accountAction({ action: 'usenetSync', key: localKey }));
+    await assert.rejects(accountAction({ action: 'usenetSchedule', key: localKey, auto: true }));
+    await assert.rejects(authorize(target));
+    assert.equal(calls.length, beforeSchedule);
+    assert.equal(getJsonSetting(stateKey, null).secret, saved.secret);
+    await authorize(visible().sync.target);
+    assert.equal(visible().sync.configured, true);
+    await toggle(installed.id, false);
+    fs.unlinkSync(file);
     await configureAccount('p:1', remote, login, true);
     const previous = getJsonSetting('usenet.sync.p:1', null);
     assert.equal(previous.web.plan, 'VIP');

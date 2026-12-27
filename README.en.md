@@ -122,9 +122,13 @@ Profiles may include a timestamped local snapshot such as `"snapshot": {"at":"20
 
 In **Usenet > My indexers**, click **Import JSON profiles** and choose one or more trusted files (up to 32 KiB each). The app shows a result for each file and selects the first available new profile. Click **Add** or **Configure** if Prowlarr already imported the site. Check the domain before entering credentials.
 
-The app saves profiles in `config/usenet/` without a restart. Importing contacts no indexers and rejects existing domains, built-in profiles and personal readings (`snapshot`). Enter credentials only in the account form. To replace a profile, use the server directory.
+The app saves profiles in `config/usenet/` without a restart. Importing contacts no indexers and rejects existing domains, built-in profiles and personal readings (`snapshot`). Enter credentials only in the account form. Refreshing the indexer list keeps the current batch running.
 
-Set `alias` to replace the indexer name and host in Usenet and Observability reports. Choose a neutral monogram. This display setting depends on the local file and does not anonymize the source database.
+Each import gets a new local identifier. If you delete a file on the server and import it again, click **Configure** and validate the credentials again before enabling daily sync. Existing profiles keep working.
+
+The directory must support hard links so that only complete files appear. An existing destination file stays intact even if it is unreadable. If your volume does not support hard links, use the manual installation described below.
+
+Set `alias` to mask the displayed name and host in Usenet and Observability reports. Account and comparison keys stay unchanged. Choose a neutral monogram. This display setting depends on the local file and does not anonymize the source database.
 
 Local profiles can map reading labels to meters with an optional `summary` object. For example, `"summary": {"grabUsed":"Used","grabs":"Limit","periodDays":"Window"}` maps three numeric readings. Other supported keys are `queryUsed`, `queries`, `credits` and `expiry`. Set `expiry` to the batch label without the ` · YYYY-MM-DD` suffix. The card shows the credit balance and first expiry on or after today’s UTC date.
 
