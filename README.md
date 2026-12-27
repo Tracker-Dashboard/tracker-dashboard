@@ -132,6 +132,31 @@ Le champ `alias` masque le nom et le domaine affichés dans Usenet et les rappor
 
 Un profil local peut associer les libellés de ses relevés aux jauges avec un objet facultatif `summary`. Par exemple, `"summary": {"grabUsed":"Used","grabs":"Limit","periodDays":"Window"}` reprend trois valeurs numériques. Les autres clés possibles sont `queryUsed`, `queries`, `credits` et `expiry`. Pour `expiry`, indiquez le libellé des lots datés, sans le suffixe ` · AAAA-MM-JJ`. La carte indique le solde de crédits et la prochaine expiration à partir de la date UTC du jour.
 
+**API JSON avec cookie de session**
+
+Si le site autorise la consultation automatisée du compte, utilisez un bloc `json` seul, sans `layout`, `login`, `account`, `marker` ni `snapshot`. Vérifiez le domaine et le chemin avant l’import. Le profil contient uniquement le nom du cookie. Dans la fiche, saisissez sa valeur, cliquez sur **Tester la connexion** puis **Enregistrer**.
+
+Collez la valeur complète du cookie, sans ajouter son nom ni le signe `=`. Si vous modifiez le fichier sur le serveur, la session reste liée à la définition JSON d’origine. Restaurer cette définition avec le même identifiant peut réactiver la session. Pour la supprimer définitivement, cliquez sur **Effacer les accès** avant de modifier le fichier.
+
+Chaque test ou synchronisation envoie un seul GET HTTPS au domaine du profil via le proxy global. Le collecteur refuse les redirections et le HTML. Il ne lance aucun navigateur. Si la session expire ou si un compteur manque, la synchronisation automatique s’arrête et le dernier relevé reste visible.
+
+Dans cet exemple fictif, `quota.count` lit un entier dans un objet imbriqué. Les 1 à 20 champs sont obligatoires et acceptent des entiers JSON de 0 à 1 000 000 000. Le chemin facultatif `minus` désigne le compteur à soustraire, avec un résultat minimum de zéro.
+
+```json
+{
+  "version": 1, "name": "Example", "host": "stats.example.org", "monogram": "EX",
+  "json": {
+    "route": "/v2/stats", "cookie": "sid",
+    "fields": [
+      { "label": "Used", "path": "quota.count" },
+      { "label": "Limit", "path": "quota.max" },
+      { "label": "Remaining", "path": "quota.max", "minus": "quota.count" }
+    ]
+  },
+  "summary": { "grabUsed": "Used", "grabs": "Limit" }
+}
+```
+
 Pour un profil dynamique, remplacez `login`, `account` et `snapshot` par un objet `layout`. Indiquez un chemin relatif dans `route`, le nom du cookie dans `cookie`, un sélecteur CSS dans `ready` et une liste d’objets avec `label` et `selector` dans `fields`. Chaque champ lit le premier entier par défaut. Utilisez `index` pour en choisir un autre à partir de zéro. Saisissez la valeur du cookie uniquement dans la fiche. Le service navigateur de même version exécute la page dans une session isolée via le proxy global HTTP ou HTTPS. Un échec suspend la collecte quotidienne.
 
 Les champs facultatifs absents sont omis. Si l’écart entre la première et la dernière date dépasse la durée annoncée, la fiche signale cette durée une seule fois et conserve chaque date fournie par le site.

@@ -1,4 +1,5 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { jsonReadings, type JsonProfile } from './usenetJson.js';
 import type { Layout, Reading } from './rendered.js';
 import { collectReadings } from '../browserBackend.js';
 import { webValues, type ProfileStats as Values } from './usenetProfile.js';
@@ -22,6 +23,7 @@ export type Site = {
   emailLogin?: boolean;
   apiOnly?: boolean;
   layout?: Layout;
+  json?: JsonProfile;
   alias?: string;
 };
 const sites = new Map<string, Site>([
@@ -52,6 +54,7 @@ export function siteFor(
     installationId?: string;
     alias?: string;
     layout?: Layout;
+    json?: JsonProfile;
     marker?: string;
     host: string;
     login?: string;
@@ -63,7 +66,11 @@ export function siteFor(
   if (!local || host !== local.host.toLowerCase() || !/^([a-z0-9-]+\.)+[a-z]{2,63}$/.test(host)) return;
   return {
     host,
-    installationId: local.installationId,
+    // Never carry a stored session between HTML and JSON or across API definition changes.
+    installationId: local.json
+      ? createHash('sha256').update(JSON.stringify([local.installationId, local.json])).digest('hex')
+      : local.installationId,
+    json: local.json,
     alias: local.alias,
     layout: local.layout,
     marker: local.marker,
@@ -141,6 +148,7 @@ export function info(key: string, site: Site) {
     webError: s?.webError,
     apiOnly: site.apiOnly,
     rendered: !!site.layout,
+    json: !!site.json,
     partial: s?.partial,
     profileStatus: s?.profileStatus,
     profileIssue: s?.profileIssue,
@@ -169,7 +177,7 @@ function parseLogin(site: Site, input: Login) {
     if (value) login[k] = value;
   }
   if (site.apiOnly) requireValid(login.apiKey && !login.cookie && !login.username && !login.password);
-  if (site.layout) requireValid(login.cookie && !login.apiKey && !login.username && !login.password);
+  if (site.layout || site.json) requireValid(login.cookie && !login.apiKey && !login.username && !login.password);
   requireValid(!login.apiKey || site.api);
   requireValid((!login.username && !login.password) || (site.login && login.username && login.password));
   if (site.host === 'triboo.top') requireValid(/^PHPSESSID=[a-zA-Z0-9,-]+$/.test(login.cookie || ''));
@@ -321,13 +329,42 @@ export async function collectAccount(site: Site, login: Login, client = axios) {
     if (!login.apiKey) result.apiError = true;
     return result;
   }
-  if (site.layout) {
+  if (site.json || site.layout) {
     try {
-      requireValid(login.cookie && ['http', 'https'].includes(settings.type));
-      const value = login.cookie.startsWith(site.layout.cookie + '=')
-        ? login.cookie.slice(site.layout.cookie.length + 1)
+      const profile = site.json ?? site.layout!;
+      requireValid(login.cookie);
+      // JSON takes the raw value, even if it happens to start with the cookie name.
+      const value = !site.json && login.cookie.startsWith(profile.cookie + '=')
+        ? login.cookie.slice(profile.cookie.length + 1)
         : login.cookie;
       requireValid(/^[\x21-\x7e]{1,4096}$/.test(value) && !/[;",\\]/.test(value));
+      if (site.json) {
+        // A single authenticated request. Never follow redirects or try a web login.
+        const url = new URL(site.json.route, base);
+        requireValid(url.origin === base && !url.username && !url.password);
+        const response = await client.request<string>({
+          url: url.href,
+          method: 'GET',
+          headers: {
+            'User-Agent': 'Tracker-Dashboard/1.0 (+https://github.com/Tracker-Dashboard/tracker-dashboard)',
+            Accept: 'application/json',
+            Cookie: profile.cookie + '=' + value,
+          },
+          timeout: 15000,
+          maxContentLength: 2_000_000,
+          proxy: false,
+          ...proxy,
+          maxRedirects: 0,
+          responseType: 'text',
+          validateStatus: (status) => status === 200,
+        });
+        const contentType = response.headers['content-type'];
+        requireValid(response.status === 200 && typeof contentType === 'string' &&
+          /^application\/json(?:\s*;|$)/i.test(contentType));
+        result.readings = jsonReadings(site.json, response.data);
+        return result;
+      }
+      requireValid(site.layout && ['http', 'https'].includes(settings.type));
       const fields = await collectReadings({
         host: site.host,
         layout: site.layout,

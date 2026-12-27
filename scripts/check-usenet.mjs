@@ -475,6 +475,104 @@ try {
     delete login.cookie;
     // A reimport must not inherit login details, even if the uploaded file carries the old UUID.
     const { importProfile, scheduledAccounts } = await import('../dist/observe/usenet.js');
+    // Imported API profiles use one request, including on invalid responses and session expiry.
+    {
+      const fields = [
+        { label: 'Count', path: 'quota.count' },
+        { label: 'Max', path: 'quota.max' },
+        { label: 'Available', path: 'quota.max', minus: 'quota.count' },
+      ];
+      const json = { route: '/v2/stats', cookie: 'sid', fields };
+      const spec = { version: 1, name: 'Counters', host: 'counters.invalid', monogram: 'CT',
+        json, summary: { grabUsed: 'Count', grabs: 'Max' } };
+      const install = (changes) => importProfile(JSON.stringify({ ...spec, ...changes }));
+      for (const bad of [
+        { account: '/profile' }, { login: '/login' }, { marker: 'Exit' }, { layout: {} },
+        ...['//other.invalid', '/url?secret=x', '/a/../b', '/logout', '/a#b', '/%2fother'].map((route) =>
+          ({ json: { ...json, route } })),
+        ...[{ cookie: 'sid=secret' }, { token: 'no' }, { fields: [] }, { fields: [...fields, fields[0]] },
+          ...[{ path: 'a.__proto__' }, { minus: 'a.constructor' }, { path: 'a[0]' }, { value: 'no' }]
+            .map((change) => ({ fields: [{ ...fields[0], ...change }] })),
+        ].map((change) => ({ json: { ...json, ...change } })),
+      ]) assert.equal(install(bad).error, 'invalid');
+      const added = install({});
+      assert.equal(added.ok, true);
+      const key = 'web:' + added.id;
+      await toggle(added.id, true);
+      const row = () => usenet(7).rows.find((x) => x.key === key);
+      const host = row().sync.target;
+      assert.deepEqual(indexerSettings().active.find((o) => o.key === key).capabilities,
+        { api: false, cookie: true, json: true, form: false, browser: false });
+      const test = (login) => accountAction({ action: 'usenetTest', key, host, login });
+      const good = { status: 200, headers: { 'content-type': 'application/json; charset=utf-8' },
+        data: JSON.stringify({ quota: { count: 3, max: 8 }, other: 'not-stored' }) };
+      let reply = good;
+      const requests = [];
+      axios.defaults.adapter = async (opts) => {
+        requests.push(opts);
+        return reply;
+      };
+      for (const bad of [{ apiKey: 'key' }, { cookie: 'bad; second=x' }, { username: 'name', password: 'pass' }])
+        await assert.rejects(test(bad));
+      setJsonSetting('proxy', { ...proxy, enabled: false });
+      await assert.rejects(test({ cookie: 'private-value' }));
+      setJsonSetting('proxy', proxy);
+      assert.equal(requests.length, 0);
+      const ticket = await test({ cookie: 'private-value' });
+      assert.equal(row().sync.configured, false);
+      await accountAction({ action: 'usenetSave', key, host, token: ticket.token, auto: true });
+      assert.equal(requests.length, 1);
+      const req = requests[0];
+      assert.equal(req.method, 'get');
+      assert.equal(req.url, 'https://counters.invalid/v2/stats');
+      assert.equal(req.maxRedirects, 0);
+      assert.equal(req.proxy, false);
+      assert.equal(req.httpsAgent.proxy.hostname, 'proxy.invalid');
+      assert.equal(req.headers.Cookie, 'sid=private-value');
+      assert.equal(req.headers.Accept, 'application/json');
+      assert.deepEqual(row().sync.readings.map((r) => r.value), ['3', '8', '5']);
+      assert.equal(row().counters.grabUsed, 3);
+      assert.equal(row().counters.grabs, 8);
+      assert.doesNotMatch(JSON.stringify([row(), getJsonSetting('usenet.sync.' + key, null)]),
+        /private-value|not-stored|quota\.count|v2\/stats/);
+      await test({ cookie: 'sid=private-value' });
+      assert.equal(requests.at(-1).headers.Cookie, 'sid=sid=private-value');
+      const last = row().sync;
+      for (const invalid of [
+        { status: 302, headers: { location: '/login', 'content-type': 'application/json' } },
+        { status: 401 }, { headers: { 'content-type': 'text/html' } }, { data: '<html>' }, { data: '{}' },
+        ...[null, false, '3', -1, 0.1, 1e10].map((count) => ({ data: JSON.stringify({ quota: { count, max: 8 } }) })),
+      ]) {
+        reply = { ...good, ...invalid };
+        const before = requests.length;
+        await assert.rejects(test({ cookie: 'private-value' }));
+        assert.equal(requests.length, before + 1);
+        assert.equal(requests.at(-1).headers.Cookie, 'sid=private-value');
+      }
+      reply = { ...good, status: 403 };
+      await accountAction({ action: 'usenetSync', key });
+      assert.equal(row().sync.auto, false);
+      assert.equal(row().sync.webError, true);
+      assert.equal(row().sync.at, last.at);
+      assert.deepEqual(row().sync.readings, last.readings);
+      const path = 'config/usenet/' + added.id + '.json';
+      const stored = JSON.parse(fs.readFileSync(path, 'utf8'));
+      const original = JSON.stringify(stored);
+      stored.json.route = '/other';
+      fs.writeFileSync(path, JSON.stringify(stored));
+      assert.equal(row().sync.configured, false);
+      delete stored.json;
+      fs.writeFileSync(path, JSON.stringify(stored));
+      assert.equal(row().sync.configured, false);
+      fs.writeFileSync(path, original);
+      assert.equal(row().sync.configured, true);
+      await accountAction({ action: 'usenetForget', key });
+      fs.writeFileSync(path, original);
+      assert.equal(row().sync.configured, false);
+      await toggle(added.id, false);
+      fs.unlinkSync(path);
+      axios.defaults.adapter = mock.request;
+    }
     const local = { version: 1, name: 'Web', host: 'local-site.invalid', alias: 'Private', monogram: 'PR' };
     const installed = importProfile(JSON.stringify(local));
     assert.equal(installed.ok, true);

@@ -1,3 +1,4 @@
+import { validateJsonProfile, type JsonProfile } from './usenetJson.js';
 import { validateLayout, type Layout } from './rendered.js';
 import {
   integrated,
@@ -90,6 +91,7 @@ type Profile = {
   quotas?: boolean;
   alias?: string;
   layout?: Layout;
+  json?: JsonProfile;
   snapshot?: { at: string; fields: { label: string; value: string; warning?: boolean }[] };
 };
 const profileDir = 'config/usenet';
@@ -122,6 +124,7 @@ function parseProfile(raw: string, stored = false): Profile {
           'summary',
           'alias',
           'layout',
+          'json',
         ].includes(k),
       ) &&
       typeof p.name === 'string' &&
@@ -185,6 +188,13 @@ function parseProfile(raw: string, stored = false): Profile {
   }
   if (p.alias !== undefined)
     requireValid(typeof p.alias === 'string' && /^[\p{L}\d -]{3,48}$/u.test(p.alias));
+  if (p.json !== undefined) {
+    requireValid(!p.layout && !p.login && !p.account && !p.marker && !p.snapshot);
+    const host = p.host.toLowerCase();
+    validateIndexerHost(host);
+    requireValid(!integrated.some((d) => d.host === host || siteFor(d.host)?.host === host));
+    validateJsonProfile(p.json);
+  }
   if (p.layout !== undefined) {
     requireValid(!p.login && !p.account && !p.snapshot);
     validateLayout(p.layout);
@@ -393,6 +403,7 @@ export function createIndexer(input: unknown) {
 function capabilities(site?: Site) {
   return site && {
     api: !!site.api, form: !!site.login, cookie: !site.apiOnly, browser: !!site.layout,
+    ...(site.json && { json: true }),
   };
 }
 function catalog(items = profiles().items) {

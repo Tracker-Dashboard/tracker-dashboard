@@ -129,11 +129,12 @@
     <details><summary>${tr('Connexion et synchronisation', 'Login and sync')} · ${escape(s.host)}</summary>
     <form class="stack" autocomplete="off" data-host="${escape(s.target ?? s.host)}" data-key="${escape(r.key)}">
     ${s.sessionOnly ? `<small>${tr('Proxy obligatoire. Valide la vérification manuelle de Triboo puis renseigne uniquement PHPSESSID=…', 'Proxy required. Complete the manual Triboo check then enter only PHPSESSID=…')}</small>` : `<small>${tr('Proxy global obligatoire pour la connexion et les appels API.', 'Global proxy required for login and API requests.')}</small>`}
+    ${s.json ? `<small>${tr('API JSON uniquement. Une requête par relevé, sans navigateur. Saisis la valeur du cookie de session.', 'JSON API only. One request per reading, no browser. Enter the session cookie value.')}</small>` : ''}
     ${s.apiSupported ? `${field('apiKey', s.apiKeySaved ? tr('Remplacer la clé API', 'Replace API key') : tr('Clé API', 'API key'))}
     ${s.apiKeySaved ? `<small class="good" data-api-saved>${tr('Clé API enregistrée. Laisse ce champ vide pour la conserver.', 'API key saved. Leave this field blank to keep it.')}</small>` : ''}
     <small>${tr('Tester une clé API consomme une recherche.', 'Testing an API key uses one search.')}</small>` : ''}
     ${s.form ? `<small>${tr('Les identifiants permettent une reconnexion automatique si la session expire.', 'Credentials allow automatic login when the session expires.')}</small><div class="fields">${field('username', s.emailLogin ? tr('Adresse e-mail', 'Email address') : tr('Identifiant', 'Username'), s.emailLogin ? 'email' : 'text')}${field('password', tr('Mot de passe', 'Password'))}</div>` : ''}
-    ${s.apiOnly ? '' : field('cookie', s.rendered ? tr('Valeur du cookie de session', 'Session cookie value') : tr('Cookie de session', 'Session cookie'))}
+    ${s.apiOnly ? '' : field('cookie', s.rendered || s.json ? tr('Valeur du cookie de session', 'Session cookie value') : tr('Cookie de session', 'Session cookie'))}
     <label class="row"><input type="checkbox" name="auto" ${s.auto ? 'checked' : ''}>${tr('Synchroniser chaque jour. Arrêt en cas d’échec.', 'Sync daily. Stop on failure.')}</label>
     <small>${tr('Seuls les accès saisis sont testés. Les autres sont conservés.', 'Only the credentials you enter are tested. Other credentials are kept.')}</small>
     <div class="row nz-connection-actions">
@@ -915,7 +916,7 @@
   function marks(caps, legend = false) {
     if (!caps) return '';
     const items = [
-      [caps.api, 'api', '<svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><use href="/navigation.svg#server"/></svg>', 'API Newznab'],
+      [caps.api || caps.json, 'api', '<svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><use href="/navigation.svg#server"/></svg>', caps.json ? 'API JSON' : 'API Newznab'],
       [caps.form, 'login', STAT_ICON_CREDS, tr('Connexion automatique', 'Auto-login')],
       [caps.cookie, 'cookie', REQ_ICON_COOKIE, tr('Cookie de session', 'Session cookie')],
       [caps.browser, 'browser', REQ_ICON_BROWSER, tr('Navigateur', 'Browser')],
