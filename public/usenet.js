@@ -842,10 +842,13 @@
     if (joined() && e.target.closest('.nz-entry')) mixedClick(e);
   });
   const config = document.getElementById('nz-settings');
-  async function settings() {
+  let settingsVersion = 0;
+  async function settings(focusIndexer = false) {
+    const request = ++settingsVersion;
     config.textContent = tr('Chargement…', 'Loading…');
     try {
       const data = await api('usenetSettings');
+      if (request !== settingsVersion) return;
       if (data.presentation) {
         config.textContent = hiddenMessage();
         return;
@@ -854,7 +857,7 @@
       config.innerHTML = `<div class="stack">
         <div class="between"><h2>${tr('Indexeurs Usenet', 'Usenet indexers')}</h2><a href="#/usenet">${tr('Voir les cartes', 'View cards')} →</a></div>
         <div class="panel stack">
-          <h3>${tr('Ajouter un indexeur', 'Add an indexer')}</h3>
+          <h3 tabindex="-1">${tr('Ajouter un indexeur', 'Add an indexer')}</h3>
           <p>${tr('Les indexeurs Prowlarr sont importés automatiquement. Ajoute ici un compte autonome pour suivre son abonnement sans historique de recherches.', 'Prowlarr indexers appear automatically. Add a standalone account here to track a subscription without search history.')}</p>
           ${options.length ? `<form class="row"><select name="site" aria-label="${tr('Indexeur', 'Indexer')}">${options.map((o) => `<option value="${escape(o.id)}">${escape(o.name)}</option>`).join('')}</select><button class="cta">${tr('Ajouter', 'Add')}</button></form>` : tr('Tous les indexeurs disponibles sont déjà présents.', 'All available indexers have been added.')}
           <small>${tr('Pour un autre site, ajoute un profil JSON dans config/usenet ou utilise', 'For another site, add a JSON profile to config/usenet or use')} <a href="#/observe" data-sources>${tr('les collecteurs', 'collectors')}</a>.</small>
@@ -873,8 +876,12 @@
             )
             .join('')}
         </div><span role="status"></span></div>`;
+      if (focusIndexer && config.closest('.tab-view.active')) {
+        const target = config.querySelector('select[name="site"]') || config.querySelector('h3');
+        target.focus();
+      }
     } catch {
-      config.textContent = tr('Chargement impossible', 'Load failed');
+      if (request === settingsVersion) config.textContent = tr('Chargement impossible', 'Load failed');
     }
   }
   function showAccount(key) {

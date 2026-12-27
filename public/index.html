@@ -9,6 +9,7 @@
   <script src="/i18n.js"></script>
   <style>
     :root {
+      --sidebar-width: 260px;
       --bg:       #0d0f12;
       --bg2:      #13161b;
       --surface:  #13161b;
@@ -57,7 +58,7 @@
       font-family: var(--sans);
       font-size: 14px;
       display: grid;
-      grid-template-columns: 250px 1fr;
+      grid-template-columns: var(--sidebar-width) 1fr;
       grid-template-rows: 1fr;
       height: 100vh;
       overflow: hidden;
@@ -135,30 +136,70 @@
     .sidebar-brand .brand-logo { height: 30px; width: auto; display: block; flex: 0 0 auto; }
     .sidebar-brand .header-logo-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; font-family: var(--mono); font-size: 15px; font-weight: 600; color: var(--accent); letter-spacing: .04em; white-space: nowrap; }
     .sidebar-brand .header-logo-text span { color: var(--text2); font-weight: 400; }
-    /* Sous-contrôle (ex: bascule vue cartes/lignes sous Dashboard) */
-    .nav-subcontrol {
+    .sidebar-scroll {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 100px;
+      overflow-y: auto;
+    }
+    .sidebar-scroll > *, .sidebar > *:not(.sidebar-scroll) { flex-shrink: 0; }
+    .sidebar [hidden],
+    .sidebar[data-network="torrent"] [data-for="usenet"],
+    .sidebar[data-network="usenet"] [data-for="torrent"] { display: none; }
+    .sidebar .sidebar-add:focus-visible, .dashboard-modes button[aria-pressed=true]:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
+    .sidebar :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+    .dashboard-toolbar, .dashboard-modes, .network-switch, .tracker-links {
       display: flex;
       align-items: center;
-      gap: 8px;
-      padding: 6px 16px 6px 38px;
-      font-size: 12px;
-      color: var(--text2);
-      cursor: pointer;
-      background: none;
-      border: none;
-      width: 100%;
-      text-align: left;
-      transition: color .15s, background .15s;
     }
-    .nav-subcontrol:hover { color: var(--text); background: color-mix(in srgb, var(--bg) 60%, transparent); }
-    .nav-subcontrol .nav-subcontrol-icon { width: 16px; text-align: center; flex-shrink: 0; }
-    /* Curseur de taille des cartes (visible uniquement en vue cartes) */
-    .nav-cardsize { cursor: default; gap: 10px; }
-    .nav-cardsize:hover { background: none; color: var(--text2); }
+    .dashboard-toolbar { margin: 4px 16px; gap: 12px; }
+    .dashboard-modes { flex: 1; }
+    .dashboard-modes, .network-switch {
+      border: 1px solid var(--border2);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .network-switch { margin: 4px 16px 8px; }
+    .dashboard-modes button, .dashboard-width, .network-switch button {
+      background: none;
+      border: 0;
+      color: var(--text);
+      font: inherit;
+      flex: 1;
+      display: grid;
+      place-items: center;
+      min-height: 34px;
+      cursor: pointer;
+    }
+    .dashboard-modes button + button, .network-switch button + button { border-left: 1px solid var(--border2); }
+    .dashboard-width { flex: 0 0 40px; position: relative; border-radius: 7px; }
+    .dashboard-width input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+    .dashboard-width:has(:focus-visible) { outline: 2px solid var(--accent); }
+    .dashboard-toolbar button:hover, .dashboard-width:hover, .network-switch button:hover { background: var(--border); }
+    .network-switch button[aria-pressed=true], .dashboard-width:has(:checked) {
+      background: color-mix(in srgb, var(--accent) 15%, var(--bg2));
+      color: var(--accent);
+      box-shadow: inset 0 0 0 1px var(--accent);
+      border-radius: 7px;
+      font-weight: 600;
+    }
+    .dashboard-modes button[aria-pressed=true], .sidebar-add {
+      color: var(--on-accent, #07180e);
+      background: var(--accent);
+    }
+    .nav-cardsize {
+      display: flex;
+      align-items: center;
+      padding: 6px 16px;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--text);
+    }
     .nav-cardsize input[type="range"] { flex: 1; min-width: 0; height: 4px; accent-color: var(--accent); cursor: pointer; }
     .nav-cardsize #cardsize-value { font-variant-numeric: tabular-nums; min-width: 36px; text-align: right; }
     /* Bas de barre : horodatage + bascule de thème */
-    .sidebar-updated { padding: 8px 16px 2px; font-size: 11px; color: var(--muted); text-align: center; }
+    .sidebar-updated { padding: 0 16px 2px; font-size: 11px; color: var(--muted); text-align: center; }
     /* Compteurs de trackers en bas de menu : icône + nombre, tooltip explicatif. */
     .sidebar-tracker-stats {
       display: flex; justify-content: center; align-items: center; gap: 12px;
@@ -174,8 +215,8 @@
     .sidebar-stat-browser { color: var(--blue); }
     .sidebar-prefs {
       display: flex;
-      gap: 6px;
-      margin: 8px 12px 0;
+      gap: 4px;
+      margin: 8px 10px 0;
     }
     :root[data-accent] {
       --accent: var(--chosen-dark);
@@ -241,6 +282,7 @@
     }
     .theme-switch {
       flex: 1;
+      min-width: 90px;
       display: flex;
       gap: 4px;
       padding: 3px;
@@ -260,24 +302,26 @@
       transition: background .15s, color .15s;
     }
     .theme-switch button:hover { color: var(--text); }
-    .theme-switch button.active { background: var(--bg2); color: var(--accent); }
+    .theme-switch button.active { background: color-mix(in srgb, var(--accent) 12%, var(--bg2)); color: var(--accent); }
     .theme-switch button svg { width: 16px; height: 16px; }
     .nav-section-label {
-      font-size: 10px;
+      border-top: 1px solid var(--border);
+      font-size: 11px;
       font-weight: 700;
-      color: var(--text2);
-      letter-spacing: .08em;
+      color: color-mix(in srgb, var(--text) 45%, var(--text2));
+      letter-spacing: .12em;
       text-transform: uppercase;
-      padding: 0 16px 6px;
-      margin-top: 8px;
+      padding: 14px 16px 7px;
+      margin-top: 10px;
     }
     .nav-item {
       display: flex;
       align-items: center;
       gap: 10px;
       padding: 8px 16px;
-      font-size: 13px;
-      color: var(--text2);
+      font-size: 14px;
+      min-height: 38px;
+      color: var(--text);
       cursor: pointer;
       border-left: 3px solid transparent;
       background: none;
@@ -286,47 +330,58 @@
       text-align: left;
       transition: color .15s, background .15s;
     }
-    /* L'attribut [hidden] doit l'emporter sur le display:flex de .nav-item (même
-       spécificité : sans cette règle, masquer une entrée via el.hidden reste sans effet). */
-    .nav-item[hidden], .nav-group[hidden] { display: none !important; }
     /* Entrées de navigation en <a> (adresse propre à chaque vue) : même rendu que les boutons. */
     a.nav-item, a.nav-sub-item, a.card-refresh { text-decoration: none; }
     /* Liens et boutons voisins dans la même police (celle de la page), sinon les
        boutons gardent la police par défaut du navigateur. */
     .nav-item, .nav-sub-item, .card-refresh, .beta-icon-btn, .rows-table .row-fiche-btn { font-family: inherit; }
     .nav-item:hover { color: var(--text); background: color-mix(in srgb, var(--bg) 60%, transparent); }
-    .nav-item.active { color: var(--accent); border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
-    .nav-icon { width: 16px; text-align: center; font-size: 14px; flex-shrink: 0; }
-    .nav-spacer { flex: 1; }
-    .sidebar-run-btn {
-      margin: 12px 12px 0;
-      background: var(--accent);
-      color: var(--on-accent, #000);
-      border: none;
-      border-radius: 8px;
-      padding: 9px 14px;
-      font-size: 13px;
-      font-weight: 700;
-      cursor: pointer;
-      text-align: center;
-      transition: opacity .15s;
+    .nav-item.active { font-weight: 600; color: var(--accent); border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+    .nav-icon, .nav-caret {
+      width: 18px;
+      height: 18px;
+      flex: none;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
     }
-    .sidebar-run-btn:hover { opacity: .85; }
+    .nav-spacer { flex: 1 0 8px; }
+    .tracker-links [data-nav-group="configure"] { flex: 0 0 48px; padding: 0; justify-content: center; }
+    .tracker-links [aria-expanded=true] { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+    #sidebar-run-btn { font-size: 13px; }
+    #sidebar-run-btn:disabled { opacity: .6; cursor: wait; }
+    .sidebar-actions { margin-top: 8px; padding: 10px 12px 0; border-top: 1px solid var(--border); }
+    .sidebar-add {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      border: 0;
+      border-radius: 8px;
+      padding: 10px;
+      font: inherit;
+      font-weight: 650;
+      cursor: pointer;
+    }
+    .sidebar-add:hover { opacity: .9; }
+    #nav-sub-add-menu { max-height: 35dvh; overflow-y: auto; }
+    #nav-sub-add-menu > button { padding-left: 6px; }
+    #nav-sub-add-menu .nav-sub-item { padding-left: 12px; }
     .sidebar-logout {
-      margin: 8px 12px 0;
       background: none;
-      color: var(--text2);
+      color: var(--text);
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 7px 14px;
-      font-size: 12px;
+      padding: 0 6px;
       cursor: pointer;
-      text-align: center;
-      transition: border-color .15s, color .15s;
     }
     .sidebar-logout:hover { border-color: var(--red); color: var(--red); }
     .sidebar-lang {
       flex: none;
+      max-width: 72px;
       background: var(--bg);
       color: var(--text2);
       border: 1px solid var(--border);
@@ -338,26 +393,9 @@
     .sidebar-lang:hover { color: var(--text); }
 
     /* ── Menus dépliants (accordéons) ────────────────────────────── */
-    .nav-group { display: flex; flex-direction: column; }
-    .nav-group-toggle { position: relative; }
-    .nav-caret {
-      margin-left: auto;
-      font-size: 11px;
-      color: var(--text2);
-      padding: 2px 6px;
-      border-radius: 4px;
-      transition: transform .15s, color .15s;
-    }
-    .nav-caret:hover { color: var(--text); }
-    /* Enfant direct uniquement : un accordéon parent ouvert ne force pas
-       l'ouverture de ses accordéons imbriqués (Ajouter / Configurer). */
-    .nav-group.open > .nav-group-toggle .nav-caret { transform: rotate(90deg); }
-    .nav-sub {
-      display: none;
-      flex-direction: column;
-      padding: 2px 0 6px;
-    }
-    .nav-group.open > .nav-sub { display: flex; }
+    .nav-caret { margin-left: auto; transition: transform .15s; }
+    [aria-expanded=true] > .nav-caret { transform: rotate(90deg); }
+    .nav-sub { display: flex; flex-direction: column; padding: 2px 0 6px; }
     .nav-sub-item {
       display: flex;
       align-items: center;
@@ -400,12 +438,15 @@
     }
     .nav-item.proxy-on.active::after { margin-left: 8px; }
 
-    /* Accordéons imbriqués (ex : Configuration > Ajouter un tracker > liste) */
-    .nav-sub > .nav-item,
-    .nav-sub > .nav-group > .nav-group-toggle { padding-left: 38px; }
-    .nav-sub .nav-sub > .nav-sub-item { padding-left: 56px; }
-    .nav-sub .nav-sub > .nav-sub-empty { padding-left: 56px; }
-    .nav-section-label-side { font-size: 10px; font-weight: 700; color: var(--text2); letter-spacing: .08em; text-transform: uppercase; padding: 10px 16px 4px; }
+    #nav-sub-config > .nav-item { padding-left: 26px; font-size: 13px; }
+    #nav-sub-notif > a { padding-left: 52px; }
+    @media (max-width: 760px) {
+      .sidebar-scroll { flex: auto; overflow: visible; }
+      .sidebar .nav-item, .sidebar .nav-sub-item, .dashboard-width,
+      .dashboard-modes button, .network-switch button, .sidebar-add { min-height: 44px; }
+      .dashboard-width { flex-basis: 44px; }
+      .theme-switch button { min-width: 36px; }
+    }
 
     /* ── Content area ────────────────────────────────────────────── */
     .content-area {
@@ -2130,9 +2171,13 @@
     body:not(.sidebar-hidden) #sidebar-toggle .icon-close { display: block; }
 
     /* Le logo laisse la place au bouton quand la barre est visible. */
-    body:not(.sidebar-hidden) .sidebar-brand { padding-left: 52px; }
+    body:not(.sidebar-hidden) .sidebar-brand { padding-right: 54px; }
+    body:not(.sidebar-hidden) #sidebar-toggle { left: calc(var(--sidebar-width) - 48px); }
+    @media (max-width: 760px) {
+      body:not(.sidebar-hidden) #sidebar-toggle { left: auto; right: 12px; }
+    }
 
-    /* ── État replié (ordi ET mobile) : le contenu récupère les 250px ── */
+    /* ── État replié (ordi ET mobile) : le contenu récupère la largeur du menu ── */
     body.sidebar-hidden { grid-template-columns: 1fr; }
     body.sidebar-hidden .sidebar { display: none; }
     body.sidebar-hidden main { padding-top: 54px; }
@@ -2176,113 +2221,102 @@
   <svg class="icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
 </button>
 
-<nav class="sidebar" id="sidebar">
+<nav class="sidebar" id="sidebar" data-network="torrent">
   <span class="sidebar-brand">
     <img class="brand-logo" src="/logo.png" alt="Tracker Dashboard" />
     <span class="header-logo-text">tracker<span>.dashboard</span></span>
   </span>
 
-  <a class="nav-item active" data-nav="dashboard" href="#/dashboard">
-    <span class="nav-icon">◈</span> Dashboard
-  </a>
-  <div class="dashboard-modes" role="group" aria-label="Affichage du dashboard">
-    <button class="nav-subcontrol" type="button" data-mode="cards" onclick="selectDashboardMode(this.dataset.mode)">
-      <span class="nav-subcontrol-icon" aria-hidden="true">▦</span> <span>Cartes</span>
-    </button>
-    <button class="nav-subcontrol" type="button" data-mode="rows" onclick="selectDashboardMode(this.dataset.mode)">
-      <span class="nav-subcontrol-icon" aria-hidden="true">☰</span> <span>Lignes</span>
-    </button>
-    <button class="nav-subcontrol" type="button" data-mode="compact" onclick="selectDashboardMode(this.dataset.mode)">
-      <span class="nav-subcontrol-icon" aria-hidden="true">▥</span> <span>Compactes</span>
-    </button>
-  </div>
-  <label class="nav-subcontrol dashboard-width">
-    <span>Pleine largeur</span>
-    <input id="dashboard-full-width" type="checkbox" onchange="setDashboardWidth(this.checked)" />
-  </label>
-  <div class="nav-subcontrol nav-cardsize" id="cardsize-control" title="Taille des cartes (100% = taille par défaut)">
-    <input id="cardsize-range" type="range" min="80" max="160" step="5" value="100" oninput="applyCardWidth(this.value)" onchange="saveCardWidth(this.value)" aria-label="Taille des cartes" />
-    <span id="cardsize-value">100%</span>
-  </div>
-
-  <a class="nav-item" data-nav="observe" href="#/observe"><span class="nav-icon">◉</span> Observabilité</a>
-  <a class="nav-item" data-nav="usenet" href="#/usenet"><span class="nav-icon">◫</span> Usenet</a>
-  <a class="nav-item" data-nav="graphs" href="#/graphs">
-    <span class="nav-icon">▤</span> Graphiques
-  </a>
-  <a class="nav-item" data-nav="calendar" href="#/calendar">
-    <span class="nav-icon">▥</span> Calendrier
-  </a>
-
-  <div class="nav-group" data-nav-group="fiche">
-    <button class="nav-item nav-group-toggle" onclick="toggleNavGroup(event, 'fiche')" type="button">
-      <span class="nav-icon">▦</span> Trackers activés
-      <span class="nav-caret">▸</span>
-    </button>
-    <div class="nav-sub" id="nav-sub-fiche"></div>
-  </div>
-
-  <div class="nav-group" data-nav-group="config">
-    <button class="nav-item nav-group-toggle" onclick="toggleNavGroup(event, 'config')" type="button">
-      <span class="nav-icon">⚙</span> Configuration
-      <span class="nav-caret">▸</span>
-    </button>
-    <div class="nav-sub" id="nav-sub-config">
-      <div class="nav-group" data-nav-group="add">
-        <button class="nav-item nav-group-toggle" onclick="toggleNavGroup(event, 'add')" type="button">
-          <span class="nav-icon">＋</span> Ajouter un tracker
-          <span class="nav-caret">▸</span>
-        </button>
-        <div class="nav-sub" id="nav-sub-add-menu">
-          <div class="nav-group" data-nav-group="add-integrated">
-            <button class="nav-item nav-group-toggle" onclick="toggleNavGroup(event, 'add-integrated')" type="button">
-              <span class="nav-icon">▣</span> Tracker intégré
-              <span class="nav-caret">▸</span>
-            </button>
-            <div class="nav-sub" id="nav-sub-add"></div>
-          </div>
-          <div class="nav-group" data-nav-group="add-personal">
-            <button class="nav-item nav-group-toggle" onclick="toggleNavGroup(event, 'add-personal')" type="button">
-              <span class="nav-icon">✦</span> Tracker personnel
-              <span class="nav-caret">▸</span>
-            </button>
-            <div class="nav-sub" id="nav-sub-personal">
-              <a class="nav-sub-item" data-nav="tracker-guided" href="#/add-tracker/guided"><span class="nav-sub-name">Guidé</span></a>
-              <a class="nav-sub-item" data-nav="tracker-new" href="#/add-tracker/expert"><span class="nav-sub-name">Expert</span></a>
-            </div>
-          </div>
-        </div>
+  <div class="sidebar-scroll">
+    <a class="nav-item" data-nav="dashboard" href="#/dashboard"><svg class="nav-icon" aria-hidden="true"><use href="/navigation.svg#layout-grid"/></svg>Vue d’ensemble</a>
+    <div class="dashboard-toolbar">
+      <div class="dashboard-modes" role="group" aria-label="Affichage du dashboard">
+        <button type="button" data-mode="cards" title="Cartes" aria-label="Cartes" onclick="selectDashboardMode(this.dataset.mode)"><svg class="nav-icon" aria-hidden="true"><use href="/navigation.svg#layout-grid"/></svg></button>
+        <button type="button" data-mode="rows" title="Lignes" aria-label="Lignes" onclick="selectDashboardMode(this.dataset.mode)"><svg class="nav-icon" aria-hidden="true"><use href="/navigation.svg#list"/></svg></button>
+        <button type="button" data-mode="compact" title="Compactes" aria-label="Compactes" onclick="selectDashboardMode(this.dataset.mode)"><svg class="nav-icon" aria-hidden="true"><use href="/navigation.svg#columns-2"/></svg></button>
       </div>
-      <div class="nav-group" data-nav-group="configure">
-        <button class="nav-item nav-group-toggle" onclick="toggleNavGroup(event, 'configure')" type="button">
-          <span class="nav-icon">✎</span> Configurer les actifs
-          <span class="nav-caret">▸</span>
+      <label class="dashboard-width" title="Pleine largeur">
+        <input id="dashboard-full-width" type="checkbox" aria-label="Pleine largeur" onchange="setDashboardWidth(this.checked)" />
+        <svg class="nav-icon" aria-hidden="true"><use href="/navigation.svg#maximize"/></svg>
+      </label>
+    </div>
+    <div class="nav-cardsize" id="cardsize-control" title="Taille des cartes (100% = taille par défaut)" hidden>
+      <input id="cardsize-range" aria-label="Taille des cartes" type="range" min="80" max="160" step="5" value="100" oninput="applyCardWidth(this.value)" onchange="saveCardWidth(this.value)" />
+      <span id="cardsize-value">100%</span>
+    </div>
+
+    <div class="nav-section-label" id="sites-label">Mes sites</div>
+    <div class="network-switch" role="group" aria-labelledby="sites-label">
+      <button type="button" data-network="torrent" aria-pressed="true" aria-controls="torrent-links">BitTorrent</button>
+      <button type="button" data-network="usenet" aria-pressed="false" aria-controls="usenet-links">Usenet</button>
+    </div>
+    <div id="torrent-links" data-for="torrent">
+      <div class="tracker-links">
+        <button class="nav-item" type="button" data-nav-group="fiche" aria-expanded="false" aria-controls="nav-sub-fiche">
+          <svg class="nav-icon" aria-hidden="true"><use href="/navigation.svg#share-2"/></svg>Mes trackers
         </button>
-        <div class="nav-sub" id="nav-sub-configure"></div>
-      </div>
-      <a class="nav-item" data-nav="qbit" href="#/qbit"><span class="nav-icon">⬇</span> Clients BitTorrent</a>
-      <a class="nav-item" data-nav="usenet-settings" href="#/settings/usenet"><span class="nav-icon">◫</span> Indexeurs Usenet</a>
-      <a class="nav-item" data-nav="visual-settings" href="#/settings/visual"><span class="nav-icon">◫</span> Affichage</a>
-      <div class="nav-group" data-nav-group="notif">
-        <button class="nav-item nav-group-toggle" onclick="toggleNavGroup(event, 'notif')" type="button">
-          <span class="nav-icon">⚑</span> Notifications
-          <span class="nav-caret">▸</span>
+        <button class="nav-item" type="button" data-nav-group="configure" aria-expanded="false" aria-controls="nav-sub-configure" title="Configurer les actifs" aria-label="Configurer les actifs">
+          <svg class="nav-icon" aria-hidden="true"><use href="/navigation.svg#settings"/></svg>
         </button>
-        <div class="nav-sub" id="nav-sub-notif">
-          <a class="nav-sub-item" data-nav="notif-canaux" href="#/notifications/channels"><span class="nav-sub-name">Canaux</span></a>
-          <a class="nav-sub-item" data-nav="notif-globales" href="#/notifications/global"><span class="nav-sub-name">Notifications globales</span></a>
-          <a class="nav-sub-item" data-nav="notif-tracker" href="#/notifications/trackers"><span class="nav-sub-name">Par tracker</span></a>
-        </div>
       </div>
-      <a class="nav-item" data-nav="proxies" href="#/proxies"><span class="nav-icon">⇄</span> Proxies</a>
-      <a class="nav-item" data-nav="scraping" href="#/settings/scraping"><span class="nav-icon">⟳</span> Fréquence d'auto visite</a>
+      <div class="nav-sub" id="nav-sub-fiche" hidden></div>
+      <div class="nav-sub" id="nav-sub-configure" hidden></div>
+      <a class="nav-item" data-nav="qbit" href="#/qbit"><svg class="nav-icon" aria-hidden="true"><use href="/navigation.svg#download"/></svg>Clients BitTorrent</a>
+    </div>
+    <div id="usenet-links" data-for="usenet">
+      <a class="nav-item" data-nav="usenet" href="#/usenet"><svg class="nav-icon" aria-hidden="true"><use href="/navigation.svg#gauge"/></svg>Activité et quotas</a>
+      <a class="nav-item" data-nav="usenet-settings" href="#/settings/usenet"><svg class="nav-icon" aria-hidden="true"><use href="/navigation.svg#server"/></svg>Mes indexeurs</a>
+    </div>
+
+    <div class="nav-section-label">Outils</div>
+    <a class="nav-item" data-nav="observe" href="#/observe"><svg class="nav-icon" aria-hidden="true"><use href="/navigation.svg#activity"/></svg>Observabilité</a>
+    <a class="nav-item" data-nav="graphs" href="#/graphs"><svg class="nav-icon" aria-hidden="true"><use href="/navigation.svg#chart-no-axes-column"/></svg>Graphiques</a>
+    <a class="nav-item" data-nav="calendar" href="#/calendar"><svg class="nav-icon" aria-hidden="true"><use href="/navigation.svg#calendar-days"/></svg>Calendrier</a>
+    <span class="nav-spacer"></span>
+    <button class="nav-item" type="button" data-nav-group="config" aria-expanded="false" aria-controls="nav-sub-config">
+      <svg class="nav-icon" aria-hidden="true"><use href="/navigation.svg#settings"/></svg>Paramètres<svg class="nav-caret" aria-hidden="true"><use href="/navigation.svg#chevron-right"/></svg>
+    </button>
+    <div class="nav-sub" id="nav-sub-config" hidden>
+      <a class="nav-item" data-nav="visual-settings" href="#/settings/visual"><svg class="nav-icon" aria-hidden="true"><use href="/navigation.svg#monitor"/></svg>Affichage</a>
+      <button class="nav-item" type="button" data-nav-group="notif" aria-expanded="false" aria-controls="nav-sub-notif">
+        <svg class="nav-icon" aria-hidden="true"><use href="/navigation.svg#bell"/></svg>Notifications<svg class="nav-caret" aria-hidden="true"><use href="/navigation.svg#chevron-right"/></svg>
+      </button>
+      <div class="nav-sub" id="nav-sub-notif" hidden>
+        <a class="nav-sub-item" data-nav="notif-canaux" href="#/notifications/channels"><span class="nav-sub-name">Canaux</span></a>
+        <a class="nav-sub-item" data-nav="notif-globales" href="#/notifications/global"><span class="nav-sub-name">Notifications globales</span></a>
+        <a class="nav-sub-item" data-nav="notif-tracker" href="#/notifications/trackers"><span class="nav-sub-name">Par tracker</span></a>
+      </div>
+      <a class="nav-item" data-nav="proxies" href="#/proxies"><svg class="nav-icon" aria-hidden="true"><use href="/navigation.svg#arrow-left-right"/></svg>Proxies</a>
+      <a class="nav-item" data-nav="scraping" href="#/settings/scraping"><svg class="nav-icon" aria-hidden="true"><use href="/navigation.svg#timer"/></svg>Fréquence d'auto visite</a>
+    </div>
+    <div data-for="torrent">
+      <button class="nav-item" id="sidebar-run-btn" type="button" onclick="refresh()"><svg class="nav-icon" aria-hidden="true"><use href="/navigation.svg#refresh-cw"/></svg><span>Synchroniser les trackers</span></button>
+      <div class="sidebar-updated" id="last-updated"></div>
+      <div class="sidebar-tracker-stats" id="sidebar-tracker-stats"></div>
     </div>
   </div>
 
-  <span class="nav-spacer"></span>
-  <button class="sidebar-run-btn" id="sidebar-run-btn" onclick="refresh()">▶ Synchroniser les sites</button>
-  <div class="sidebar-updated" id="last-updated">—</div>
-  <div class="sidebar-tracker-stats" id="sidebar-tracker-stats"></div>
+  <div class="sidebar-actions">
+    <div data-for="torrent">
+      <button class="sidebar-add" type="button" data-nav-group="add" aria-expanded="false" aria-controls="nav-sub-add-menu">
+        <svg class="nav-icon" aria-hidden="true"><use href="/navigation.svg#plus"/></svg>Ajouter un tracker
+      </button>
+      <div class="nav-sub" id="nav-sub-add-menu" hidden>
+        <button class="nav-item" type="button" data-nav-group="add-integrated" aria-expanded="false" aria-controls="nav-sub-add">
+          <svg class="nav-icon" aria-hidden="true"><use href="/navigation.svg#server"/></svg>Tracker intégré<svg class="nav-caret" aria-hidden="true"><use href="/navigation.svg#chevron-right"/></svg>
+        </button>
+        <div class="nav-sub" id="nav-sub-add" hidden></div>
+        <button class="nav-item" type="button" data-nav-group="add-personal" aria-expanded="false" aria-controls="nav-sub-personal">
+          <svg class="nav-icon" aria-hidden="true"><use href="/navigation.svg#settings"/></svg>Tracker personnel<svg class="nav-caret" aria-hidden="true"><use href="/navigation.svg#chevron-right"/></svg>
+        </button>
+        <div class="nav-sub" id="nav-sub-personal" hidden>
+          <a class="nav-sub-item" data-nav="tracker-guided" href="#/add-tracker/guided"><span class="nav-sub-name">Guidé</span></a>
+          <a class="nav-sub-item" data-nav="tracker-new" href="#/add-tracker/expert"><span class="nav-sub-name">Expert</span></a>
+        </div>
+      </div>
+    </div>
+    <button class="sidebar-add" data-for="usenet" type="button" onclick="openIndexerForm()"><svg class="nav-icon" aria-hidden="true"><use href="/navigation.svg#plus"/></svg>Ajouter un indexeur</button>
+  </div>
   <div class="sidebar-prefs">
   <div class="theme-switch" role="group" aria-label="Thème">
     <button type="button" data-theme-mode="light" onclick="setThemeMode('light')" title="Clair" aria-label="Clair">
@@ -2304,8 +2338,8 @@
   </div>
   <script src="/accent.js"></script>
   <select class="sidebar-lang" data-lang-select aria-label="Langue"></select>
+  <button class="sidebar-logout" type="button" onclick="logout()" title="Déconnexion" aria-label="Déconnexion"><svg class="nav-icon" aria-hidden="true"><use href="/navigation.svg#log-out"/></svg></button>
   </div>
-  <button class="sidebar-logout" onclick="logout()">⏻ Déconnexion</button>
 </nav>
 
 <div class="content-area">
@@ -2412,7 +2446,7 @@
       </label>
     </div>
     <p style="font-size:12px; color:var(--muted); margin:8px 0 0; max-width:760px">
-      Concerne les trackers dont l'API est gérée (UNIT3D, HD-Forever, Redacted, Orpheus) et pour lesquels une clé API est enregistrée (Configuration → tracker → Options avancées). Chaque tracker peut forcer l'API ou le scraping. Le login sur le site est fait dans tous les cas : il est indispensable pour que le compte reste actif. Si le login échoue alors que l'API répond, les stats restent affichées avec un avertissement « Login KO » et une notification d'échec.
+      Concerne les trackers dont l'API est gérée (UNIT3D, HD-Forever, Redacted, Orpheus) et pour lesquels une clé API est enregistrée (BitTorrent → Configurer les actifs → Options avancées). Chaque tracker peut forcer l'API ou le scraping. Le login sur le site est fait dans tous les cas : il est indispensable pour que le compte reste actif. Si le login échoue alors que l'API répond, les stats restent affichées avec un avertissement Login KO et une notification d'échec.
     </p>
 
     <!-- ── Overrides par tracker ────────────────────────────────────────── -->
@@ -3967,7 +4001,7 @@
     });
   }
 
-  // Accordéon « Trackers activés » : liste les trackers activés ; clic = fiche.
+  // Accordéon "Mes trackers" : liste les trackers activés ; clic = fiche.
   function renderBetaTrackerList() {
     const subFiche = document.getElementById('nav-sub-fiche');
     if (!subFiche) return;
@@ -4026,8 +4060,7 @@
       </details>`;
   }
 
-  // Accordéons « Ajouter un tracker » (non activés) et « Configurer les actifs »
-  // (activés) sous Configuration. Alimentés par les définitions en cache.
+  // Listes d’ajout et de configuration alimentées par les définitions en cache.
   function renderTrackerConfigNav() {
     const subAdd = document.getElementById('nav-sub-add');
     const subConfigure = document.getElementById('nav-sub-configure');
@@ -4054,25 +4087,25 @@
     renderBetaLab();
   }
 
-  // Ouvre la fiche d'un tracker depuis l'accordéon « Trackers activés ».
+  // Ouvre la fiche d'un tracker depuis l'accordéon "Mes trackers".
   function openTrackerFiche(trackerId) {
     betaSelectedTrackerId = trackerId;
     setNavGroupOpen('fiche', true);
     showView('fiche');
   }
 
-  // Ouvre la configuration d'un seul tracker (depuis « Ajouter un tracker » ou
-  // « Configurer les actifs ») : la vue n'affiche que ce tracker.
+  // Déplier la bonne liste selon l’état du tracker sélectionné.
+  function revealTrackerConfig() {
+    const definition = cachedTrackerDefinitions.find(item => item.id === configSelectedTrackerId);
+    if (!definition) return;
+    setNavGroupOpen('add', !definition.enabled);
+    if (definition.enabled) setNavGroupOpen('configure', true);
+    else setNavGroupOpen('add-integrated', true);
+  }
+
   function openTrackerConfig(trackerId) {
     configSelectedTrackerId = trackerId;
-    const definition = cachedTrackerDefinitions.find(item => item.id === trackerId);
-    setNavGroupOpen('config', true);
-    if (definition?.enabled) {
-      setNavGroupOpen('configure', true);
-    } else {
-      setNavGroupOpen('add', true);
-      setNavGroupOpen('add-integrated', true);
-    }
+    revealTrackerConfig();
     showView('trackers');
     renderSelectedTrackerCard();
     renderTrackerConfigNav();
@@ -4139,7 +4172,6 @@
   function openNewTrackerForm({ replace = false } = {}) {
     ntEditingTrackerId = null;
     ntEngine = null;
-    setNavGroupOpen('config', true);
     setNavGroupOpen('add', true);
     setNavGroupOpen('add-personal', true);
     showView('tracker-new', { replace });
@@ -4356,7 +4388,6 @@
   let gdPreset = null;           // preset {login,fetch,dashboard,...} du moteur choisi
 
   function openGuidedTrackerForm() {
-    setNavGroupOpen('config', true);
     setNavGroupOpen('add', true);
     setNavGroupOpen('add-personal', true);
     showView('tracker-guided');
@@ -6693,10 +6724,10 @@
 
   // Affiche la vue demandée : bascule les sections de <main>, le panneau proxy
   // (sibling de <main>) et l'état actif de la barre latérale, puis met l'adresse à jour.
-  function showView(view, { replace = false } = {}) {
+  function showView(view, { replace = false, focusIndexer = false } = {}) {
     navigationSeq++;
     currentView = ALL_VIEWS.includes(view) && isViewEnabled(view) ? view : 'dashboard';
-    localStorage.setItem('tracker-dashboard-view-active', currentView);
+    saveViewPreference('tracker-dashboard-view-active', currentView);
 
     const proxyPanel = document.getElementById('proxy-panel');
     const mainEl = document.querySelector('main');
@@ -6707,19 +6738,22 @@
       section.classList.toggle('active', section.getAttribute('data-view') === currentView);
     });
     document.querySelectorAll('.sidebar [data-nav]').forEach(btn => {
-      btn.classList.toggle('active', btn.getAttribute('data-nav') === currentView);
+      const active = btn.dataset.nav === currentView;
+      btn.classList.toggle('active', active);
+      if (active) btn.setAttribute('aria-current', 'page');
+      else btn.removeAttribute('aria-current');
     });
     if (currentView.startsWith('notif-')) setNavGroupOpen('notif', true);
+    if (document.querySelector('#nav-sub-config [aria-current]')) setNavGroupOpen('config', true);
+    if (['usenet', 'usenet-settings'].includes(currentView)) setSidebarNetwork('usenet');
+    if (['qbit', 'fiche', 'trackers', 'tracker-new', 'tracker-guided'].includes(currentView)) setSidebarNetwork('torrent');
     applyBetaFeatureVisibility();
 
     if (isBetaView()) loadBetaData();
     if (currentView === "observe") window.tdObserve.open();
     if (currentView === "dashboard") window.tdUsenet?.dashboard(presentationMode);
     if (currentView === "usenet") window.tdUsenet.open();
-    if (currentView === "usenet-settings") {
-      setNavGroupOpen('config', true);
-      window.tdUsenet.settings();
-    }
+    if (currentView === "usenet-settings") window.tdUsenet.settings(focusIndexer);
     renderGrid();
     renderBetaTrackerList();
     renderTrackerConfigNav();
@@ -6729,23 +6763,54 @@
   // Au chargement : l'adresse prime ; sans adresse, la dernière vue ouverte.
   function loadActiveView() {
     const route = parseRoute(location.hash) || legacyRoute()
-      || { view: localStorage.getItem('tracker-dashboard-view-active') || 'dashboard', id: null };
+      || { view: readViewPreference('tracker-dashboard-view-active') || 'dashboard', id: null };
     applyRoute(route);
   }
 
-  // ── Accordéons de la barre latérale ──────────────────────────────────────
+  // Le réseau du menu est indépendant du mélange des sites sur le dashboard.
+  const sidebar = document.getElementById('sidebar');
+  const networkKey = 'tracker-dashboard-sidebar-network';
+  function setSidebarNetwork(network) {
+    sidebar.dataset.network = network;
+    for (const button of sidebar.querySelectorAll('.network-switch button')) {
+      button.setAttribute('aria-pressed', String(button.dataset.network === network));
+    }
+    saveViewPreference(networkKey, network);
+  }
+
+  function openIndexerForm() {
+    if (isSidebarMobile()) setSidebarHidden(true, false);
+    const select = document.querySelector('#nz-settings select[name="site"]');
+    if (currentView === 'usenet-settings' && select) select.focus();
+    else showView('usenet-settings', { focusIndexer: true });
+  }
+
+  // Un seul sous-menu à la fois pour les fiches et les deux parcours d’ajout.
   function setNavGroupOpen(name, open) {
-    const group = document.querySelector(`.nav-group[data-nav-group="${name}"]`);
-    if (group) group.classList.toggle('open', open);
+    const button = sidebar.querySelector(`[data-nav-group="${name}"]`);
+    const panel = document.getElementById(button.getAttribute('aria-controls'));
+    if (open && button.parentElement.matches('.tracker-links, #nav-sub-add-menu')) {
+      for (const other of button.parentElement.querySelectorAll(':scope > [aria-expanded=true]')) {
+        if (other !== button) setNavGroupOpen(other.dataset.navGroup, false);
+      }
+    }
+    button.setAttribute('aria-expanded', String(open));
+    panel.hidden = !open;
   }
 
-  // Clic sur le nom d'un accordéon = déplier / replier.
-  function toggleNavGroup(event, name) {
-    if (event) event.stopPropagation();
-    const group = document.querySelector(`.nav-group[data-nav-group="${name}"]`);
-    if (group) group.classList.toggle('open');
-  }
-
+  sidebar.addEventListener('click', event => {
+    const network = event.target.closest('.network-switch button');
+    if (network) setSidebarNetwork(network.dataset.network);
+    const button = event.target.closest('[data-nav-group]');
+    if (!button) return;
+    const open = button.getAttribute('aria-expanded') !== 'true';
+    setNavGroupOpen(button.dataset.navGroup, open);
+    if (open) {
+      const panel = document.getElementById(button.getAttribute('aria-controls'));
+      const target = ['config', 'notif'].includes(button.dataset.navGroup) ? panel : panel.firstElementChild;
+      target?.scrollIntoView({ block: 'nearest' });
+    }
+  });
 
   let betaNotifMode = 'auto'; // 'auto' | 'manual'
   let betaTrackerAlertId = null; // tracker sélectionné dans « par tracker »
@@ -7967,14 +8032,14 @@
 
   async function refresh() {
     const btn = document.getElementById('sidebar-run-btn');
-    if (btn) { btn.disabled = true; btn.textContent = 'Synchronisation…'; }
+    if (btn) { btn.disabled = true; btn.querySelector('span').textContent = 'Synchronisation…'; }
     try {
       await fetch('/api/refresh', { method: 'POST' });
       // Attend un peu puis recharge
       await new Promise(r => setTimeout(r, 2000));
       await loadStats();
     } finally {
-      if (btn) { btn.disabled = false; btn.textContent = '▶ Synchroniser les sites'; }
+      if (btn) { btn.disabled = false; btn.querySelector('span').textContent = 'Synchroniser les trackers'; }
     }
   }
 
@@ -8562,6 +8627,7 @@
     loadBetaSettings();
     loadBetaTorrentColumns();
     await loadBetaSettingsFromServer();
+    if (readViewPreference(networkKey) === 'usenet') setSidebarNetwork('usenet');
     loadActiveView();
     await loadPresentationMode();
     await loadProxySettings();
@@ -8571,6 +8637,8 @@
     await loadFastFetch();
     await loadApiPreferred();
     await loadTrackerDefinitionsPanel();
+    // Un lien direct peut avoir été ouvert avant la réception du catalogue.
+    if (currentView === 'trackers') revealTrackerConfig();
     getActiveGrid().innerHTML = renderSkeleton(trackerCount);
     await loadConfig();
     await loadProxyOverrides();
@@ -8656,7 +8724,7 @@
   // directement sur le contenu sans avoir à faire défiler.
   document.addEventListener('click', function (ev) {
     if (!isSidebarMobile()) return;
-    const el = ev.target && ev.target.closest ? ev.target.closest('.sidebar [data-nav], .dashboard-modes button') : null;
+    const el = ev.target && ev.target.closest ? ev.target.closest('.sidebar a[href], .dashboard-modes button') : null;
     if (el) setSidebarHidden(true, false);
   });
 

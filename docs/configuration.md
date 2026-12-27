@@ -18,7 +18,7 @@
 
 ## Cookies de session (sites à CAPTCHA / Cloudflare)
 
-Certains trackers protègent leur login par un CAPTCHA ou un challenge anti-bot (Cloudflare Turnstile…). Le navigateur headless ne peut pas les résoudre. Pour ces sites, fournissez directement un **cookie de session** : connectez-vous dans votre navigateur, exportez tous les cookies du site, puis collez-les dans **Configuration → Configurer les actifs → (le tracker) → Options avancées → Cookie de session**. Le dashboard les injecte avant chaque lecture et saute la page de login. **Les cookies doivent être créés avec la même IP de sortie que celle utilisée par ce tracker dans Tracker Dashboard** : activez donc dans votre navigateur le même proxy que celui configuré pour le tracker, ou utilisez la même connexion directe si aucun proxy ne lui est affecté. Vérifiez notamment que `cf_clearance` est présent pour les sites protégés par Cloudflare ; sinon, les sessions liées à l'IP et les cookies anti-bot seront refusés.
+Certains trackers protègent leur login par un CAPTCHA ou un challenge anti-bot (Cloudflare Turnstile…). Le navigateur headless ne peut pas les résoudre. Pour ces sites, fournissez directement un **cookie de session** : connectez-vous dans votre navigateur, exportez tous les cookies du site, puis collez-les dans **BitTorrent → Configurer les actifs → (le tracker) → Options avancées → Cookie de session**. Le dashboard les injecte avant chaque lecture et saute la page de login. **Les cookies doivent être créés avec la même IP de sortie que celle utilisée par ce tracker dans Tracker Dashboard** : activez donc dans votre navigateur le même proxy que celui configuré pour le tracker, ou utilisez la même connexion directe si aucun proxy ne lui est affecté. Vérifiez notamment que `cf_clearance` est présent pour les sites protégés par Cloudflare ; sinon, les sessions liées à l'IP et les cookies anti-bot seront refusés.
 
 Trois formats auto-détectés :
 - fichier **Netscape `cookies.txt`** ;
@@ -31,7 +31,7 @@ Le cookie est optionnel et propre à chaque tracker ; il finit par expirer, il s
 
 ## Statistiques via les API des trackers
 
-Lorsqu’une définition le permet, Tracker Dashboard peut compléter les données lues sur le site avec son API. Dans **Configuration → Configurer les actifs → (le tracker) → Options avancées**, renseignez votre **clé API personnelle**, et l’identifiant API si le site le demande, puis choisissez la source des statistiques : **Par défaut**, **API** ou **Scraping**. Une préférence globale permet de privilégier l’API quand elle est disponible.
+Lorsqu’une définition le permet, Tracker Dashboard peut compléter les données lues sur le site avec son API. Dans **BitTorrent → Configurer les actifs → (le tracker) → Options avancées**, renseignez votre **clé API personnelle**, et l’identifiant API si le site le demande, puis choisissez la source des statistiques : **Par défaut**, **API** ou **Scraping**. Une préférence globale permet de privilégier l’API quand elle est disponible.
 
 Consultez la [liste des trackers compatibles](trackers.md). Les champs disponibles dépendent du tracker. Les clés restent côté serveur et ne sont pas renvoyées en clair à l’interface.
 
@@ -50,12 +50,12 @@ Laissez le champ vide pour les trackers sans 2FA.
 
 ## Plusieurs comptes par tracker
 
-Pour suivre **plusieurs comptes sur un même site**, dupliquez un tracker : dans **Configuration → Configurer les actifs → (le tracker)**, cliquez sur **Dupliquer**. Un nouveau compte "(2)" est créé, prêt à recevoir ses identifiants.
+Pour suivre **plusieurs comptes sur un même site**, dupliquez un tracker : dans **BitTorrent → Configurer les actifs → (le tracker)**, cliquez sur **Dupliquer**. Un nouveau compte "(2)" est créé, prêt à recevoir ses identifiants.
 
 - Le duplicata reprend la **même mécanique de login** que le tracker d'origine et **hérite automatiquement** des corrections de login publiées par la suite.
 - **Identifiants, cookie, 2FA, profil navigateur, statistiques, planning et notifications sont indépendants** entre comptes.
 - **Nom d'affichage modifiable** : sur la fiche de configuration de chaque compte, champ **Nom d'affichage** + **Renommer** (ex. "C411", "C411 Alex", "C411 Ishem").
-- Dans la barre latérale ("Configurer les actifs" et "Trackers activés"), les comptes d'un même site sont **regroupés sous le nom du site**, dépliable.
+- Dans la barre latérale ("Configurer les actifs" et "Mes trackers"), les comptes d'un même site sont **regroupés sous le nom du site**, dépliable.
 - Un compte dupliqué est **supprimable** (bouton **Supprimer** sur sa fiche) ; le tracker intégré d'origine, lui, ne peut être que désactivé.
 
 ### Attribution des torrents par passkey
@@ -64,17 +64,17 @@ Quand un site a plusieurs comptes, les torrents de vos clients BitTorrent sont v
 
 ## Connexions automatiques
 
-La planification se règle dans **Configuration → Fréquence d'auto visite** :
+La planification se règle dans **Paramètres → Fréquence d'auto visite** :
 
 - **Planification globale** : trois modes — toutes les *X* heures, tous les *X* jours à heure fixe, ou certains jours de la semaine. Chaque cycle visite les trackers actifs disposant d’identifiants ou d’un cookie de session enregistré.
 - **Fréquences individuelles** : par tracker, on peut suivre la planification globale, la désactiver, ou fixer un intervalle propre (en heures).
-- **Synchroniser les sites** (bas de la barre latérale) lance un rafraîchissement manuel immédiat.
+- **Synchroniser les trackers** (bas de la barre latérale) lance un rafraîchissement manuel immédiat.
 
 En cas de timeout ponctuel non marqué comme incident, les dernières données valides restent affichées avec un indicateur, puis le dashboard retente automatiquement 3 fois toutes les 10 minutes, puis 3 fois toutes les heures, avant la prochaine connexion planifiée.
 
 ## Clients BitTorrent
 
-Dans **Configuration → Clients BitTorrent**, ajoutez un ou plusieurs clients **qBittorrent** ou **ruTorrent/rTorrent** (URL d'API, identifiants). Le dashboard agrège les torrents par hôte d'annonce et les rapproche de vos trackers, ce qui alimente la fiche de chaque tracker.
+Dans **BitTorrent → Clients BitTorrent**, ajoutez un ou plusieurs clients **qBittorrent** ou **ruTorrent/rTorrent** (URL d'API, identifiants). Le dashboard agrège les torrents par hôte d'annonce et les rapproche de vos trackers, ce qui alimente la fiche de chaque tracker.
 
 - Un lien **Ouvrir** mène à l'interface du client.
 - Chaque client a un champ **Auto (j / h)** : intervalle de rafraîchissement automatique (0 = désactivé). Les données sont aussi exposées à Prometheus (`tracker_qbit_*`).
@@ -100,7 +100,7 @@ Pour suivre les ajouts, les correspondances et les échecs, ajoutez séparément
 
 ## Notifications
 
-Configurables dans **Configuration → Notifications**, en trois volets :
+Configurables dans **Paramètres → Notifications**, en trois volets :
 
 - **Canaux** : destinations **Discord**, **Apprise**, **e-mail** ou **ntfy** (URL du serveur + sujet, identifiant/mot de passe ou jeton d’accès).
 - **Notifications globales** : échecs, succès, rétablissement après échec, statistiques, MP non lus.
@@ -120,7 +120,7 @@ Définissez **`METRICS_TOKEN`** sur le service principal et utilisez ce jeton co
 
 ## Proxies
 
-L'utilisation d'un proxy est **facultative**. Sans proxy actif, les trackers sont contactés en connexion directe, avec l'IP de sortie du conteneur (celle du serveur, ou d'un VPN si le conteneur passe déjà par un réseau Docker de type Gluetun). Activez un proxy global dans **Configuration → Proxies** pour faire sortir toutes les connexions par celui-ci, et ajoutez des overrides pour qu'un tracker donné passe par un autre proxy ou sorte en connexion directe.
+L'utilisation d'un proxy est **facultative**. Sans proxy actif, les trackers sont contactés en connexion directe, avec l'IP de sortie du conteneur (celle du serveur, ou d'un VPN si le conteneur passe déjà par un réseau Docker de type Gluetun). Activez un proxy global dans **Paramètres → Proxies** pour faire sortir toutes les connexions par celui-ci, et ajoutez des overrides pour qu'un tracker donné passe par un autre proxy ou sorte en connexion directe.
 
 Types pris en charge : **HTTP**, **HTTPS**, **SOCKS4**, **SOCKS5** et **SSH** — en proxy global comme en override par tracker.
 

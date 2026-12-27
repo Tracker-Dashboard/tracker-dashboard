@@ -18,7 +18,7 @@
 
 ## Session cookies (CAPTCHA / Cloudflare sites)
 
-Some trackers protect login with a CAPTCHA or anti-bot challenge (Cloudflare Turnstile…). A headless browser cannot solve these. For these sites, supply a **session cookie**: log in through your browser, export all cookies for the site, then paste them under **Configuration → Configure active trackers → (tracker) → Advanced options → Session cookie**. The dashboard injects them before each fetch and skips the login page. **Cookies must be created using the same outgoing IP address as that tracker uses in Tracker Dashboard**: configure your browser with the same proxy as the tracker, or use the same direct connection if no proxy is assigned. For Cloudflare-protected sites, check that `cf_clearance` is included; otherwise IP-bound sessions and anti-bot cookies will be rejected.
+Some trackers protect login with a CAPTCHA or anti-bot challenge (Cloudflare Turnstile…). A headless browser cannot solve these. For these sites, supply a **session cookie**: log in through your browser, export all cookies for the site, then paste them under **BitTorrent → Configure active trackers → (tracker) → Advanced options → Session cookie**. The dashboard injects them before each fetch and skips the login page. **Cookies must be created using the same outgoing IP address as that tracker uses in Tracker Dashboard**: configure your browser with the same proxy as the tracker, or use the same direct connection if no proxy is assigned. For Cloudflare-protected sites, check that `cf_clearance` is included; otherwise IP-bound sessions and anti-bot cookies will be rejected.
 
 Three formats are detected automatically:
 
@@ -32,7 +32,7 @@ Cookies are optional and specific to each tracker. When they expire, paste a fre
 
 ## Statistics through tracker APIs
 
-When a tracker definition supports it, Tracker Dashboard can supplement scraped data with its API. Under **Configuration → Configure active trackers → (tracker) → Advanced options**, enter your **personal API key** and API identifier if required, then choose the statistics source: **Default**, **API** or **Scraping**. A global preference can prioritize APIs when available.
+When a tracker definition supports it, Tracker Dashboard can supplement scraped data with its API. Under **BitTorrent → Configure active trackers → (tracker) → Advanced options**, enter your **personal API key** and API identifier if required, then choose the statistics source: **Default**, **API** or **Scraping**. A global preference can prioritize APIs when available.
 
 See the [tracker list](trackers.md) for API support. Available fields depend on the tracker. Keys remain on the server and are not returned to the interface in plaintext.
 
@@ -51,7 +51,7 @@ Leave the field blank for trackers without 2FA.
 
 ## Multiple accounts per tracker
 
-To track **multiple accounts on the same site**, duplicate a tracker: under **Configuration → Configure active trackers → (tracker)**, click **Duplicate**. A new "(2)" account is created, ready for its credentials.
+To track **multiple accounts on the same site**, duplicate a tracker: under **BitTorrent → Configure active trackers → (tracker)**, click **Duplicate**. A new "(2)" account is created, ready for its credentials.
 
 - The duplicate uses the **same login mechanism** as the original tracker and **automatically inherits** future login fixes.
 - **Credentials, cookies, 2FA, browser profiles, statistics, schedules and notifications are independent** between accounts.
@@ -65,17 +65,17 @@ When a site has multiple accounts, torrents from your BitTorrent clients are ass
 
 ## Automatic visits
 
-Configure schedules under **Configuration → Automatic visit frequency**:
+Configure schedules under **Settings → Auto-visit frequency**:
 
 - **Global schedule:** every *X* hours, every *X* days at a fixed time, or on selected weekdays. Each cycle visits active trackers with saved credentials or a session cookie.
 - **Individual schedules:** each tracker can follow the global schedule, disable automatic visits or use its own hourly interval.
-- **Synchronize sites** at the bottom of the sidebar starts an immediate manual refresh.
+- **Sync trackers** at the bottom of the sidebar starts an immediate manual refresh.
 
 For temporary timeouts not marked as known incidents, the latest valid data remains visible with an indicator. The dashboard automatically retries three times at ten-minute intervals, then three times at hourly intervals, before the next scheduled visit.
 
 ## BitTorrent clients
 
-Under **Configuration → BitTorrent clients**, add one or more **qBittorrent** or **ruTorrent/rTorrent** clients (API URL and credentials). The dashboard groups torrents by announce host and matches them to your trackers, populating each tracker's details.
+Under **BitTorrent → BitTorrent clients**, add one or more **qBittorrent** or **ruTorrent/rTorrent** clients (API URL and credentials). The dashboard groups torrents by announce host and matches them to your trackers, populating each tracker's details.
 
 - An **Open** link leads to the client interface.
 - Each client has an **Auto (d / h)** refresh interval (`0` disables it). Data is also exposed to Prometheus as `tracker_qbit_*`.
@@ -101,7 +101,7 @@ To track additions, matches and failures, configure the [read-only qui collector
 
 ## Notifications
 
-Under **Configuration → Notifications**, settings are split into three sections:
+Under **Settings → Notifications**, settings are split into three sections:
 
 - **Channels:** **Discord**, **Apprise**, **email** or **ntfy** destinations (server URL + topic, username/password or access token).
 - **Global notifications:** failures, successes, recovery after failure, statistics and unread private messages.
@@ -121,7 +121,7 @@ Set **`METRICS_TOKEN`** on the main service and use it as a Bearer token in Prom
 
 ## Proxies
 
-Using a proxy is **optional**. Without an active proxy, trackers are contacted directly using the container's outgoing IP (the server's, or a VPN's if the container already uses a Gluetun-style Docker network). Enable a global proxy under **Configuration → Proxies** to route every connection through it, and add overrides so that a given tracker uses another proxy or a direct connection.
+Using a proxy is **optional**. Without an active proxy, trackers are contacted directly using the container's outgoing IP (the server's, or a VPN's if the container already uses a Gluetun-style Docker network). Enable a global proxy under **Settings → Proxies** to route every connection through it, and add overrides so that a given tracker uses another proxy or a direct connection.
 
 Supported types: **HTTP**, **HTTPS**, **SOCKS4**, **SOCKS5** and **SSH**, both globally and as per-tracker overrides.
 
