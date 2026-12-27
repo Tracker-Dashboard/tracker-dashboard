@@ -12,6 +12,7 @@ Suivez le ratio, le buffer, les points bonus et les torrents en seed de vos trac
 
 ## Dernières nouveautés
 
+- **27 décembre 2026 · [Import de profils Usenet](#profils-json-locaux)** Dans "Mes indexeurs", sélectionnez un ou plusieurs fichiers JSON depuis votre appareil.
 - **27 décembre 2026 · [Catalogue Usenet](#usenet)** Dépliez **Ajouter un indexeur** pour voir les modes de connexion disponibles ou créer un indexeur personnel en mode Guidé ou Expert.
 - **27 décembre 2026 · [Menu BitTorrent et Usenet](#captures)** Dans "Mes sites", changez de réseau pour accéder à vos trackers ou à vos indexeurs. Les raccourcis et le bouton d’ajout changent, la disposition du tableau de bord reste la même.
 - **27 décembre 2026 · Assistant guidé** Le moteur choisi est conservé. Pour les trackers UNIT3D, dans "BitTorrent", cliquez sur la roue dentée à côté de "Mes trackers", sélectionnez le tracker puis dépliez "Options avancées" pour enregistrer une clé API personnelle si le site propose `/api/user`. Les anciennes fiches reconnues sont prises en charge à la lecture, sans recréation ni migration de la base. Les configurations personnalisées non reconnues restent inchangées.
@@ -111,6 +112,10 @@ Un profil peut inclure un relevé local horodaté, par exemple `"snapshot": {"at
 
 ### Profils JSON locaux
 
+Dans **Usenet > Mes indexeurs**, cliquez sur **Importer des profils JSON** et choisissez un ou plusieurs fichiers de confiance (32 Kio maximum par fichier). Chaque fichier reçoit un résultat. Le premier nouveau profil disponible est sélectionné. Cliquez sur **Ajouter** ou sur **Configurer** si Prowlarr a déjà importé le site. Vérifiez le domaine avant de saisir les accès.
+
+L’application conserve les profils dans `config/usenet/` sans redémarrage. L’import ne contacte aucun indexeur et refuse les domaines déjà présents, les profils intégrés et les relevés personnels (`snapshot`). Gardez vos identifiants dans la fiche du compte. Pour remplacer un profil, utilisez le dossier du serveur.
+
 Le champ `alias` remplace le nom et le domaine dans Usenet et les rapports d’Observabilité. Choisissez un monogramme neutre. Ce masquage dépend du fichier local et ne rend pas anonyme la base source.
 
 Un profil local peut associer les libellés de ses relevés aux jauges avec un objet facultatif `summary`. Par exemple, `"summary": {"grabUsed":"Used","grabs":"Limit","periodDays":"Window"}` reprend trois valeurs numériques. Les autres clés possibles sont `queryUsed`, `queries`, `credits` et `expiry`. Pour `expiry`, indiquez le libellé des lots datés, sans le suffixe ` · AAAA-MM-JJ`. La carte indique le solde de crédits et la prochaine expiration à partir de la date UTC du jour.
@@ -119,7 +124,7 @@ Pour un profil dynamique, remplacez `login`, `account` et `snapshot` par un obje
 
 Les champs facultatifs absents sont omis. Si l’écart entre la première et la dernière date dépasse la durée annoncée, la fiche signale cette durée une seule fois et conserve chaque date fournie par le site.
 
-Déposez un fichier par indexeur dans `config/usenet/` sur le serveur et actualisez l’onglet. Exemple fictif pour un indexeur configuré dans Prowlarr
+Vous pouvez aussi déposer un fichier par indexeur dans `config/usenet/` sur le serveur et actualiser l’onglet. Exemple fictif pour un indexeur configuré dans Prowlarr
 
 ```json
 {

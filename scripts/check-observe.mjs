@@ -431,6 +431,9 @@ try {
   assert.deepEqual(await api('usenet', { days: 7 }), { presentation: true });
   assert.deepEqual(await api('usenetSettings'), { presentation: true });
   assert.deepEqual(await api('usenetIcons'), { ok: false });
+  const profile = { version: 1, name: 'Sample', host: 'sample.invalid', monogram: 'SA' };
+  const upload = (p) => api('usenetImport', { profile: JSON.stringify(p), filename: '../ignored.json' });
+  assert.deepEqual(await upload(profile), { ok: false });
   const personal = { profile: { name: 'Custom', host: 'newznab.invalid', apiOnly: true, api: '/api' } };
   assert.deepEqual(await api('usenetCreate', personal), { ok: false });
   setJsonSetting('presentationMode', { enabled: false });
@@ -439,7 +442,35 @@ try {
   const indexer = (await api('usenet', { days: 7 })).rows.find((row) => row.key === indexerKey);
   assert.equal(indexer.sync.apiOnly, true);
   assert.equal(indexer.sync.apiSupported, true);
+  assert.deepEqual(await upload({ ...profile, host: personal.profile.host }), { error: 'duplicate' });
   assert.deepEqual(await api('usenetToggle', { id: indexerKey.slice(4), enabled: false }), { ok: true });
+  assert.ok(Array.isArray((await api('usenet', { days: 7 })).rows));
+  for (const extra of [
+    { host: 'https://example.invalid' }, { host: '127.0.0.1' }, { host: 'host.local' }, { login: '/../file' },
+    { password: 'forbidden' }, { defaults: { cookie: 'forbidden' } },
+    { layout: { route: '/me', cookie: 'session', ready: 'p', fields: [{ label: 'Count', selector: 'p', value: 'forbidden' }] } },
+  ]) assert.deepEqual(await upload({ ...profile, ...extra }), { error: 'invalid' });
+  assert.deepEqual(await api('usenetImport', { profile: '{' }), { error: 'invalid' });
+  assert.deepEqual(await api('usenetImport', { profile: JSON.stringify(profile) + ' '.repeat(32768) }), { error: 'invalid' });
+  const snapshot = { at: '2026-01-01T12:00:00Z', fields: [{ label: 'Private', value: '42' }] };
+  assert.deepEqual(await upload({ ...profile, snapshot }), { error: 'snapshot' });
+  assert.deepEqual(await upload({ ...profile, host: 'nzbfinder.ws' }), { error: 'duplicate' });
+  const dir = 'config/usenet';
+  assert.deepEqual(fs.readdirSync(dir), []);
+  const imported = await upload(profile);
+  assert.match(imported.id, /^local-[a-f0-9]{24}$/);
+  assert.equal(imported.ok, true);
+  assert.deepEqual(await upload({ ...profile, host: 'SAMPLE.invalid', name: 'Replacement' }), { error: 'duplicate' });
+  const file = dir + '/' + imported.id + '.json';
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), profile);
+  assert.equal(fs.existsSync('config/ignored.json'), false);
+  assert.ok((await api('usenetSettings')).options.some((p) => p.id === imported.id && !p.added));
+  assert.deepEqual(await api('usenetToggle', { id: imported.id, enabled: true }), { ok: true });
+  assert.ok((await api('usenetSettings')).active.some((p) => p.name === profile.name));
+  await api('usenetToggle', { id: imported.id, enabled: false });
+  for (let i = 1; i < 100; i++) fs.writeFileSync(dir + '/' + i + '.json', '{}');
+  assert.deepEqual(await upload({ ...profile, host: 'extra.invalid' }), { error: 'limit' });
+  for (const name of fs.readdirSync(dir)) fs.unlinkSync(path.join(dir, name));
   const url = 'http://10.100.100.100';
   const service = {
     type: 'qui',

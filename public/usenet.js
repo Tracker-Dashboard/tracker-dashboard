@@ -1031,7 +1031,7 @@
     render();
   }
   let settingsVersion = 0;
-  async function settings(focusIndexer = false) {
+  async function settings(focusIndexer = false, report = null) {
     const request = ++settingsVersion;
     config.textContent = tr('Chargement…', 'Loading…');
     try {
@@ -1045,12 +1045,18 @@
       config.innerHTML = `<div class="stack">
         <div class="between"><h2>${tr('Indexeurs Usenet', 'Usenet indexers')}</h2><a href="#/usenet">${tr('Voir les cartes', 'View cards')} →</a></div>
         <div class="panel stack">
-          <h3 tabindex="-1">${tr('Ajouter un indexeur', 'Add an indexer')}</h3>
+          <div class="between"><h3 tabindex="-1">${tr('Ajouter un indexeur', 'Add an indexer')}</h3>
+            <a href="#/observe" data-sources>${tr('Collecteurs', 'Collectors')} ↗</a></div>
           <p>${tr('Les indexeurs Prowlarr sont importés automatiquement. Ajoute ici un compte autonome pour suivre son abonnement sans historique de recherches.', 'Prowlarr indexers appear automatically. Add a standalone account here to track a subscription without search history.')}</p>
           ${options.length ? `<form class="row"><select name="site" aria-label="${tr('Indexeur', 'Indexer')}">${options.map((o) => `<option value="${escape(o.id)}">${escape(o.name)}</option>`).join('')}</select><button class="cta">${tr('Ajouter', 'Add')}</button></form>` : tr('Tous les indexeurs disponibles sont déjà présents.', 'All available indexers have been added.')}
           ${options.length ? '<small class="row" data-methods aria-live="polite"></small>' : ''}
           <div class="row">${tr('Indexeur personnel', 'Custom indexer')} · <a href="#/add-indexer/guided">${tr('Guidé', 'Guided')}</a> · <a href="#/add-indexer/expert">Expert</a></div>
-          <small>${tr('Tu peux aussi ajouter un profil JSON dans config/usenet ou utiliser', 'You can also add a JSON profile to config/usenet or use')} <a href="#/observe" data-sources>${tr('les collecteurs', 'collectors')}</a>.</small>
+          <div class="row">
+            <button type="button" data-import-profiles>${tr('Importer des profils JSON', 'Import JSON profiles')}</button>
+            <input type="file" accept=".json,application/json" multiple hidden data-profile-files>
+            <small>${tr('Un fichier par site, 32 Kio maximum. Utilise uniquement des profils de confiance sans identifiants.', 'One file per site, up to 32 KiB. Only use trusted profiles without credentials.')}</small>
+          </div>
+          <div data-import-result aria-live="polite" hidden></div>
           ${data.invalid ? `<strong class="warn">${tr('Profils invalides', 'Invalid profiles')} · ${data.invalid}</strong>` : ''}
         </div>
         <div class="panel stack">
@@ -1067,9 +1073,10 @@
             )
             .join('')}
         </div><span role="status"></span></div>`;
+      const first = report?.ids.find((id) => options.some((o) => o.id === id));
       const select = config.querySelector('select[name="site"]');
       if (select) {
-        if (focusIndexer) select.value = focusIndexer;
+        if (first || focusIndexer) select.value = first || focusIndexer;
         select.required = true;
         select.onchange = () => {
           const choice = options.find((o) => o.id === select.value);
@@ -1077,6 +1084,12 @@
             tr('Cet indexeur est déjà ajouté. Choisis un autre site.', 'Already added. Choose another site.');
         };
         select.onchange();
+      }
+      if (report) {
+        const result = config.querySelector('[data-import-result]');
+        result.hidden = false;
+        result.textContent = report.messages.join('\n');
+        (first ? select : config.querySelector('[data-import-profiles]')).focus();
       }
       if (focusIndexer && config.closest('.tab-view.active')) {
         const target = config.querySelector('select[name="site"]') || config.querySelector('h3');
@@ -1108,6 +1121,63 @@
       button.disabled = false;
     }
   }
+  config.addEventListener('change', async (event) => {
+    const input = event.target;
+    if (!input.matches('[data-profile-files]') || !input.files.length) return;
+    const files = Array.from(input.files);
+    input.value = '';
+    const button = config.querySelector('[data-import-profiles]');
+    const status = config.querySelector('[data-import-result]');
+    status.hidden = false;
+    if (files.length > 100) {
+      status.textContent = tr('Sélectionne 100 fichiers au maximum.', 'Select up to 100 files.');
+      return;
+    }
+    const errors = {
+      invalid: tr('Profil JSON invalide.', 'Invalid JSON profile.'),
+      snapshot: tr('Relevé personnel détecté. Retire le bloc "snapshot".', 'Personal data detected. Remove the "snapshot" block.'),
+      duplicate: tr('Site déjà présent. Aucun remplacement.', 'Site already present. Nothing replaced.'),
+      limit: tr('Limite de 100 profils atteinte.', '100-profile limit reached.'),
+      storage: tr('Écriture impossible dans config/usenet. Vérifie les permissions.', 'Cannot write to config/usenet. Check permissions.'),
+    };
+    const report = { ids: [], messages: [] };
+    button.disabled = true;
+    for (const file of files) {
+      if (!input.isConnected) return;
+      status.textContent = tr('Import en cours…', 'Importing…');
+      let message;
+      try {
+        if (!/\.json$/i.test(file.name) || file.size > 32768) {
+          message = tr('Fichier .json de 32 Kio maximum requis.', 'Select a .json file up to 32 KiB.');
+        } else {
+          const profile = await file.text();
+          // Keep personal snapshots on the device. The server validates every upload independently.
+          const parsed = JSON.parse(profile);
+          const response = parsed && Object.hasOwn(parsed, 'snapshot')
+            ? { error: 'snapshot' }
+            : await api('usenetImport', { profile });
+          if (response.ok) {
+            report.ids.push(response.id);
+            message = tr('Profil importé.', 'Profile imported.');
+          } else message = errors[response.error] || errors.invalid;
+        }
+      } catch (error) {
+        message = error instanceof SyntaxError ? errors.invalid : tr('Import impossible. Vérifie la connexion.', 'Import failed. Check your connection.');
+      }
+      report.messages.push(file.name + ' · ' + message);
+    }
+    if (report.ids.length) {
+      report.messages.push(tr('Clique sur "Ajouter" ou sur "Configurer" pour un indexeur déjà actif.', 'Click "Add" or "Configure" for an active indexer.'));
+    }
+    if (!input.isConnected) return;
+    if (report.ids.length) {
+      if (!catalog.hidden) loadCatalog();
+      await settings(false, report);
+    } else {
+      status.textContent = report.messages.join('\n');
+      button.disabled = false;
+    }
+  });
   config.addEventListener('submit', (e) => {
     e.preventDefault();
     toggleSite(new FormData(e.target).get('site'), true, e.target.querySelector('button'));
@@ -1116,6 +1186,7 @@
     if (e.target.closest('[data-sources]')) window.tdObserve.selectPanel('settings');
     const button = e.target.closest('button');
     if (!button) return;
+    if (button.hasAttribute('data-import-profiles')) config.querySelector('[data-profile-files]').click();
     if (button.dataset.configure) showAccount(button.dataset.configure);
     if (
       button.dataset.remove &&
