@@ -12,6 +12,7 @@ Track your ratio, buffer, bonus points and seeding torrents across BitTorrent tr
 
 ## Recent updates
 
+- **27 December 2026 · [Usenet login](#usenet)** Test web credentials without re-entering the API key. The card changes only when you click **Save**.
 - **27 December 2026 · [Usenet profile import](#local-json-profiles)** In "My indexers", select one or more JSON files from your device.
 - **27 December 2026 · [Usenet catalog](#usenet)** Expand **Add an indexer** to see available login methods or create a custom indexer in Guided or Expert mode.
 - **27 December 2026 · [BitTorrent and Usenet sidebar](#screenshots)** Switch networks under "My sites" to access your trackers or indexers. The switch changes the shortcuts and the Add button. Your dashboard keeps its layout.
@@ -79,7 +80,14 @@ For a site outside the catalog, open **Custom indexer**.
 - **Guided** asks for the name and HTTPS domain, then the login method. Review the details before creating the card.
 - **Expert** also lets you combine a web session and API on the same domain and specify the exact sign-out button text. Enter paths such as `/login` or `/api` without keys or query strings.
 
-Enter credentials on the card and click **Save and test**. With credentials, Tracker Dashboard tries to log in again when a session expires. The form must accept a simple POST with `username` (or `email` in email mode) and `password`. For CAPTCHA or two-factor authentication, use a session obtained manually. API quotas require an `apilimits` response. Each API check uses one search.
+Under **My indexers > Configure > Login and sync**, enter only the credentials you want to add or replace.
+
+1. Click **Test connection**. To verify auto-login, enter both username and password and leave the cookie blank. If an API key is already saved, leave its field blank to keep it. This web login test uses no API searches.
+2. After a successful test, check the daily sync setting and click **Save** within five minutes. Saving reuses the test result without contacting the indexer again. Changing credentials requires another test.
+
+A failed test or leaving the form without saving keeps the card unchanged. To replace just the API key, enter the new key and leave the web fields blank. **Clear credentials** removes all credentials from the card after confirmation.
+
+With credentials, Tracker Dashboard tries to log in again when a session expires. The form must accept a simple POST with `username` (or `email` in email mode) and `password`. For CAPTCHA or two-factor authentication, use a session obtained manually. API quotas require an `apilimits` response. Each API check uses one search.
 
 Manage standalone accounts without Prowlarr search history in **My indexers**. Removing an account clears its credentials, saved subscription and any custom definition created in the interface. Local JSON files remain in place. Manage imported indexers in Prowlarr.
 
@@ -99,7 +107,7 @@ Enable SABnzbd to track completions. Estimated cost divides the prorated annual 
 
 Web logins and direct Usenet indexer API requests require the global Tracker Dashboard proxy. You can use the Gluetun HTTP proxy. If the proxy is disabled or unavailable, sync fails without a direct connection.
 
-Check the domain shown on each supported card before entering credentials. Secrets are encrypted with the local `config/observe.key` key. Back it up with the database and restrict dashboard access. New credentials replace the previous set after a successful test. Optional daily sync pauses on the first failure. If the entire sync fails, the card keeps the last reading and its original date. Opening the tab does not sync accounts. Missing logos may be fetched through the proxy. Presentation mode hides accounts in both the Usenet and combined views.
+Check the domain shown on each supported card before entering credentials. Secrets are encrypted with the local `config/observe.key` key. Back it up with the database and restrict dashboard access. Optional daily sync pauses on the first failure. If the entire sync fails, the card keeps the last reading and its original date. Opening the tab does not sync accounts. Missing logos may be fetched through the proxy. Presentation mode hides accounts in both the Usenet and combined views.
 
 - **Quotas**. Tabula Rasa, NZBFinder and Usenet Crawler may report API and NZB limits and usage through [Newznab](https://newznab.readthedocs.io/en/latest/misc/api.html). Enter the site API key separately to enable this feature. Each sync uses one search. Tracker Dashboard reads the NZBFinder and Usenet Crawler web profiles after this search, so they may already include it. Meters, balances and alerts use the web profile for each complete quota and fall back to the API for missing quotas. Site counters reflect the last sync and appear separately from Prowlarr estimates. Tracker Dashboard does not read the Prowlarr database.
 - **Web session**. Cards display recognized fields from authenticated HTML. Prowlarr can also supply a configured VIP expiry. Manual entries take precedence. NZBPlanet and Usenet Crawler support simple form login. Use your account email address for Usenet Crawler. NZBPlanet keeps sidebar counters and the membership badge if the profile is unavailable. For both sites, the collector spaces out requests. A temporary 503 may trigger one extra profile read without resubmitting the login form. The card reports HTTP errors and any manual verification required. Other built-in sites use a session cookie. Interactive checks require manual input. Tabula Rasa uses the Newznab API key only. No cookie is required.

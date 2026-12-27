@@ -449,3 +449,14 @@
 .nz-editor [hidden], .nz-editor [role=alert]:empty {
   display: none;
 }
+
+#usenet .nz-connection-actions button {
+  flex: 1 1 auto;
+}
+#usenet .nz-connection-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+#usenet form[data-host] [role=status]:empty {
+  display: none;
+}

@@ -291,9 +291,11 @@ export function install(app: Express, notify: (count: number) => Promise<void>) 
           return res.json(createIndexer(b.profile));
         case 'usenetIcons':
           return res.json(await refreshIndexerIcons(b.force===true));
+        case 'usenetTest':
+          return res.json(await accountAction(b));
         case 'usenetToggle':
         case 'usenetSchedule':
-        case 'usenetConfigure':
+        case 'usenetSave':
         case 'usenetSync':
         case 'usenetForget':
         case 'usenetTriboo':

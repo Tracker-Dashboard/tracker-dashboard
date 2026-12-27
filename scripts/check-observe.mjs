@@ -431,6 +431,8 @@ try {
   assert.deepEqual(await api('usenet', { days: 7 }), { presentation: true });
   assert.deepEqual(await api('usenetSettings'), { presentation: true });
   assert.deepEqual(await api('usenetIcons'), { ok: false });
+  assert.deepEqual(await api('usenetTest'), { ok: false });
+  assert.deepEqual(await api('usenetSave'), { ok: false });
   const profile = { version: 1, name: 'Sample', host: 'sample.invalid', monogram: 'SA' };
   const upload = (p) => api('usenetImport', { profile: JSON.stringify(p), filename: '../ignored.json' });
   assert.deepEqual(await upload(profile), { ok: false });

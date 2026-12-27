@@ -129,12 +129,18 @@
     <details><summary>${tr('Connexion et synchronisation', 'Login and sync')} · ${escape(s.host)}</summary>
     <form class="stack" autocomplete="off" data-host="${escape(s.target ?? s.host)}" data-key="${escape(r.key)}">
     ${s.sessionOnly ? `<small>${tr('Proxy obligatoire. Valide la vérification manuelle de Triboo puis renseigne uniquement PHPSESSID=…', 'Proxy required. Complete the manual Triboo check then enter only PHPSESSID=…')}</small>` : `<small>${tr('Proxy global obligatoire pour la connexion et les appels API.', 'Global proxy required for login and API requests.')}</small>`}
-    ${s.apiSupported ? `<small>${tr('Une synchronisation par clé API consomme une recherche.', 'Each API sync uses one search.')}</small>${field('apiKey', tr('Clé API', 'API key'))}` : ''}
+    ${s.apiSupported ? `${field('apiKey', s.apiKeySaved ? tr('Remplacer la clé API', 'Replace API key') : tr('Clé API', 'API key'))}
+    ${s.apiKeySaved ? `<small class="good" data-api-saved>${tr('Clé API enregistrée. Laisse ce champ vide pour la conserver.', 'API key saved. Leave this field blank to keep it.')}</small>` : ''}
+    <small>${tr('Tester une clé API consomme une recherche.', 'Testing an API key uses one search.')}</small>` : ''}
     ${s.form ? `<small>${tr('Les identifiants permettent une reconnexion automatique si la session expire.', 'Credentials allow automatic login when the session expires.')}</small><div class="fields">${field('username', s.emailLogin ? tr('Adresse e-mail', 'Email address') : tr('Identifiant', 'Username'), s.emailLogin ? 'email' : 'text')}${field('password', tr('Mot de passe', 'Password'))}</div>` : ''}
     ${s.apiOnly ? '' : field('cookie', s.rendered ? tr('Valeur du cookie de session', 'Session cookie value') : tr('Cookie de session', 'Session cookie'))}
-    <label class="row"><input type="checkbox" name="auto">${tr('Synchroniser chaque jour. Arrêt en cas d’échec.', 'Sync daily. Stop on failure.')}</label>
-    <small>${tr('Un test réussi remplace tous les accès de cette fiche. Les champs laissés vides seront effacés.', 'A successful test replaces all credentials on this card. Blank fields will be cleared.')}</small>
-    <button class="cta">${tr('Enregistrer et tester', 'Save and test')}</button><span role="status"></span></form>
+    <label class="row"><input type="checkbox" name="auto" ${s.auto ? 'checked' : ''}>${tr('Synchroniser chaque jour. Arrêt en cas d’échec.', 'Sync daily. Stop on failure.')}</label>
+    <small>${tr('Seuls les accès saisis sont testés. Les autres sont conservés.', 'Only the credentials you enter are tested. Other credentials are kept.')}</small>
+    <div class="row nz-connection-actions">
+      <button type="submit" data-test-login>${tr('Tester la connexion', 'Test connection')}</button>
+      <button type="submit" class="cta" data-save-login disabled>${tr('Enregistrer', 'Save')}</button>
+    </div>
+    <small role="status"></small></form>
     </details><span role="status"></span></div>`;
   }
   function editor(row) {
@@ -657,26 +663,88 @@
     }
     if (target?.dataset.panel) window.tdObserve.selectPanel(target.dataset.panel);
   });
+  const validated = new WeakMap();
+  function resetTest(form, message = '') {
+    clearTimeout(validated.get(form)?.timer);
+    validated.delete(form);
+    form.querySelector('[data-save-login]').disabled = true;
+    const status = form.querySelector('[role=status]');
+    status.className = '';
+    status.textContent = message;
+  }
+  root.addEventListener('input', (e) => {
+    const form = e.target.closest('form[data-host]');
+    if (form && e.target.name !== 'auto') resetTest(form);
+  });
+  async function submitConnection(form, save) {
+    const testButton = form.querySelector('[data-test-login]');
+    if (testButton.disabled) return;
+    const { key, host } = form.dataset;
+    const { auto, ...login } = Object.fromEntries(new FormData(form));
+    const status = form.querySelector('[role=status]');
+    const token = validated.get(form)?.token;
+    resetTest(form);
+    if (save && !token) return;
+    if (!save) {
+      if (!Object.values(login).some((value) => value.trim()))
+        return resetTest(form, tr('Saisis les accès à tester.', 'Enter credentials to test.'));
+      if (!!login.username?.trim() !== !!login.password)
+        return resetTest(form, tr('Renseigne l’identifiant et le mot de passe ensemble.', 'Enter both username and password.'));
+      if (login.username?.trim() && login.cookie?.trim())
+        return resetTest(form, tr('Teste les identifiants ou le cookie séparément.', 'Test credentials or the cookie separately.'));
+    }
+    const inputs = form.querySelectorAll('input');
+    testButton.disabled = true;
+    for (const field of inputs) field.disabled = true;
+    status.textContent = save ? tr('Enregistrement…', 'Saving…') : tr('Test en cours…', 'Testing…');
+    try {
+      if (save) {
+        await api('usenetSave', { key, host, token, auto: !!auto });
+        form.reset();
+        if (form.isConnected) {
+          await open();
+          const saved = root.querySelector('form[data-host]');
+          if (saved?.dataset.key === key) {
+            saved.closest('details').open = true;
+            resetTest(saved, tr('Accès enregistrés.', 'Credentials saved.'));
+          }
+        }
+        return;
+      }
+      const result = await api('usenetTest', { key, host, login });
+      if (!result.token || !(result.expiresIn > 0)) throw Error();
+      if (!form.isConnected) return;
+      const timer = setTimeout(() => {
+        resetTest(form, tr('Test expiré. Relance le test.', 'Test expired. Test again.'));
+      }, result.expiresIn);
+      validated.set(form, { token: result.token, timer });
+      form.querySelector('[data-save-login]').disabled = false;
+      status.className = 'good';
+      status.textContent = tr('Test réussi. Tu as 5 minutes pour enregistrer.', 'Test passed. Save within 5 minutes.');
+    } catch {
+      status.className = 'warn';
+      status.textContent = save
+        ? tr('Enregistrement impossible. Relance le test.', 'Unable to save. Test again.')
+        : tr('Test échoué. Vérifie les accès et le proxy. Configuration inchangée.',
+             'Test failed. Check credentials and proxy. Configuration unchanged.');
+    } finally {
+      testButton.disabled = false;
+      for (const field of inputs) field.disabled = false;
+    }
+  }
   root.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const form = e.target,
-      account = {};
-    if (!form.dataset.host)
-      for (const [k, v] of new FormData(form))
-        if (v.trim()) account[k] = ['plan', 'expires'].includes(k) ? v.trim() : Number(v);
+    const form = e.target;
+    if (form.dataset.host) return submitConnection(form, e.submitter?.hasAttribute('data-save-login'));
+    const account = {};
+    for (const [k, v] of new FormData(form))
+      if (v.trim()) account[k] = ['plan', 'expires'].includes(k) ? v.trim() : Number(v);
     form.querySelector('button').disabled = true;
     try {
-      if (form.dataset.host) {
-        const { auto, ...login } = Object.fromEntries(new FormData(form));
-        await api('usenetConfigure', { key: form.dataset.key, host: form.dataset.host, auto: !!auto, login });
-        form.reset();
-      } else await api('usenetAccount', { key: form.dataset.key, account });
+      await api('usenetAccount', { key: form.dataset.key, account });
       if (form.isConnected) await open();
     } catch {
-      form.querySelector('[role=status]').textContent = form.dataset.host
-        ? tr('Test échoué. Vérifie les accès et le proxy. Configuration inchangée.',
-             'Test failed. Check credentials and proxy. Configuration unchanged.')
-        : tr('Enregistrement impossible. Vérifie les champs.', 'Save failed. Check the fields.');
+      form.querySelector('[role=status]').textContent = tr('Enregistrement impossible. Vérifie les champs.', 'Save failed. Check the fields.');
       form.querySelector('button').disabled = false;
     }
   });

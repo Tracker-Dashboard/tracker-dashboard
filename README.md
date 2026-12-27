@@ -12,6 +12,7 @@ Suivez le ratio, le buffer, les points bonus et les torrents en seed de vos trac
 
 ## Dernières nouveautés
 
+- **27 décembre 2026 · [Connexion Usenet](#usenet)** Testez les identifiants web sans ressaisir la clé API. La fiche change uniquement quand vous cliquez sur **Enregistrer**.
 - **27 décembre 2026 · [Import de profils Usenet](#profils-json-locaux)** Dans "Mes indexeurs", sélectionnez un ou plusieurs fichiers JSON depuis votre appareil.
 - **27 décembre 2026 · [Catalogue Usenet](#usenet)** Dépliez **Ajouter un indexeur** pour voir les modes de connexion disponibles ou créer un indexeur personnel en mode Guidé ou Expert.
 - **27 décembre 2026 · [Menu BitTorrent et Usenet](#captures)** Dans "Mes sites", changez de réseau pour accéder à vos trackers ou à vos indexeurs. Les raccourcis et le bouton d’ajout changent, la disposition du tableau de bord reste la même.
@@ -79,7 +80,14 @@ Pour un site absent du catalogue, ouvrez **Indexeur personnel**.
 - **Guidé** vous demande le nom et le domaine HTTPS, puis le mode de connexion. Vérifiez le récapitulatif avant de créer la fiche.
 - **Expert** permet aussi de combiner une session web et une API sur le même domaine et de préciser le texte exact du bouton de déconnexion. Indiquez des chemins comme `/login` ou `/api`, sans clé ni paramètres.
 
-Saisissez les accès sur la fiche et cliquez sur **Enregistrer et tester**. Avec des identifiants, Tracker Dashboard tente de se reconnecter si la session expire. Le formulaire doit accepter une requête POST simple avec `username` ou `email` en mode e-mail et `password`. En présence d’un CAPTCHA ou d’une double authentification, utilisez une session obtenue manuellement. Pour les quotas API, le site doit renvoyer `apilimits`. Chaque relevé API consomme une recherche.
+Dans **Mes indexeurs > Configurer > Connexion et synchronisation**, saisissez uniquement les accès à ajouter ou à remplacer.
+
+1. Cliquez sur **Tester la connexion**. Pour vérifier la connexion automatique, renseignez l’identifiant et le mot de passe ensemble et laissez le cookie vide. Si une clé API est déjà enregistrée, laissez son champ vide pour la conserver. Le test web ne consomme alors aucune recherche API.
+2. Après un test réussi, vérifiez l’option de synchronisation quotidienne et cliquez sur **Enregistrer** dans les cinq minutes. L’enregistrement réutilise le résultat du test sans contacter à nouveau l’indexeur. Une modification des accès nécessite un nouveau test.
+
+La fiche reste inchangée en cas d’échec ou si vous quittez le formulaire sans enregistrer. Pour remplacer uniquement la clé API, saisissez la nouvelle clé et laissez les champs web vides. **Effacer les accès** supprime tous les accès de cette fiche après confirmation.
+
+Avec des identifiants, Tracker Dashboard tente de se reconnecter si la session expire. Le formulaire doit accepter une requête POST simple avec `username` ou `email` en mode e-mail et `password`. En présence d’un CAPTCHA ou d’une double authentification, utilisez une session obtenue manuellement. Pour les quotas API, le site doit renvoyer `apilimits`. Chaque relevé API consomme une recherche.
 
 Dans **Mes indexeurs**, gérez les comptes autonomes sans historique de recherches Prowlarr. Retirer un compte efface ses accès, son abonnement enregistré et, le cas échéant, la définition personnelle créée dans l’interface. Les fichiers JSON restent en place. Gérez les indexeurs importés dans Prowlarr.
 
@@ -99,7 +107,7 @@ Activez aussi SABnzbd pour suivre les téléchargements terminés. Le coût esti
 
 Les connexions web et les appels API directs aux indexeurs Usenet exigent le proxy global de Tracker Dashboard. Configurez par exemple le proxy HTTP de Gluetun. Si le proxy est désactivé ou indisponible, la synchronisation échoue sans connexion directe.
 
-Dans chaque fiche compatible, vérifiez le domaine indiqué avant de saisir les accès. Les secrets sont chiffrés avec la clé locale `config/observe.key`. Sauvegardez-la avec la base et protégez l’accès à l’interface. Un nouveau jeu d’accès remplace le précédent après un test réussi. La synchronisation quotidienne facultative s’arrête au premier échec. Si la collecte échoue entièrement, la fiche conserve le dernier relevé et sa date. Ouvrir l’onglet ne lance aucune synchronisation de compte. Les logos manquants peuvent être récupérés via le proxy. Le mode présentation masque les comptes dans les vues Usenet et mixtes.
+Dans chaque fiche compatible, vérifiez le domaine indiqué avant de saisir les accès. Les secrets sont chiffrés avec la clé locale `config/observe.key`. Sauvegardez-la avec la base et protégez l’accès à l’interface. La synchronisation quotidienne facultative s’arrête au premier échec. Si la collecte échoue entièrement, la fiche conserve le dernier relevé et sa date. Ouvrir l’onglet ne lance aucune synchronisation de compte. Les logos manquants peuvent être récupérés via le proxy. Le mode présentation masque les comptes dans les vues Usenet et mixtes.
 
 - **Quotas**. Tabula Rasa, NZBFinder et Usenet Crawler peuvent renvoyer les limites et la consommation API et NZB dans [Newznab](https://newznab.readthedocs.io/en/latest/misc/api.html). Saisissez séparément la clé du site pour activer cette lecture. Chaque synchronisation consomme une recherche. Pour NZBFinder et Usenet Crawler, le profil web est lu après cette recherche et peut donc déjà la compter. Les jauges, les soldes et les alertes privilégient le profil pour chaque quota complet et utilisent l’API à défaut. Les valeurs du site datent du dernier relevé et restent séparées des estimations Prowlarr. Tracker Dashboard ne lit pas la base de Prowlarr.
 - **Session web**. Les fiches affichent les données reconnues dans le HTML d’une session valide. Prowlarr peut aussi fournir une échéance VIP configurée. La saisie manuelle reste prioritaire. NZBPlanet et Usenet Crawler proposent une reconnexion par formulaire simple. Usenet Crawler demande l’adresse e-mail du compte. NZBPlanet conserve les compteurs et le badge de la barre latérale si le profil est indisponible. Pour ces deux sites, le collecteur espace les requêtes. En cas de 503 temporaire, il peut relire le profil une fois, sans renvoyer le formulaire. La fiche signale les erreurs HTTP et les éventuelles vérifications manuelles. Les autres sites intégrés fonctionnent par cookie. Une vérification interactive exige une intervention manuelle. Tabula Rasa utilise uniquement la clé API Newznab. Aucun cookie à saisir.

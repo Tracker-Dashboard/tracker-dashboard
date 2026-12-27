@@ -5,6 +5,8 @@ import {
   accountTarget,
   changeSchedule,
   configureAccount,
+  testAccount,
+  saveAccount,
   forgetAccount,
   info,
   siteFor,
@@ -475,6 +477,12 @@ export async function accountAction(b: any) {
   const site = c.personal ?? siteFor(c.host || '', profileFor(profiles().items, c.host || '', c.name));
   requireValid(site && c.enabled && !c.disabled && !(Number(c.until) > Date.now()));
   if (b.action === 'usenetSchedule') return changeSchedule(c.key, site, b.auto);
+  if (b.action === 'usenetTest' || b.action === 'usenetSave') {
+    requireValid(b.host === accountTarget(site));
+    if (b.action === 'usenetTest') return testAccount(c.key, site, b.login);
+    requireValid(b.login === undefined);
+    return saveAccount(c.key, site, b.token, b.auto);
+  }
   if (b.action === 'usenetConfigure') {
     requireValid(b.host === accountTarget(site));
     return configureAccount(c.key, site, b.login, b.auto, () =>
