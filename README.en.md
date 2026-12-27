@@ -56,7 +56,7 @@ Of the [79 built-in trackers](docs/trackers.md), 27 offer an API option for stat
 
 [BitTorrent sidebar](screens/menu-bittorrent-en.png) · [Usenet sidebar](screens/menu-usenet-en.png)
 
-In **BitTorrent**, open **My trackers** for account details or use the gear next to it to configure active trackers. **Add a tracker** offers the built-in catalog and both custom modes. **Sync trackers** only refreshes BitTorrent accounts. In **Usenet**, open **Activity and quotas** or **My indexers**. **Add an indexer** takes you straight to the site selector. Display, notifications, proxies and automatic visits are under **Settings**.
+In **BitTorrent**, open **My trackers** for account details or use the gear next to it to configure active trackers. Click **Add a tracker** to reveal the built-in catalog and the Guided and Expert modes. The chevron points down when the menu is open. **Sync trackers** only refreshes BitTorrent accounts. In **Usenet**, open **Activity and quotas** or **My indexers**. **Add an indexer** takes you straight to the site selector. Display, notifications, proxies and automatic visits are under **Settings**.
 
 [Tracker details](screens/fiche-tracker-en.png) · [Charts](screens/graphiques-en.png) · [Configuration](screens/configuration-en.png)
 
