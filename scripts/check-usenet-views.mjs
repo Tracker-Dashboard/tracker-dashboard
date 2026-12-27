@@ -107,12 +107,14 @@ const data = {
         viewport: { width, height: width > 500 ? 1050 : 880 },
       });
       page.setDefaultTimeout(3000);
+      let releaseUpload, uploads = 0;
+      const resume = new Promise((resolve) => { releaseUpload = resolve; });
       let added = false,
         presenting = false,
         empty = false;
       const errors = [];
       page.on('pageerror', (e) => errors.push(e.message));
-      await page.route('**/*', (r) => {
+      await page.route('**/*', async (r) => {
         const route = new URL(r.request().url()).pathname;
         if (
           [
@@ -153,6 +155,8 @@ const data = {
           if (presenting) return r.fulfill({ json: { presentation: true } });
           if (action === 'usenetImport') {
             assert.equal(r.request().postDataJSON().profile, '{"version":1}');
+            uploads++;
+            await resume;
             return r.fulfill({ json: { ok: true, id: 'sample' } });
           }
           if (action === 'usenetSettings')
@@ -490,11 +494,20 @@ const data = {
       await settings.locator('[data-import-profiles]').click();
       await (await chooser).setFiles([
         { name: 'sample.json', mimeType: 'application/json', buffer: Buffer.from('{"version":1}') },
+        { name: 'second.json', mimeType: 'application/json', buffer: Buffer.from('{"version":1}') },
         { name: 'snapshot.json', mimeType: 'application/json', buffer: Buffer.from('{"snapshot":{}}') },
         { name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('{') },
         { name: 'oversize.json', mimeType: 'application/json', buffer: Buffer.alloc(32769) },
       ]);
+      await settings.locator('[data-import-profiles]:disabled').waitFor();
+      await page.evaluate(() => window.tdUsenet.settings());
+      assert(await settings.locator('[data-import-profiles]').isDisabled());
+      releaseUpload();
+      await settings.locator('select:focus').waitFor();
       await settings.locator('[data-import-result]').filter({ hasText: 'oversize.json' }).waitFor();
+      assert.equal(uploads, 2);
+      assert.match(await settings.locator('[data-import-result]').innerText(), /second\.json/);
+      assert(await settings.locator('[data-import-profiles]').isEnabled());
       assert.match(await settings.locator('[data-import-result]').innerText(), lang === 'fr' ? /Profil importé/ : /Profile imported/);
       assert.match(await settings.locator('[data-import-result]').innerText(), /"snapshot"/);
       assert.equal(await settings.locator('select:focus').inputValue(), 'sample');

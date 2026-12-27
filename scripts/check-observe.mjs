@@ -457,12 +457,45 @@ try {
   assert.deepEqual(await upload({ ...profile, host: 'nzbfinder.ws' }), { error: 'duplicate' });
   const dir = 'config/usenet';
   assert.deepEqual(fs.readdirSync(dir), []);
+  // A failed write must never expose an empty or partially written profile.
+  const syncFile = fs.fsyncSync;
+  try {
+    fs.fsyncSync = () => { throw Error('simulated disk failure'); };
+    assert.deepEqual(await upload(profile), { error: 'storage' });
+  } finally {
+    fs.fsyncSync = syncFile;
+  }
+  assert.deepEqual(fs.readdirSync(dir), []);
+  const link = fs.linkSync;
+  let collision;
+  try {
+    fs.linkSync = (tmp, target) => {
+      collision = target;
+      fs.writeFileSync(target, '{', { flag: 'wx' });
+      link(tmp, target);
+    };
+    assert.deepEqual(await upload(profile), { error: 'duplicate' });
+  } finally {
+    fs.linkSync = link;
+  }
+  assert.deepEqual(await upload(profile), { error: 'duplicate' });
+  assert.equal(fs.readFileSync(collision, 'utf8'), '{');
+  fs.unlinkSync(collision);
+  assert.deepEqual(fs.readdirSync(dir), []);
+  const boundary = { ...profile, host: 'limit.invalid', logo: 'iVBORw0KGgo' };
+  boundary.logo += 'A'.repeat(32768 - Buffer.byteLength(JSON.stringify(boundary)));
+  const max = await upload(boundary);
+  assert.equal(max.ok, true);
+  assert.ok((await api('usenetSettings')).options.some((p) => p.id === max.id));
+  fs.unlinkSync(dir + '/' + max.id + '.json');
   const imported = await upload(profile);
   assert.match(imported.id, /^local-[a-f0-9]{24}$/);
   assert.equal(imported.ok, true);
   assert.deepEqual(await upload({ ...profile, host: 'SAMPLE.invalid', name: 'Replacement' }), { error: 'duplicate' });
   const file = dir + '/' + imported.id + '.json';
-  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), profile);
+  const { installationId, ...stored } = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.match(installationId, /^[0-9a-f-]{36}$/);
+  assert.deepEqual(stored, profile);
   assert.equal(fs.existsSync('config/ignored.json'), false);
   assert.ok((await api('usenetSettings')).options.some((p) => p.id === imported.id && !p.added));
   assert.deepEqual(await api('usenetToggle', { id: imported.id, enabled: true }), { ok: true });

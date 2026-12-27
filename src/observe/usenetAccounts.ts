@@ -10,6 +10,7 @@ import { ensureProxyReady, buildProxyConfig, loadProxySettings } from '../proxy.
 import { digest, open, seal, requireValid } from './transport.js';
 
 export type Site = {
+  installationId?: string;
   name?: string;
   host: string;
   api?: string;
@@ -47,6 +48,7 @@ export const integrated = [...sites].map(([host, site]) => ({
 export function siteFor(
   host: string,
   local?: {
+    installationId?: string;
     alias?: string;
     layout?: Layout;
     marker?: string;
@@ -60,6 +62,7 @@ export function siteFor(
   if (!local || host !== local.host.toLowerCase() || !/^([a-z0-9-]+\.)+[a-z]{2,63}$/.test(host)) return;
   return {
     host,
+    installationId: local.installationId,
     alias: local.alias,
     layout: local.layout,
     marker: local.marker,
@@ -92,6 +95,7 @@ export function apiValues(xml: string): Values {
 
 type Login = { username?: string; password?: string; cookie?: string; apiKey?: string };
 type State = {
+  installationId?: string;
   site: string;
   secret: string;
   auto: boolean;
@@ -109,9 +113,10 @@ type State = {
 const storage = (key: string) => 'usenet.sync.' + key;
 function state(key: string, site: Site) {
   const v = getJsonSetting<State | null>(storage(key), null);
-  return v?.site === site.host ? v : null;
+  return v?.site === site.host && v.installationId === site.installationId ? v : null;
 }
 export function accountTarget(site: Site) {
+  if (site.installationId) return digest(site.host + ':' + site.installationId);
   return site.alias ? digest(site.host) : site.host;
 }
 export function info(key: string, site: Site) {
@@ -166,6 +171,7 @@ export async function configureAccount(
     requireValid(!snapshot.webError && !snapshot.apiError && stillCurrent());
     setJsonSetting(storage(key), {
       site: site.host,
+      installationId: site.installationId,
       secret: seal(JSON.stringify(login)),
       auto,
       at: Date.now(),

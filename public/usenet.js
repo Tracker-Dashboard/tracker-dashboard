@@ -881,6 +881,7 @@
     if (button) openIndexerForm(button.dataset.indexer);
   });
   function hideProfiles() {
+    importBatch = null;
     ++catalogVersion;
     ++settingsVersion;
     for (const node of [config, catalog, ...document.querySelectorAll('.nz-editor')]) node.textContent = hiddenMessage();
@@ -1031,13 +1032,24 @@
     render();
   }
   let settingsVersion = 0;
-  async function settings(focusIndexer = false, report = null) {
+  // Settings may be redrawn while uploads are pending. Keep the batch outside the form.
+  let importBatch = null;
+  function showImportStatus() {
+    const status = config.querySelector('[data-import-result]');
+    if (!status || !importBatch) return;
+    const { running, messages } = importBatch;
+    config.querySelector('[data-import-profiles]').disabled = running;
+    status.hidden = false;
+    status.textContent = messages.concat(running ? [tr('Import en cours…', 'Importing…')] : []).join('\n');
+  }
+  async function settings(focusIndexer = false) {
     const request = ++settingsVersion;
     config.textContent = tr('Chargement…', 'Loading…');
     try {
       const data = await api('usenetSettings');
       if (request !== settingsVersion) return;
       if (data.presentation) {
+        importBatch = null;
         config.textContent = hiddenMessage();
         return;
       }
@@ -1073,10 +1085,11 @@
             )
             .join('')}
         </div><span role="status"></span></div>`;
-      const first = report?.ids.find((id) => options.some((o) => o.id === id));
+      const report = importBatch;
+      const first = report?.focus && report.ids.find((id) => options.some((o) => o.id === id));
       const select = config.querySelector('select[name="site"]');
       if (select) {
-        if (first || focusIndexer) select.value = first || focusIndexer;
+        if (focusIndexer || first) select.value = focusIndexer || first;
         select.required = true;
         select.onchange = () => {
           const choice = options.find((o) => o.id === select.value);
@@ -1085,11 +1098,10 @@
         };
         select.onchange();
       }
-      if (report) {
-        const result = config.querySelector('[data-import-result]');
-        result.hidden = false;
-        result.textContent = report.messages.join('\n');
-        (first ? select : config.querySelector('[data-import-profiles]')).focus();
+      showImportStatus();
+      if (report?.focus && config.closest('.tab-view.active')) {
+        if (!focusIndexer) (first ? select : config.querySelector('[data-import-profiles]')).focus();
+        report.focus = false;
       }
       if (focusIndexer && config.closest('.tab-view.active')) {
         const target = config.querySelector('select[name="site"]') || config.querySelector('h3');
@@ -1123,14 +1135,12 @@
   }
   config.addEventListener('change', async (event) => {
     const input = event.target;
-    if (!input.matches('[data-profile-files]') || !input.files.length) return;
+    if (!input.matches('[data-profile-files]') || !input.files.length || importBatch?.running) return;
     const files = Array.from(input.files);
     input.value = '';
-    const button = config.querySelector('[data-import-profiles]');
-    const status = config.querySelector('[data-import-result]');
-    status.hidden = false;
     if (files.length > 100) {
-      status.textContent = tr('Sélectionne 100 fichiers au maximum.', 'Select up to 100 files.');
+      importBatch = { running: false, ids: [], messages: [tr('Sélectionne 100 fichiers au maximum.', 'Select up to 100 files.')] };
+      showImportStatus();
       return;
     }
     const errors = {
@@ -1138,19 +1148,20 @@
       snapshot: tr('Relevé personnel détecté. Retire le bloc "snapshot".', 'Personal data detected. Remove the "snapshot" block.'),
       duplicate: tr('Site déjà présent. Aucun remplacement.', 'Site already present. Nothing replaced.'),
       limit: tr('Limite de 100 profils atteinte.', '100-profile limit reached.'),
-      storage: tr('Écriture impossible dans config/usenet. Vérifie les permissions.', 'Cannot write to config/usenet. Check permissions.'),
+      storage: tr('Vérifie les droits d’écriture et la prise en charge des liens physiques dans config/usenet.', 'Check write permissions and hard link support in config/usenet.'),
     };
-    const report = { ids: [], messages: [] };
-    button.disabled = true;
+    const report = { running: true, ids: [], messages: [] };
+    importBatch = report;
+    showImportStatus();
     for (const file of files) {
-      if (!input.isConnected) return;
-      status.textContent = tr('Import en cours…', 'Importing…');
+      if (importBatch !== report) return;
       let message;
       try {
         if (!/\.json$/i.test(file.name) || file.size > 32768) {
           message = tr('Fichier .json de 32 Kio maximum requis.', 'Select a .json file up to 32 KiB.');
         } else {
           const profile = await file.text();
+          if (importBatch !== report) return;
           // Keep personal snapshots on the device. The server validates every upload independently.
           const parsed = JSON.parse(profile);
           const response = parsed && Object.hasOwn(parsed, 'snapshot')
@@ -1164,19 +1175,19 @@
       } catch (error) {
         message = error instanceof SyntaxError ? errors.invalid : tr('Import impossible. Vérifie la connexion.', 'Import failed. Check your connection.');
       }
+      if (importBatch !== report) return;
       report.messages.push(file.name + ' · ' + message);
+      showImportStatus();
     }
     if (report.ids.length) {
       report.messages.push(tr('Clique sur "Ajouter" ou sur "Configurer" pour un indexeur déjà actif.', 'Click "Add" or "Configure" for an active indexer.'));
     }
-    if (!input.isConnected) return;
+    report.running = false;
     if (report.ids.length) {
+      report.focus = true;
       if (!catalog.hidden) loadCatalog();
-      await settings(false, report);
-    } else {
-      status.textContent = report.messages.join('\n');
-      button.disabled = false;
-    }
+      await settings();
+    } else showImportStatus();
   });
   config.addEventListener('submit', (e) => {
     e.preventDefault();
