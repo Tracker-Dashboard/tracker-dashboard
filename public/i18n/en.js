@@ -3,6 +3,7 @@
 // reprise dans la traduction par {1}, {2}… dans l'ordre d'apparition.
 (window.TD_I18N = window.TD_I18N || {}).en = {
   exact: {
+    "Cet identifiant existe déjà. Choisissez un autre nom dans l’assistant.": "This ID already exists. Choose a different name in the wizard.",
     "Clé de site invalide ou inconnue. Prévenez le gestionnaire du tracker.": "Invalid or unknown site key. Contact the tracker administrator.",
     "Domaine non autorisé. Vérifiez le domaine du tracker avec son gestionnaire.": "Unauthorized domain. Check the domain with the tracker administrator.",
     "Délai de validation dépassé. Vérifiez l’heure du système et réessayez.": "Verification timed out. Check the system clock and try again.",

@@ -586,6 +586,7 @@ export function sanitizeTrackerConfigInput(
       return fail(`Moteur « ${eng} » inconnu (valeurs : unit3d, gazelle, torrentleech, mam, jsonapi, other).`);
     }
     config.engine = eng as TrackerConfig['engine'];
+    if (input.explicitForm === true) config.explicitForm = true;
   }
   const byteUnit = input.dashboard?.byteUnit;
   if (byteUnit === 'binary' || byteUnit === 'decimal') {
@@ -3281,6 +3282,13 @@ export async function start(): Promise<void> {
     res.json({ ok: true, tracker: duplicate });
   });
 
+  // Un nom saisi dans l'assistant peut produire le même identifiant qu'un compte existant.
+  function guidedConflict(input: unknown, id: string): boolean {
+    return (input as { createOnly?: boolean })?.createOnly === true &&
+      listAllTrackerSummaries().some(tracker => tracker.id === id);
+  }
+  const guidedConflictMessage = 'Cet identifiant existe déjà. Choisissez un autre nom dans l’assistant.';
+
   app.post('/api/trackers', (req, res) => {
     try {
       const { config, error } = sanitizeTrackerConfigInput(req.body, { isNew: !isDefaultTracker(String(req.body?.id ?? '')) });
@@ -3294,6 +3302,7 @@ export async function start(): Promise<void> {
         return res.status(409).json({ ok: false, error: `L'identifiant « ${config.id} » est réservé à un tracker intégré. Configure-le depuis « Configurer les actifs ».` });
       }
 
+      if (guidedConflict(req.body, config.id)) return res.status(409).json({ ok: false, error: guidedConflictMessage });
       saveTrackerConfig(config);
       trackers = normalizeTrackerConfigs();
       res.json({ ok: true, tracker: config });
@@ -3315,6 +3324,7 @@ export async function start(): Promise<void> {
     const { config, error } = sanitizeTrackerConfigInput(body.config, { isNew: true });
     if (!config) return res.status(400).json({ ok: false, error });
 
+    if (guidedConflict(body.config, config.id)) return res.status(409).json({ ok: false, error: guidedConflictMessage });
     const username = typeof body.username === 'string' ? body.username.trim() : '';
     const password = typeof body.password === 'string' ? body.password : '';
     const cookie = typeof body.cookie === 'string' ? body.cookie : '';
@@ -3328,7 +3338,7 @@ export async function start(): Promise<void> {
     }
 
     // Snapshot de l'état existant pour restauration.
-    const existing = loadTrackerConfigsFromDb().find(t => t.id === config.id) ?? null;
+    const existing = loadRawTrackerConfigsFromDb().find(t => t.id === config.id) ?? null;
     const prevCookie = getTrackerCookie(config.id);
     const prevTotp = getTrackerTotpSecret(config.id);
     const prevCreds = getTrackerCredentials(config.id);
@@ -3341,10 +3351,11 @@ export async function start(): Promise<void> {
       invalidateSession(config.id);
 
       const stat = await fetchTracker(
-        { ...config, enabled: true },
+        applyEnginePreset({ ...config, enabled: true }),
         { username, password },
       );
       const fields = stat.fields ?? {};
+      if (stat.loginError) return res.json({ ok: false, error: stat.loginError });
       if (stat.status !== 'ok' || Object.keys(fields).length === 0) {
         return res.status(200).json({
           ok: false,
@@ -3365,7 +3376,7 @@ export async function start(): Promise<void> {
       setTrackerCookie(config.id, prevCookie);
       setTrackerTotpSecret(config.id, prevTotp);
       if (prevCreds) saveTrackerCredentials(config.id, prevCreds.username, prevCreds.password);
-      else if (!existing) deleteTrackerCredentials(config.id);
+      else deleteTrackerCredentials(config.id);
       trackers = normalizeTrackerConfigs();
     }
   });

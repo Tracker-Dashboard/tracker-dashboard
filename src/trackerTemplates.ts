@@ -7,6 +7,7 @@
 // Un template fournit des DÉFAUTS pré-remplis dans le formulaire guidé : l'utilisateur
 // n'a plus qu'à renseigner nom, URL et identifiants. Il peut tout ajuster ensuite.
 
+import { isDeepStrictEqual } from 'node:util';
 import { type TrackerConfig, type EngineId } from './types.js';
 
 export type { EngineId };
@@ -284,6 +285,29 @@ export function getEngineTemplate(id: string): EngineTemplate | null {
   return (ENGINE_TEMPLATES as Record<string, EngineTemplate>)[id] ?? null;
 }
 
+// L'ancien assistant copiait login et fetch sans conserver le moteur. Le serveur
+// ajoutait le mode par défaut et ne gardait pas extraFetch. Ne jamais deviner le
+// moteur à partir du nom ou de l'adresse d'un tracker personnel.
+export function legacyGuidedEngine(config: TrackerConfig): EngineId | undefined {
+  if (config.engine || config.api || !config.login || !config.fetch) return;
+  for (const { id, preset } of Object.values(ENGINE_TEMPLATES)) {
+    if (config.login.url !== preset.login.url || !isDeepStrictEqual(config.login, preset.login)) continue;
+    const { extraFetch: _extra, ...fetch } = preset.fetch;
+    const expected = { ...fetch, mode: fetch.mode ?? 'browser' };
+    if (isDeepStrictEqual(config.fetch, expected)) return id;
+
+    // Avant la refonte de la barre de ratio (#235), les trois champs principaux
+    // UNIT3D utilisaient ces expressions. Les valeurs personnelles restent en place.
+    if (id !== 'unit3d' || !isDeepStrictEqual({ ...config.fetch, fields: expected.fields }, expected)) continue;
+    const fields = config.fetch.fields;
+    const prefix = String.raw`[\s\S]*?<i[^>]*>[\s\S]*?</i>\s*(?<value>`;
+    const bytes = String.raw`[\d\s.,]+\s*[KMGTPE]?i?B)`;
+    if (fields?.uploadedBytes?.regex === 'ratio-bar__uploaded' + prefix + bytes &&
+        fields.downloadedBytes?.regex === 'ratio-bar__downloaded' + prefix + bytes &&
+        fields.ratio?.regex === 'ratio-bar__ratio' + prefix + String.raw`[\d\s.,]+)`) return id;
+  }
+}
+
 /**
  * Applique le preset moteur (ENGINE_TEMPLATES) à une config qui déclare `engine`.
  * RÈGLE D'OR : le JSON du tracker gagne TOUJOURS sur le preset, champ par champ.
@@ -303,8 +327,8 @@ export function applyEnginePreset(config: TrackerConfig): TrackerConfig {
   if (!tpl) return config;
   const preset = tpl.preset;
 
-  const mergedLogin = { ...preset.login, ...config.login };
-  const mergedFields = {
+  const mergedLogin = config.explicitForm ? config.login : { ...preset.login, ...config.login };
+  const mergedFields = config.explicitForm ? config.fetch.fields : {
     ...(preset.fetch?.fields ?? {}),
     ...(config.fetch?.fields ?? {}),
   };
