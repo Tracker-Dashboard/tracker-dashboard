@@ -152,7 +152,18 @@ const data = {
           const { action, id, enabled } = r.request().postDataJSON();
           if (presenting) return r.fulfill({ json: { presentation: true } });
           if (action === 'usenetSettings')
-            return r.fulfill({ json: { options: [{ id: 'sample', name: 'Sample' }], active: data.rows } });
+            return r.fulfill({ json: { options: [
+              { id: 'used', name: 'Active', added: true },
+              { id: 'import', name: 'Imported', imported: true },
+              { id: 'other', name: 'Other' },
+              { id: 'sample', name: 'Sample', capabilities: { api: true, form: true, cookie: true } },
+            ], active: data.rows } });
+          if (action === 'usenetCreate') {
+            assert.deepEqual(r.request().postDataJSON().profile, {
+              name: 'My NZB', host: 'nzb.example.org', login: '/login', emailLogin: true,
+            });
+            return r.fulfill({ status: 400, json: { ok: false } });
+          }
           if (action === 'usenetToggle') {
             assert.equal(id, 'sample');
             assert.equal(enabled, true);
@@ -204,7 +215,7 @@ const data = {
         if (await sidebar.isHidden()) await page.locator('#sidebar-toggle').click();
       };
       const network = key => sidebar.locator(`button[data-network="${key}"]`);
-      const addIndexer = sidebar.locator('.sidebar-add[data-for="usenet"]');
+      const addIndexer = sidebar.locator('[data-nav-group="nz-add"]');
       const group = key => sidebar.locator(`[data-nav-group="${key}"]`);
       await menu();
       assert.equal(await network('usenet').getAttribute('aria-pressed'), 'true');
@@ -228,7 +239,7 @@ const data = {
       const addTracker = group('add');
       const chevron = addTracker.locator('.nav-caret');
       assert(await chevron.isVisible());
-      assert.equal(await addIndexer.locator('.nav-caret').count(), 0);
+      assert.equal(await addIndexer.locator('.nav-caret').count(), 1);
       assert.equal(await addTracker.getAttribute('aria-expanded'), 'false');
       await chevron.click();
       assert.equal(await addTracker.getAttribute('aria-expanded'), 'true');
@@ -413,9 +424,41 @@ const data = {
       assert.equal(await shared.locator('.nz-entry').count(), 0);
       assert(await layout.isHidden());
       await menu();
-      await addIndexer.click();
+      await addIndexer.locator('.nav-caret').click();
+      assert.equal(await addIndexer.getAttribute('aria-expanded'), 'true');
+      await group('nz-add-integrated').click();
+      const sample = sidebar.locator('[data-indexer="sample"]');
+      await sample.waitFor();
+      assert.equal(await sidebar.locator('[data-indexer]').count(), 2);
+      assert.equal(await sample.locator('.req-mark').count(), 3);
+      await group('nz-add-personal').click();
+      assert(await sample.isHidden());
+      await sidebar.locator('[href="#/add-indexer/guided"]').click();
+      const wizard = page.locator('.active .nz-editor');
+      await wizard.locator('[name=name]').fill('My NZB');
+      await wizard.locator('[name=host]').fill('https://nzb.example.org/');
+      await wizard.locator('.cta').click();
+      await wizard.locator('select').selectOption('email');
+      assert.equal(await wizard.locator('[name=login]').inputValue(), '/login');
+      await wizard.locator('.cta').click();
+      assert.match(await wizard.locator('[data-review]').innerText(), /nzb.example.org/);
+      await wizard.locator('.cta').click();
+      await wizard.locator('[role=alert]').waitFor();
+      await wizard.locator('[data-back]').click();
+      assert.equal(await wizard.locator('select').inputValue(), 'email');
+      await menu();
+      await sidebar.locator('[href="#/add-indexer/expert"]').click();
+      await page.locator('[data-view=indexer-expert].active').waitFor();
+      await wizard.locator('select').selectOption('username');
+      assert(await wizard.locator('[name=marker]').isVisible());
+      assert(await wizard.locator('[name=api]').isVisible());
+      assert(await wizard.evaluate((x) => x.scrollWidth <= x.clientWidth + 1));
+      await menu();
+      await group('nz-add-integrated').click();
+      await sample.click();
       const settings = page.locator('#nz-settings');
       await settings.locator('select:focus').waitFor();
+      assert.equal(await settings.locator('select').inputValue(), 'sample');
       assert.equal(new URL(page.url()).hash, '#/settings/usenet');
       assert.equal(await sidebar.isHidden(), width <= 760);
       await menu();
@@ -429,8 +472,12 @@ const data = {
       await settings.locator('select').waitFor();
       assert.equal(await network('usenet').getAttribute('aria-pressed'), 'true');
       await menu();
-      await addIndexer.click();
+      await addIndexer.locator('.nav-caret').click();
+      assert.equal(await addIndexer.getAttribute('aria-expanded'), 'true');
+      await group('nz-add-integrated').click();
+      await sidebar.locator('[data-indexer="sample"]').click();
       await settings.locator('select:focus').waitFor();
+      assert.equal(await settings.locator('select').inputValue(), 'sample');
       assert(await settings.evaluate((x) => x.scrollWidth <= x.clientWidth + 1));
       await settings.locator('[data-icons]').click();
       await settings.getByText('1 / 1', { exact: false }).waitFor();
@@ -452,6 +499,8 @@ const data = {
       presenting = true;
       await page.evaluate(() => window.tdUsenet.open());
       await page.evaluate(() => window.tdUsenet.settings());
+      await page.evaluate(() => window.tdUsenet.loadCatalog());
+      assert.match(await sidebar.locator('#nav-sub-nz').textContent(), /pr[eé]sentation/);
       await page.evaluate(() => window.tdUsenet.dashboard(false));
       assert.match(await root.innerText(), /pr[eé]sentation/);
       assert.match(await settings.textContent(), /pr[eé]sentation/);

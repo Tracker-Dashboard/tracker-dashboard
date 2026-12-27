@@ -367,9 +367,9 @@
       cursor: pointer;
     }
     .sidebar-add:hover { opacity: .9; }
-    #nav-sub-add-menu { max-height: 35dvh; overflow-y: auto; }
-    #nav-sub-add-menu > button { padding-left: 6px; }
-    #nav-sub-add-menu .nav-sub-item { padding-left: 12px; }
+    .nav-add-menu { max-height: 35dvh; overflow-y: auto; }
+    .nav-add-menu > button { padding-left: 6px; }
+    .nav-add-menu .nav-sub-item { padding-left: 12px; }
     .sidebar-logout {
       background: none;
       color: var(--text);
@@ -2301,7 +2301,7 @@
       <button class="sidebar-add" type="button" data-nav-group="add" aria-expanded="false" aria-controls="nav-sub-add-menu">
         <svg class="nav-icon" aria-hidden="true"><use href="/navigation.svg#plus"/></svg>Ajouter un tracker<svg class="nav-caret" aria-hidden="true"><use href="/navigation.svg#chevron-right"/></svg>
       </button>
-      <div class="nav-sub" id="nav-sub-add-menu" hidden>
+      <div class="nav-sub nav-add-menu" id="nav-sub-add-menu" hidden>
         <button class="nav-item" type="button" data-nav-group="add-integrated" aria-expanded="false" aria-controls="nav-sub-add">
           <svg class="nav-icon" aria-hidden="true"><use href="/navigation.svg#server"/></svg>Tracker intégré<svg class="nav-caret" aria-hidden="true"><use href="/navigation.svg#chevron-right"/></svg>
         </button>
@@ -2315,7 +2315,24 @@
         </div>
       </div>
     </div>
-    <button class="sidebar-add" data-for="usenet" type="button" onclick="openIndexerForm()"><svg class="nav-icon" aria-hidden="true"><use href="/navigation.svg#plus"/></svg>Ajouter un indexeur</button>
+    <div data-for="usenet">
+      <button class="sidebar-add" type="button" data-nav-group="nz-add" aria-expanded="false" aria-controls="nav-sub-nz-menu">
+        <svg class="nav-icon" aria-hidden="true"><use href="/navigation.svg#plus"/></svg>Ajouter un indexeur<svg class="nav-caret" aria-hidden="true"><use href="/navigation.svg#chevron-right"/></svg>
+      </button>
+      <div class="nav-sub nav-add-menu" id="nav-sub-nz-menu" hidden>
+        <button class="nav-item" type="button" data-nav-group="nz-add-integrated" aria-expanded="false" aria-controls="nav-sub-nz">
+          <svg class="nav-icon" aria-hidden="true"><use href="/navigation.svg#server"/></svg>Indexeur intégré<svg class="nav-caret" aria-hidden="true"><use href="/navigation.svg#chevron-right"/></svg>
+        </button>
+        <div class="nav-sub" id="nav-sub-nz" hidden></div>
+        <button class="nav-item" type="button" data-nav-group="nz-add-personal" aria-expanded="false" aria-controls="nav-sub-nz-personal">
+          <svg class="nav-icon" aria-hidden="true"><use href="/navigation.svg#settings"/></svg>Indexeur personnel<svg class="nav-caret" aria-hidden="true"><use href="/navigation.svg#chevron-right"/></svg>
+        </button>
+        <div class="nav-sub" id="nav-sub-nz-personal" hidden>
+          <a class="nav-sub-item" data-nav="indexer-guided" href="#/add-indexer/guided"><span class="nav-sub-name">Guidé</span></a>
+          <a class="nav-sub-item" data-nav="indexer-expert" href="#/add-indexer/expert"><span class="nav-sub-name">Expert</span></a>
+        </div>
+      </div>
+    </div>
   </div>
   <div class="sidebar-prefs">
   <div class="theme-switch" role="group" aria-label="Thème">
@@ -2866,6 +2883,8 @@
   <section class="tab-view" data-view="observe"><div id="obs" class="obs"></div></section>
   <link rel="stylesheet" href="/observe.css">
   <script src="/observe.js"></script>
+  <section class="tab-view" data-view="indexer-guided"><div class="obs nz-editor"></div></section>
+  <section class="tab-view" data-view="indexer-expert"><div class="obs nz-editor"></div></section>
   <section class="tab-view" data-view="usenet-settings"><div id="nz-settings" class="obs"></div></section>
   <section class="tab-view" data-view="usenet"><div id="usenet"></div></section>
   <link rel="stylesheet" href="/usenet.css">
@@ -6629,6 +6648,8 @@
     'observe': 'observe',
     'usenet': 'usenet',
     'usenet-settings': 'settings/usenet',
+    'indexer-guided': 'add-indexer/guided',
+    'indexer-expert': 'add-indexer/expert',
     'qbit': 'qbit',
     'proxies': 'proxies',
     'visual-settings': 'settings/visual',
@@ -6745,6 +6766,12 @@
     });
     if (currentView.startsWith('notif-')) setNavGroupOpen('notif', true);
     if (document.querySelector('#nav-sub-config [aria-current]')) setNavGroupOpen('config', true);
+    if (currentView.startsWith('indexer-')) {
+      setSidebarNetwork('usenet');
+      setNavGroupOpen('nz-add', true);
+      setNavGroupOpen('nz-add-personal', true);
+      window.tdUsenet.indexerEditor(currentView);
+    }
     if (['usenet', 'usenet-settings'].includes(currentView)) setSidebarNetwork('usenet');
     if (['qbit', 'fiche', 'trackers', 'tracker-new', 'tracker-guided'].includes(currentView)) setSidebarNetwork('torrent');
     applyBetaFeatureVisibility();
@@ -6778,24 +6805,23 @@
     saveViewPreference(networkKey, network);
   }
 
-  function openIndexerForm() {
+  function openIndexerForm(id) {
     if (isSidebarMobile()) setSidebarHidden(true, false);
-    const select = document.querySelector('#nz-settings select[name="site"]');
-    if (currentView === 'usenet-settings' && select) select.focus();
-    else showView('usenet-settings', { focusIndexer: true });
+    showView('usenet-settings', { focusIndexer: id });
   }
 
   // Un seul sous-menu à la fois pour les fiches et les deux parcours d’ajout.
   function setNavGroupOpen(name, open) {
     const button = sidebar.querySelector(`[data-nav-group="${name}"]`);
     const panel = document.getElementById(button.getAttribute('aria-controls'));
-    if (open && button.parentElement.matches('.tracker-links, #nav-sub-add-menu')) {
+    if (open && button.parentElement.matches('.tracker-links, .nav-add-menu')) {
       for (const other of button.parentElement.querySelectorAll(':scope > [aria-expanded=true]')) {
         if (other !== button) setNavGroupOpen(other.dataset.navGroup, false);
       }
     }
     button.setAttribute('aria-expanded', String(open));
     panel.hidden = !open;
+    if (open && name === 'nz-add-integrated') window.tdUsenet.loadCatalog();
   }
 
   sidebar.addEventListener('click', event => {
@@ -7937,6 +7963,7 @@
   }
 
   function renderPresentationToggle() {
+    if (presentationMode) window.tdUsenet?.hideProfiles();
     // Le bouton « Présentation » a été retiré de l'interface ; on conserve la
     // lecture du flag côté serveur sans contrôle d'UI associé.
     const btn = document.getElementById('presentation-toggle');

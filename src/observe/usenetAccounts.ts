@@ -377,11 +377,16 @@ export async function collectAccount(site: Site, login: Login, client = axios) {
         const page = await request(site.login);
         const $ = load(page);
         const form = $('form').has('input[type=password]');
+        const identity = site.emailLogin && form.find('input[name=email]:not([type=hidden])').length
+          ? 'email' : 'username';
         requireValid(
           form.length === 1 &&
             form.attr('method')?.toLowerCase() === 'post' &&
-            form.find('input[name=username]').length &&
-            form.find('input[name=password]').length &&
+            form.find(`input[name=${identity}]:not([type=hidden])`).length === 1 &&
+            form.find('input[name=password][type=password]').length === 1 &&
+            !form.find('input[name]').toArray().some((el) =>
+              /^(?:otp|totp|2fa|mfa|twofactor|twofactorauth)(?:code|token)?$/i.test(el.attribs.name.replace(/[_-]/g, '')),
+            ) &&
             // A decorative Font Awesome icon is not a fingerprint challenge.
             !/captcha|turnstile|fingerprint|one-time-code/i.test(page.replace(/\bfa-fingerprint\b/g, '')),
         );
@@ -391,7 +396,7 @@ export async function collectAccount(site: Site, login: Login, client = axios) {
         form.find('input[type=hidden][name]').each((_, e) => {
           body.set($(e).attr('name')!, String($(e).val() || ''));
         });
-        body.set('username', login.username);
+        body.set(identity, login.username);
         body.set('password', login.password);
         const landing = await request(site.login, body);
         result.web = await read(site.account ? '' : landing);

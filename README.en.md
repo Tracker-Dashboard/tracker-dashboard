@@ -12,6 +12,7 @@ Track your ratio, buffer, bonus points and seeding torrents across BitTorrent tr
 
 ## Recent updates
 
+- **27 December 2026 · [Usenet catalog](#usenet)** Expand **Add an indexer** to see available login methods or create a custom indexer in Guided or Expert mode.
 - **27 December 2026 · [BitTorrent and Usenet sidebar](#screenshots)** Switch networks under "My sites" to access your trackers or indexers. The switch changes the shortcuts and the Add button. Your dashboard keeps its layout.
 - **27 December 2026 · Guided wizard** The wizard remembers the selected engine. For UNIT3D trackers, click the gear next to "My trackers" under "BitTorrent", select the tracker and expand "Advanced options" to save a personal API key if the site supports `/api/user`. Recognized older entries work without recreating them or migrating the database. Unrecognized custom configurations remain unchanged.
 - **26 December 2026 · Turnstile diagnostics** When a login form receives no token, the browser reports a recognized Cloudflare code or a script or iframe loading error and suggests what to check. If there is no evidence, the cause remains unknown. This failure no longer saves an HTML copy of the form.
@@ -56,7 +57,7 @@ Of the [79 built-in trackers](docs/trackers.md), 27 offer an API option for stat
 
 [BitTorrent sidebar](screens/menu-bittorrent-en.png) · [Usenet sidebar](screens/menu-usenet-en.png)
 
-In **BitTorrent**, open **My trackers** for account details or use the gear next to it to configure active trackers. Click **Add a tracker** to reveal the built-in catalog and the Guided and Expert modes. The chevron points down when the menu is open. **Sync trackers** only refreshes BitTorrent accounts. In **Usenet**, open **Activity and quotas** or **My indexers**. **Add an indexer** takes you straight to the site selector. Display, notifications, proxies and automatic visits are under **Settings**.
+In **BitTorrent**, open **My trackers** for account details or use the gear next to it to configure active trackers. Click **Add a tracker** to reveal the built-in catalog and the Guided and Expert modes. The chevron points down when the menu is open. **Sync trackers** only refreshes BitTorrent accounts. In **Usenet**, open **Activity and quotas** or **My indexers**. **Add an indexer** expands the catalog and both setup modes. Display, notifications, proxies and automatic visits are under **Settings**.
 
 [Tracker details](screens/fiche-tracker-en.png) · [Charts](screens/graphiques-en.png) · [Configuration](screens/configuration-en.png)
 
@@ -70,7 +71,16 @@ In the shared grid, search and sorting by **Name** apply to both types of sites.
 
 All three views show the plan and expiry date or "Lifetime" when available. API and NZB meters show usage within the quota window. Green changes to yellow at 75% and red at 90%. The ≈ symbol marks Prowlarr estimates when the site provides no reading. They exclude cached searches. Usage without a known limit appears as a count. The ∞ symbol means unlimited. Searches and grabs follow the selected date range in the tab or the last 30 days on the combined dashboard.
 
-In **Usenet > My indexers**, add a built-in indexer or a local JSON profile, then configure the account. Standalone accounts track subscriptions without Prowlarr activity. Imported indexers are managed in Prowlarr. Removing a standalone account also clears its credentials and subscription.
+Under **Usenet > Add an indexer**, open **Built-in indexer** to see available sites, including local JSON profiles. The blue server indicates Newznab API support, the green key indicates auto-login, the yellow cookie indicates a manual session and the browser marks pages that require the browser runtime. Choose a site and confirm with **Add** in **My indexers**.
+
+For a site outside the catalog, open **Custom indexer**.
+
+- **Guided** asks for the name and HTTPS domain, then the login method. Review the details before creating the card.
+- **Expert** also lets you combine a web session and API on the same domain and specify the exact sign-out button text. Enter paths such as `/login` or `/api` without keys or query strings.
+
+Enter credentials on the card and click **Save and test**. With credentials, Tracker Dashboard tries to log in again when a session expires. The form must accept a simple POST with `username` (or `email` in email mode) and `password`. For CAPTCHA or two-factor authentication, use a session obtained manually. API quotas require an `apilimits` response. Each API check uses one search.
+
+Manage standalone accounts without Prowlarr search history in **My indexers**. Removing an account clears its credentials, saved subscription and any custom definition created in the interface. Local JSON files remain in place. Manage imported indexers in Prowlarr.
 
 Built-in favicons are cached locally using the global proxy without account credentials. Use **Refresh logos** to retry. Local PNGs take priority. Aliased profiles use neutral initials and skip remote icons.
 

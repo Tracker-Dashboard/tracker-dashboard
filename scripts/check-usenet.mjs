@@ -169,7 +169,7 @@ try {
   const { collectAccount, apiValues, webValues, configureAccount, syncAccount, info, siteFor } = await import(
     '../dist/observe/usenetAccounts.js'
   );
-  const { accountAction, indexerSettings } = await import('../dist/observe/usenet.js');
+  const { accountAction, indexerSettings, createIndexer } = await import('../dist/observe/usenet.js');
   const limits =
     '<rss xmlns:newznab="urn:test"><channel><newznab:apilimits apicurrent="8" apimax="10" grabcurrent="1" grabmax="5"/></channel></rss>';
   assert.deepEqual(apiValues(limits), { queries: 10, queryLeft: 2, grabs: 5, grabLeft: 4 });
@@ -342,6 +342,56 @@ try {
   const { default: axios } = await import('axios');
   const previousAdapter = axios.defaults.adapter;
   try {
+    const profile = { name: 'Sample', host: 'sample.invalid', login: '/login', emailLogin: true, api: '/api' };
+    for (const invalid of [
+      { host: 'api.nzbplanet.net' }, { host: 'nzbplanet.net' }, { host: '127.0.0.1' },
+      { host: 'router.local' }, { host: 'bad@host.invalid' }, { host: 'sample.invalid:443' },
+      { api: '/api?key=fake' }, { apiOnly: true }, { login: '//other.invalid' }, { login: '/../login' },
+      { password: 'forbidden' }, { name: '<script>' }, { id: 'nzbplanet' }, { emailLogin: 'false' },
+    ]) assert.throws(() => createIndexer({ ...profile, ...invalid }));
+    const { key } = createIndexer(profile);
+    assert.throws(() => createIndexer(profile));
+    assert.deepEqual(indexerSettings().active.find((o) => o.key === key).capabilities,
+      { api: true, form: true, cookie: true, browser: false });
+    const row = () => usenet(7).rows.find((o) => o.key === key);
+    assert.equal(row().sync.emailLogin, true);
+    let posts = 0;
+    axios.defaults.adapter = async (opts) => {
+      assert.equal(opts.httpsAgent.proxy.hostname, 'proxy.invalid');
+      const url = new URL(opts.url);
+      assert.equal(url.host, profile.host);
+      if (url.pathname === '/api') {
+        assert.equal(url.searchParams.get('apikey'), 'fake-key');
+        assert.equal(opts.headers.Cookie, undefined);
+        return { data: limits, status: 200, headers: {} };
+      }
+      if (url.pathname === '/') return { data: 'Expired', status: 200, headers: {} };
+      if (opts.method === 'get') return {
+        data: '<form method="post"><input type="hidden" name="csrf" value="token"><input name="email"><input name="password" type="password"></form>',
+        status: 200, headers: {},
+      };
+      assert.equal(opts.method, 'post');
+      const body = new URLSearchParams(opts.data);
+      assert.equal(body.get('csrf'), 'token');
+      assert.equal(body.get('email'), 'reader@example.invalid');
+      assert.equal(body.get('password'), 'test-secret');
+      posts++;
+      return { data: '<a href="/logout">Logout</a><dl><dt>Plan</dt><dd>VIP</dd></dl>',
+        status: 200, headers: { 'set-cookie': ['sid=test-session; Path=/'] } };
+    };
+    await accountAction({ action: 'usenetConfigure', key, host: profile.host, auto: true,
+      login: { username: 'reader@example.invalid', password: 'test-secret', apiKey: 'fake-key' } });
+    assert.equal(row().sync.web.plan, 'VIP');
+    assert.equal(row().sync.api.queryLeft, 2);
+    assert.equal(row().sync.auto, true);
+    await accountAction({ action: 'usenetSync', key });
+    assert.equal(posts, 2);
+    assert.doesNotMatch(JSON.stringify([row(), indexerSettings(), getJsonSetting('usenet.personal', [])]),
+      /test-secret|test-session|fake-key/);
+    await toggle(key.slice(4), false);
+    assert.equal(row(), undefined);
+    assert.equal(getJsonSetting('usenet.sync.' + key, null), null);
+    assert.deepEqual(getJsonSetting('usenet.personal', []), []);
     axios.defaults.adapter = mock.request;
     await configureAccount('p:1', remote, login, true);
     const previous = getJsonSetting('usenet.sync.p:1', null);
@@ -389,22 +439,25 @@ try {
   );
   assert.equal(blocked.webError, true);
   assert.equal(attempts, 1);
-  const challenge = await collectAccount(
-    remote,
-    { username: 'reader', password: 'test-secret' },
-    {
-      request: async () => {
-        attempts++;
-        return {
-          status: 200,
-          headers: {},
-          data: '<form method="post"><input name="username"><input name="password" type="password"><input name="fingerprint"></form>',
-        };
+  for (const field of ['fingerprint', 'captcha', 'otp', 'two_factor_code', 'totp_token']) {
+    let calls = 0;
+    const challenge = await collectAccount(
+      remote,
+      { username: 'reader', password: 'test-secret' },
+      {
+        request: async () => {
+          calls++;
+          return {
+            status: 200,
+            headers: {},
+            data: `<form method="post"><input name="username"><input name="password" type="password"><input name="${field}"></form>`,
+          };
+        },
       },
-    },
-  );
-  assert.equal(challenge.webError, true);
-  assert.equal(attempts, 2);
+    );
+    assert.equal(challenge.webError, true);
+    assert.equal(calls, 1);
+  }
   assert.equal(
     (
       await collectAccount(

@@ -130,7 +130,7 @@
     <form class="stack" autocomplete="off" data-host="${escape(s.target ?? s.host)}" data-key="${escape(r.key)}">
     ${s.sessionOnly ? `<small>${tr('Proxy obligatoire. Valide la vérification manuelle de Triboo puis renseigne uniquement PHPSESSID=…', 'Proxy required. Complete the manual Triboo check then enter only PHPSESSID=…')}</small>` : `<small>${tr('Proxy global obligatoire pour la connexion et les appels API.', 'Global proxy required for login and API requests.')}</small>`}
     ${s.apiSupported ? `<small>${tr('Une synchronisation par clé API consomme une recherche.', 'Each API sync uses one search.')}</small>${field('apiKey', tr('Clé API', 'API key'))}` : ''}
-    ${s.form ? `<div class="fields">${field('username', s.emailLogin ? tr('Adresse e-mail', 'Email address') : tr('Identifiant', 'Username'), s.emailLogin ? 'email' : 'text')}${field('password', tr('Mot de passe', 'Password'))}</div>` : ''}
+    ${s.form ? `<small>${tr('Les identifiants permettent une reconnexion automatique si la session expire.', 'Credentials allow automatic login when the session expires.')}</small><div class="fields">${field('username', s.emailLogin ? tr('Adresse e-mail', 'Email address') : tr('Identifiant', 'Username'), s.emailLogin ? 'email' : 'text')}${field('password', tr('Mot de passe', 'Password'))}</div>` : ''}
     ${s.apiOnly ? '' : field('cookie', s.rendered ? tr('Valeur du cookie de session', 'Session cookie value') : tr('Cookie de session', 'Session cookie'))}
     <label class="row"><input type="checkbox" name="auto">${tr('Synchroniser chaque jour. Arrêt en cas d’échec.', 'Sync daily. Stop on failure.')}</label>
     <small>${tr('Un test réussi remplace tous les accès de cette fiche. Les champs laissés vides seront effacés.', 'A successful test replaces all credentials on this card. Blank fields will be cleared.')}</small>
@@ -589,7 +589,7 @@
  <p>${tr('Le coût est calculé au prorata du prix annuel sur la période, uniquement pour les téléchargements SABnzbd associés par identifiant. Les correspondances par titre ou domaine sont probables. Une valeur absente reste inconnue.', 'Cost uses the prorated annual price for the selected period and SABnzbd completions matched by ID only. Title or host matches are probable. Missing values are unknown.')}</p>
  <p>${tr('Conservation en jours (détails / agrégats)', 'Retention in days (details / summaries)')} · ${data.raw} / ${data.summary}</p></details>
  ${controls()}`
-     : `<p class="panel">${tr('Ajoute un indexeur dans Configuration ou lance une collecte Prowlarr.', 'Add an indexer in Settings or run a Prowlarr collection.')}</p>`
+     : `<p class="panel">${tr('Ouvre Ajouter un indexeur dans le menu Usenet ou lance une collecte Prowlarr.', 'Open Add an indexer in the Usenet menu or run a Prowlarr collection.')}</p>`
  }</div></div><div class="nz-content"></div>`;
       if (rows.length) {
         display();
@@ -842,6 +842,194 @@
     if (joined() && e.target.closest('.nz-entry')) mixedClick(e);
   });
   const config = document.getElementById('nz-settings');
+  const catalog = document.getElementById('nav-sub-nz');
+  let catalogVersion = 0;
+  function marks(caps, legend = false) {
+    if (!caps) return '';
+    const items = [
+      [caps.api, 'api', '<svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><use href="/navigation.svg#server"/></svg>', 'API Newznab'],
+      [caps.form, 'login', STAT_ICON_CREDS, tr('Connexion automatique', 'Auto-login')],
+      [caps.cookie, 'cookie', REQ_ICON_COOKIE, tr('Cookie de session', 'Session cookie')],
+      [caps.browser, 'browser', REQ_ICON_BROWSER, tr('Navigateur', 'Browser')],
+    ];
+    return items.filter(([on]) => on).map(([, style, svg, label]) =>
+      `<span class="req-mark req-mark-${style}" role="img" aria-label="${label}" title="${label}">${svg}</span>${legend ? label : ''}`,
+    ).join('');
+  }
+  async function loadCatalog() {
+    const version = ++catalogVersion;
+    catalog.textContent = tr('Chargement…', 'Loading…');
+    try {
+      const data = await api('usenetSettings');
+      if (version !== catalogVersion) return;
+      if (data.presentation) {
+        catalog.textContent = hiddenMessage();
+        return;
+      }
+      const available = data.options.filter((o) => !o.added && !o.imported);
+      catalog.innerHTML = available.map((o) =>
+        `<button type="button" class="nav-sub-item" data-indexer="${escape(o.id)}">
+          <span class="nav-sub-name" title="${escape(o.name)}">${escape(o.name)}</span>
+          <span class="req-marks">${marks(o.capabilities)}</span></button>`,
+      ).join('') || `<a class="nav-sub-item" href="#/settings/usenet">${tr('Tous ajoutés · Mes indexeurs', 'All added · My indexers')}</a>`;
+    } catch {
+      if (version === catalogVersion) catalog.textContent = tr('Chargement impossible', 'Load failed');
+    }
+  }
+  catalog.addEventListener('click', (e) => {
+    const button = e.target.closest('[data-indexer]');
+    if (button) openIndexerForm(button.dataset.indexer);
+  });
+  function hideProfiles() {
+    ++catalogVersion;
+    ++settingsVersion;
+    for (const node of [config, catalog, ...document.querySelectorAll('.nz-editor')]) node.textContent = hiddenMessage();
+  }
+  function indexerEditor(view) {
+    const panel = document.querySelector(`[data-view="${view}"] .nz-editor`);
+    if (presentationMode) return hideProfiles();
+    const guided = view === 'indexer-guided';
+    const nameLabel = tr('Nom', 'Name');
+    const domainLabel = tr('Domaine HTTPS', 'HTTPS domain');
+    const methodLabel = tr('Mode de connexion', 'Login method');
+    const accountLabel = tr('Page du compte', 'Account page');
+    const loginLabel = tr('Formulaire de connexion', 'Login form');
+    const apiLabel = 'API Newznab';
+    const markerLabel = tr('Texte du bouton de déconnexion', 'Sign-out button text');
+    const methods = [
+      ['api', apiLabel],
+      ['cookie', tr('Cookie de session', 'Session cookie')],
+      ['username', tr('Identifiant et mot de passe', 'Username and password')],
+      ['email', tr('E-mail et mot de passe', 'Email and password')],
+    ];
+    const field = (name, label, hint, attrs = '') =>
+      `<label>${label}<input name="${name}" placeholder="${hint}" ${attrs}></label>`;
+    const path = (key, label, value) => field(key, label, value, 'maxlength="121" pattern="/(?!.*(?:[.][.]|//))[a-zA-Z0-9._\\/\\-]*"');
+    const create = tr('Créer et configurer', 'Create and configure');
+    panel.innerHTML = `<form class="stack" autocomplete="off">
+      <div class="between"><h2>${tr('Indexeur personnel', 'Custom indexer')}</h2>
+        <a href="#/settings/usenet">${tr('Mes indexeurs', 'My indexers')}</a></div>
+      <div class="panel stack">
+        <div class="between"><strong class="tag">${guided ? tr('Guidé', 'Guided') : 'Expert'}</strong>
+          <span data-progress></span></div>
+        <div class="stack" data-site>
+          ${field('name', nameLabel, 'My NZB', 'required maxlength="60"')}
+          ${field('host', domainLabel, 'nzb.example.org', 'required maxlength="253" autocapitalize="none"')}
+          <small>${tr('Indique le domaine exact, sans chemin. Tu saisiras les accès sur la fiche après la création.', 'Enter the exact domain without a path. You will enter credentials on the card after creation.')}</small>
+        </div>
+        <div class="stack" data-access>
+          <label>${methodLabel}<select name="method">${methods.map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}</select></label>
+          <small data-help></small>
+          ${path('login', loginLabel, '/login')}
+          ${path('account', accountLabel, '/')}
+          ${guided ? '' : field('marker', markerLabel, 'Logout', 'maxlength="36"')}
+          ${path('api', apiLabel, '/api')}
+          <small>${tr('Chemins sur ce domaine uniquement, sans clé ni paramètres. Proxy global obligatoire.', 'Paths on this domain only, without keys or query strings. Global proxy required.')}</small>
+        </div>
+        <div class="stack" data-review></div>
+        <span class="warn" role="alert"></span>
+        <div class="between"><button type="button" data-back>${tr('Retour', 'Back')}</button>
+          <button class="cta" type="submit"></button></div>
+      </div>
+    </form>`;
+    const form = panel.querySelector('form');
+    const input = form.elements;
+    const site = form.querySelector('[data-site]');
+    const name = input.namedItem('name');
+    const access = form.querySelector('[data-access]');
+    const review = form.querySelector('[data-review]');
+    const back = form.querySelector('[data-back]');
+    const submit = form.querySelector('.cta');
+    const error = form.querySelector('[role=alert]');
+    let step = 1;
+    let profile;
+    let previousMethod = 'api';
+    function fields() {
+      const method = input.method.value;
+      const api = method === 'api';
+      const login = method === 'username' || method === 'email';
+      const show = (node, visible, required = false) => {
+        if (!node) return;
+        node.closest('label').hidden = !visible;
+        node.disabled = !visible;
+        node.required = visible && required;
+      };
+      show(input.login, login, true);
+      show(input.account, !api);
+      show(input.marker, !api);
+      show(input.api, api || !guided, api);
+      if (login && !input.login.value) input.login.value = '/login';
+      if (api && !input.api.value) input.api.value = '/api';
+      form.querySelector('[data-help]').textContent = api
+        ? tr('Une recherche par relevé des quotas. Le site doit renvoyer les limites Newznab.', 'One search per quota check. The site must return Newznab limits.')
+        : (login
+          ? tr('Reconnexion automatique sur formulaire POST simple. Pour un CAPTCHA ou une double authentification, choisis le cookie.', 'Automatic login with a simple POST form. For CAPTCHA or two-factor authentication, choose a cookie.')
+          : tr('Renouvelle le cookie manuellement à son expiration.', 'Renew the cookie manually when it expires.')) +
+          (guided ? '' : tr(' L’API est facultative. Laisse son chemin vide pour la désactiver.', ' The API is optional. Leave its path empty to disable it.'));
+    }
+    function render() {
+      error.textContent = '';
+      site.hidden = guided && step !== 1;
+      access.hidden = guided && step !== 2;
+      review.hidden = step !== 3;
+      back.hidden = step === 1;
+      submit.textContent = guided && step < 3 ? tr('Continuer', 'Continue') : create;
+      form.querySelector('[data-progress]').textContent = guided ? step + ' / 3' : '';
+      if (access.hidden) {
+        for (const node of access.querySelectorAll('input,select')) node.disabled = true;
+      } else {
+        input.method.disabled = false;
+        fields();
+      }
+      if (step === 3) {
+        const labels = { name: nameLabel, host: domainLabel, login: loginLabel, account: accountLabel, api: apiLabel };
+        review.innerHTML = `<strong>${escape(input.method.selectedOptions[0].textContent)}</strong>` +
+          Object.entries(labels).filter(([key]) => profile[key]).map(([key, label]) =>
+            `<div class="between"><small>${label}</small><strong>${escape(profile[key])}</strong></div>`,
+          ).join('');
+      }
+    }
+    input.method.onchange = () => {
+      if (previousMethod === 'api' && input.api.value === '/api') input.api.value = '';
+      previousMethod = input.method.value;
+      fields();
+    };
+    back.onclick = () => { --step; render(); };
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      if (step === 1) {
+        input.host.value = input.host.value.trim().toLowerCase().replace(/^https:\/\//, '').replace(/\/$/, '');
+        name.value = name.value.trim();
+        if (!/^[\p{L}\p{N}][\p{L}\p{N} ._+-]{0,59}$/u.test(name.value) ||
+            !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(input.host.value)) {
+          error.textContent = tr('Vérifie le nom et le domaine sans port ni chemin.', 'Check the name and domain without a port or path.');
+          return;
+        }
+      }
+      if (step !== 3) {
+        const { method, ...values } = Object.fromEntries(new FormData(form));
+        profile = Object.fromEntries(Object.entries(values).filter(([, value]) => value));
+        if (method === 'api') profile.apiOnly = true;
+        if (method === 'email') profile.emailLogin = true;
+        if (guided) {
+          ++step;
+          render();
+          (step === 2 ? input.method : submit).focus();
+          return;
+        }
+      }
+      submit.disabled = back.disabled = true;
+      try {
+        const { key } = await api('usenetCreate', { profile });
+        if (form.isConnected && panel.closest('.active')) showAccount(key);
+      } catch {
+        error.textContent = tr('Création impossible. Vérifie le nom, le domaine, les chemins et les doublons.', 'Creation failed. Check name, domain, paths and duplicates.');
+      } finally {
+        submit.disabled = back.disabled = false;
+      }
+    };
+    render();
+  }
   let settingsVersion = 0;
   async function settings(focusIndexer = false) {
     const request = ++settingsVersion;
@@ -860,7 +1048,9 @@
           <h3 tabindex="-1">${tr('Ajouter un indexeur', 'Add an indexer')}</h3>
           <p>${tr('Les indexeurs Prowlarr sont importés automatiquement. Ajoute ici un compte autonome pour suivre son abonnement sans historique de recherches.', 'Prowlarr indexers appear automatically. Add a standalone account here to track a subscription without search history.')}</p>
           ${options.length ? `<form class="row"><select name="site" aria-label="${tr('Indexeur', 'Indexer')}">${options.map((o) => `<option value="${escape(o.id)}">${escape(o.name)}</option>`).join('')}</select><button class="cta">${tr('Ajouter', 'Add')}</button></form>` : tr('Tous les indexeurs disponibles sont déjà présents.', 'All available indexers have been added.')}
-          <small>${tr('Pour un autre site, ajoute un profil JSON dans config/usenet ou utilise', 'For another site, add a JSON profile to config/usenet or use')} <a href="#/observe" data-sources>${tr('les collecteurs', 'collectors')}</a>.</small>
+          ${options.length ? '<small class="row" data-methods aria-live="polite"></small>' : ''}
+          <div class="row">${tr('Indexeur personnel', 'Custom indexer')} · <a href="#/add-indexer/guided">${tr('Guidé', 'Guided')}</a> · <a href="#/add-indexer/expert">Expert</a></div>
+          <small>${tr('Tu peux aussi ajouter un profil JSON dans config/usenet ou utiliser', 'You can also add a JSON profile to config/usenet or use')} <a href="#/observe" data-sources>${tr('les collecteurs', 'collectors')}</a>.</small>
           ${data.invalid ? `<strong class="warn">${tr('Profils invalides', 'Invalid profiles')} · ${data.invalid}</strong>` : ''}
         </div>
         <div class="panel stack">
@@ -869,13 +1059,25 @@
           ${data.active
             .map(
               (row) => `<div class="between"><strong>${siteName(row)}</strong><div class="row">
-             <small>${row.standalone ? tr('Autonome', 'Standalone') : 'Prowlarr'}</small>
+             <span class="req-marks">${marks(row.capabilities)}</span>
+             <small>${row.personal ? tr('Personnel', 'Custom') : row.standalone ? tr('Autonome', 'Standalone') : 'Prowlarr'}</small>
              <button data-configure="${escape(row.key)}">${tr('Configurer', 'Configure')}</button>
-             ${row.standalone ? `<button data-remove="${escape(row.key.slice(4))}">${tr('Retirer', 'Remove')}</button>` : ''}
+             ${row.standalone ? `<button ${row.personal ? 'data-personal' : ''} data-remove="${escape(row.key.slice(4))}">${tr('Retirer', 'Remove')}</button>` : ''}
           </div></div>`,
             )
             .join('')}
         </div><span role="status"></span></div>`;
+      const select = config.querySelector('select[name="site"]');
+      if (select) {
+        if (focusIndexer) select.value = focusIndexer;
+        select.required = true;
+        select.onchange = () => {
+          const choice = options.find((o) => o.id === select.value);
+          config.querySelector('[data-methods]').innerHTML = choice ? marks(choice.capabilities, true) :
+            tr('Cet indexeur est déjà ajouté. Choisis un autre site.', 'Already added. Choose another site.');
+        };
+        select.onchange();
+      }
       if (focusIndexer && config.closest('.tab-view.active')) {
         const target = config.querySelector('select[name="site"]') || config.querySelector('h3');
         target.focus();
@@ -894,6 +1096,7 @@
     button.disabled = true;
     try {
       await api('usenetToggle', { id, enabled });
+      if (!catalog.hidden) loadCatalog();
       if (enabled) showAccount('web:' + id);
       else await settings();
     } catch {
@@ -917,10 +1120,10 @@
     if (
       button.dataset.remove &&
       confirm(
-        tr(
-          'Retirer ce compte et effacer ses accès et son abonnement enregistrés ?',
-          'Remove this account and clear its saved credentials and subscription?',
-        ),
+        button.hasAttribute('data-personal')
+          ? tr('Supprimer la définition personnelle, les accès et l’abonnement enregistrés ?', 'Delete the custom definition, credentials and subscription?')
+          : tr('Retirer ce compte et effacer ses accès et son abonnement enregistrés ?',
+               'Remove this account and clear its saved credentials and subscription?'),
       )
     )
       await toggleSite(button.dataset.remove, false, button);
@@ -939,5 +1142,5 @@
       }
     }
   });
-  window.tdUsenet = { open, dashboard, renderMixed, joined, combined, settings };
+  window.tdUsenet = { open, dashboard, renderMixed, joined, combined, settings, loadCatalog, indexerEditor, hideProfiles };
 })();
