@@ -151,6 +151,10 @@ const data = {
         if (route === '/api/observe') {
           const { action, id, enabled } = r.request().postDataJSON();
           if (presenting) return r.fulfill({ json: { presentation: true } });
+          if (action === 'usenetImport') {
+            assert.equal(r.request().postDataJSON().profile, '{"version":1}');
+            return r.fulfill({ json: { ok: true, id: 'sample' } });
+          }
           if (action === 'usenetSettings')
             return r.fulfill({ json: { options: [
               { id: 'used', name: 'Active', added: true },
@@ -482,6 +486,19 @@ const data = {
       await settings.locator('[data-icons]').click();
       await settings.getByText('1 / 1', { exact: false }).waitFor();
       if (destination && width > 500) await page.screenshot({ path: destination + '/usenet-settings.png' });
+      const chooser = page.waitForEvent('filechooser');
+      await settings.locator('[data-import-profiles]').click();
+      await (await chooser).setFiles([
+        { name: 'sample.json', mimeType: 'application/json', buffer: Buffer.from('{"version":1}') },
+        { name: 'snapshot.json', mimeType: 'application/json', buffer: Buffer.from('{"snapshot":{}}') },
+        { name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('{') },
+        { name: 'oversize.json', mimeType: 'application/json', buffer: Buffer.alloc(32769) },
+      ]);
+      await settings.locator('[data-import-result]').filter({ hasText: 'oversize.json' }).waitFor();
+      assert.match(await settings.locator('[data-import-result]').innerText(), lang === 'fr' ? /Profil importé/ : /Profile imported/);
+      assert.match(await settings.locator('[data-import-result]').innerText(), /"snapshot"/);
+      assert.equal(await settings.locator('select:focus').inputValue(), 'sample');
+      assert(await settings.evaluate((x) => x.scrollWidth <= x.clientWidth + 1));
       added = true;
       await settings.locator('form button').click();
       await root.locator('.nz-side form[data-host] input').first().waitFor();

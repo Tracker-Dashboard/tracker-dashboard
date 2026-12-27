@@ -12,6 +12,7 @@ Track your ratio, buffer, bonus points and seeding torrents across BitTorrent tr
 
 ## Recent updates
 
+- **27 December 2026 · [Usenet profile import](#local-json-profiles)** In "My indexers", select one or more JSON files from your device.
 - **27 December 2026 · [Usenet catalog](#usenet)** Expand **Add an indexer** to see available login methods or create a custom indexer in Guided or Expert mode.
 - **27 December 2026 · [BitTorrent and Usenet sidebar](#screenshots)** Switch networks under "My sites" to access your trackers or indexers. The switch changes the shortcuts and the Add button. Your dashboard keeps its layout.
 - **27 December 2026 · Guided wizard** The wizard remembers the selected engine. For UNIT3D trackers, click the gear next to "My trackers" under "BitTorrent", select the tracker and expand "Advanced options" to save a personal API key if the site supports `/api/user`. Recognized older entries work without recreating them or migrating the database. Unrecognized custom configurations remain unchanged.
@@ -111,6 +112,10 @@ Profiles may include a timestamped local snapshot such as `"snapshot": {"at":"20
 
 ### Local JSON profiles
 
+In **Usenet > My indexers**, click **Import JSON profiles** and choose one or more trusted files (up to 32 KiB each). The app shows a result for each file and selects the first available new profile. Click **Add** or **Configure** if Prowlarr already imported the site. Check the domain before entering credentials.
+
+The app saves profiles in `config/usenet/` without a restart. Importing contacts no indexers and rejects existing domains, built-in profiles and personal readings (`snapshot`). Enter credentials only in the account form. To replace a profile, use the server directory.
+
 Set `alias` to replace the indexer name and host in Usenet and Observability reports. Choose a neutral monogram. This display setting depends on the local file and does not anonymize the source database.
 
 Local profiles can map reading labels to meters with an optional `summary` object. For example, `"summary": {"grabUsed":"Used","grabs":"Limit","periodDays":"Window"}` maps three numeric readings. Other supported keys are `queryUsed`, `queries`, `credits` and `expiry`. Set `expiry` to the batch label without the ` · YYYY-MM-DD` suffix. The card shows the credit balance and first expiry on or after today’s UTC date.
@@ -119,7 +124,7 @@ For a dynamic profile, replace `login`, `account` and `snapshot` with a `layout`
 
 Optional fields are omitted when absent. If the interval between the earliest and latest dates exceeds the stated duration, the card flags the duration once and keeps each date as reported.
 
-Place one file per indexer in `config/usenet/` on the server and refresh the tab. This fictional example matches an indexer configured in Prowlarr
+You can also place one file per indexer in `config/usenet/` on the server and refresh the tab. This fictional example matches an indexer configured in Prowlarr
 
 ```json
 {

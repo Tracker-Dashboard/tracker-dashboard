@@ -265,6 +265,13 @@
 #nz-settings {
   max-width: 950px;
 }
+#nz-settings [data-import-result] {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  padding: 10px 12px;
+  background: var(--wash);
+  border-radius: 8px;
+}
 #nz-settings select {
   width: min(310px, 100%);
   margin: 0;

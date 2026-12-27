@@ -89,102 +89,113 @@ type Profile = {
   layout?: Layout;
   snapshot?: { at: string; fields: { label: string; value: string; warning?: boolean }[] };
 };
+const profileDir = 'config/usenet';
+const maxProfiles = 100;
+const localId = (host: string) => 'local-' + digest(host).slice(0, 24);
+const maxProfileBytes = 32 * 1024;
+
+function parseProfile(raw: string): Profile {
+  requireValid(typeof raw === 'string' && Buffer.byteLength(raw) <= maxProfileBytes);
+  const p: Profile = JSON.parse(raw);
+  requireValid(
+    p.version === 1 &&
+      Object.keys(p).every((k) =>
+        [
+          'version',
+          'name',
+          'host',
+          'monogram',
+          'defaults',
+          'logo',
+          'login',
+          'account',
+          'marker',
+          'quotas',
+          'snapshot',
+          'summary',
+          'alias',
+          'layout',
+        ].includes(k),
+      ) &&
+      typeof p.name === 'string' &&
+      p.name.trim() &&
+      p.name.length <= 100 &&
+      typeof p.host === 'string' &&
+      /^[a-z0-9.-]{1,253}$/i.test(p.host) &&
+      typeof p.monogram === 'string' &&
+      /^[\p{L}\d]{1,4}$/u.test(p.monogram),
+  );
+  if (p.marker !== undefined)
+    requireValid(typeof p.marker === 'string' && /^[\p{L} -]{2,36}$/u.test(p.marker));
+  if (p.quotas !== undefined) requireValid(typeof p.quotas === 'boolean');
+  for (const endpoint of [p.login, p.account])
+    if (endpoint !== undefined)
+      requireValid(
+        typeof endpoint === 'string' &&
+          /^\/[a-zA-Z0-9_-][a-zA-Z0-9._/-]{0,99}$/.test(endpoint) &&
+          !endpoint.includes('..'),
+      );
+  if (p.logo !== undefined)
+    requireValid(typeof p.logo === 'string' && /^iVBORw0KGgo[A-Za-z0-9+/]+=*$/.test(p.logo));
+  if (p.defaults !== undefined) {
+    validate(p.defaults);
+    requireValid(p.defaults.expires === undefined);
+  }
+  if (p.summary !== undefined) {
+    requireValid(
+      p.summary && typeof p.summary === 'object' && !Array.isArray(p.summary) &&
+      Object.entries(p.summary).every(([k, v]) => summaryKeys.some((key) => key === k) &&
+        typeof v === 'string' && v.trim().length > 0 && v.length <= 64),
+    );
+  }
+  if (p.snapshot !== undefined) {
+    const snap = p.snapshot;
+    requireValid(
+      snap &&
+        Object.keys(snap).every((k) => ['at', 'fields'].includes(k)) &&
+        typeof snap.at === 'string' &&
+        /^\d{4}-\d{2}-\d{2}T/.test(snap.at) &&
+        Number.isFinite(Date.parse(snap.at)) &&
+        Array.isArray(snap.fields) &&
+        snap.fields.length > 0 &&
+        snap.fields.length <= 60 &&
+        snap.fields.every(
+          (f) =>
+            f &&
+            Object.keys(f).every((k) => ['label', 'value', 'warning'].includes(k)) &&
+            typeof f.label === 'string' &&
+            f.label.length > 0 &&
+            f.label.length <= 64 &&
+            typeof f.value === 'string' &&
+            f.value.length <= 100 &&
+            (f.warning === undefined || typeof f.warning === 'boolean'),
+        ),
+    );
+  }
+  if (p.alias !== undefined)
+    requireValid(typeof p.alias === 'string' && /^[\p{L}\d -]{3,48}$/u.test(p.alias));
+  if (p.layout !== undefined) {
+    requireValid(!p.login && !p.account && !p.snapshot);
+    validateLayout(p.layout);
+  }
+  return p;
+}
+
+function profileFiles() {
+  return fs.readdirSync(profileDir, { withFileTypes: true })
+    .filter((f) => f.isFile() && f.name.endsWith('.json'));
+}
+
 function profiles() {
-  const dir = 'config/usenet';
   const items: Profile[] = [];
   let invalid = 0;
-  if (!fs.existsSync(dir)) return { items, invalid };
+  if (!fs.existsSync(profileDir)) return { items, invalid };
   try {
-    for (const file of fs
-      .readdirSync(dir, { withFileTypes: true })
-      .filter((f) => f.isFile() && f.name.endsWith('.json'))
-      .slice(0, 100)) {
+    for (const file of profileFiles().slice(0, maxProfiles)) {
       try {
-        const path = dir + '/' + file.name;
-        requireValid(fs.statSync(path).size <= 32768);
-        const p: Profile = JSON.parse(fs.readFileSync(path, 'utf8'));
-        requireValid(
-          p.version === 1 &&
-            Object.keys(p).every((k) =>
-              [
-                'version',
-                'name',
-                'host',
-                'monogram',
-                'defaults',
-                'logo',
-                'login',
-                'account',
-                'marker',
-                'quotas',
-                'snapshot',
-                'summary',
-                'alias',
-                'layout',
-              ].includes(k),
-            ) &&
-            typeof p.name === 'string' &&
-            p.name.trim() &&
-            p.name.length <= 100 &&
-            typeof p.host === 'string' &&
-            /^[a-z0-9.-]{1,253}$/i.test(p.host) &&
-            typeof p.monogram === 'string' &&
-            /^[\p{L}\d]{1,4}$/u.test(p.monogram),
-        );
-        if (p.marker !== undefined)
-          requireValid(typeof p.marker === 'string' && /^[\p{L} -]{2,36}$/u.test(p.marker));
-        if (p.quotas !== undefined) requireValid(typeof p.quotas === 'boolean');
-        for (const endpoint of [p.login, p.account])
-          if (endpoint !== undefined)
-            requireValid(
-              typeof endpoint === 'string' &&
-                /^\/[a-zA-Z0-9_-][a-zA-Z0-9._/-]{0,99}$/.test(endpoint) &&
-                !endpoint.includes('..'),
-            );
-        if (p.logo !== undefined)
-          requireValid(typeof p.logo === 'string' && /^iVBORw0KGgo[A-Za-z0-9+/]+=*$/.test(p.logo));
-        if (p.defaults !== undefined) {
-          validate(p.defaults);
-          requireValid(p.defaults.expires === undefined);
-        }
-        if (p.summary !== undefined) {
-          requireValid(
-            p.summary && typeof p.summary === 'object' && !Array.isArray(p.summary) &&
-            Object.entries(p.summary).every(([k, v]) => summaryKeys.some((key) => key === k) &&
-              typeof v === 'string' && v.trim().length > 0 && v.length <= 64),
-          );
-        }
-        if (p.snapshot !== undefined) {
-          const snap = p.snapshot;
-          requireValid(
-            snap &&
-              Object.keys(snap).every((k) => ['at', 'fields'].includes(k)) &&
-              typeof snap.at === 'string' &&
-              /^\d{4}-\d{2}-\d{2}T/.test(snap.at) &&
-              Number.isFinite(Date.parse(snap.at)) &&
-              Array.isArray(snap.fields) &&
-              snap.fields.length > 0 &&
-              snap.fields.length <= 60 &&
-              snap.fields.every(
-                (f) =>
-                  f &&
-                  Object.keys(f).every((k) => ['label', 'value', 'warning'].includes(k)) &&
-                  typeof f.label === 'string' &&
-                  f.label.length > 0 &&
-                  f.label.length <= 64 &&
-                  typeof f.value === 'string' &&
-                  f.value.length <= 100 &&
-                  (f.warning === undefined || typeof f.warning === 'boolean'),
-              ),
-          );
-        }
-        if (p.alias !== undefined)
-          requireValid(typeof p.alias === 'string' && /^[\p{L}\d -]{3,48}$/u.test(p.alias));
-        if (p.layout !== undefined) {
-          requireValid(!p.login && !p.account && !p.snapshot);
-          validateLayout(p.layout);
-        }
-        items.push(p);
+        const path = profileDir + '/' + file.name;
+        requireValid(fs.statSync(path).size <= maxProfileBytes);
+        items.push(parseProfile(fs.readFileSync(path, 'utf8')));
       } catch {
         invalid++;
       }
@@ -193,6 +204,60 @@ function profiles() {
     invalid++;
   }
   return { items, invalid };
+}
+
+function validateIndexerHost(host: string) {
+  requireValid(host && host.length <= 253 &&
+    /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(host) &&
+    !/\.(?:localhost|local|internal|lan|home|arpa|onion)$/.test(host) &&
+    new URL('https://' + host).hostname === host);
+}
+
+// Import only generic definitions. Local snapshots may contain account data.
+export function importProfile(raw: string) {
+  let profile: Profile;
+  try {
+    profile = parseProfile(raw);
+    if (profile.snapshot) return { error: 'snapshot' };
+    const host = profile.host.toLowerCase();
+    validateIndexerHost(host);
+    const layout = profile.layout;
+    if (layout) {
+      requireValid(Object.keys(layout).every((k) => ['route', 'cookie', 'ready', 'fields'].includes(k)));
+      const keys = ['label', 'selector', 'contains', 'optional', 'index', 'minus', 'kind', 'total', 'span'];
+      requireValid(layout.fields.every((field) => Object.keys(field).every((k) => keys.includes(k))));
+    }
+  } catch {
+    return { error: 'invalid' };
+  }
+
+  const host = profile.host.toLowerCase();
+  const id = localId(host);
+  try {
+    fs.mkdirSync(profileDir, { recursive: true, mode: 0o700 });
+    requireValid(fs.lstatSync(profileDir).isDirectory());
+    if (integrated.some((d) => d.host === host || siteFor(d.host)?.host === host) ||
+        personalSites().some((p) => p.host === host) ||
+        profiles().items.some((p) => p.host.toLowerCase() === host))
+      return { error: 'duplicate' };
+    if (profileFiles().length >= maxProfiles) return { error: 'limit' };
+    // Never use a client-supplied filename or overwrite an existing file.
+    const path = profileDir + '/' + id + '.json';
+    const contents = JSON.stringify(profile);
+    requireValid(Buffer.byteLength(contents) <= maxProfileBytes);
+    const fd = fs.openSync(path, 'wx', 0o600);
+    try {
+      fs.writeFileSync(fd, contents);
+    } catch (error) {
+      fs.unlinkSync(path);
+      throw error;
+    } finally {
+      fs.closeSync(fd);
+    }
+    return { ok: true, id };
+  } catch {
+    return { error: 'storage' };
+  }
 }
 
 export function maskLocal<T>(data: T): T {
@@ -247,7 +312,7 @@ function definitions(items: Profile[]) {
   for (const p of items) {
     const host = p.host.toLowerCase();
     if (!defs.some((d) => d.host === host) && profileFor(items, host, p.name) && siteFor(host, p))
-      defs.push({ host, name: p.alias ?? p.name, id: 'local-' + digest(host).slice(0, 24) });
+      defs.push({ host, name: p.alias ?? p.name, id: localId(host) });
   }
   return defs;
 }
@@ -274,10 +339,7 @@ export function createIndexer(input: unknown) {
   ));
   const site = Object.fromEntries(fields) as Personal;
   requireValid(site.name && /^[\p{L}\p{N}][\p{L}\p{N} ._+-]{0,59}$/u.test(site.name) && site.name === site.name.trim());
-  requireValid(site.host && site.host.length <= 253 &&
-    /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(site.host) &&
-    !/\.(?:localhost|local|internal|lan|home|arpa|onion)$/.test(site.host) &&
-    new URL('https://' + site.host).hostname === site.host);
+  validateIndexerHost(site.host);
   for (const path of [site.api, site.login, site.account]) {
     if (path !== undefined)
       requireValid(/^\/[a-zA-Z0-9._/-]{0,120}$/.test(path) && !/\.\.|\/\//.test(path) &&
