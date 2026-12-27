@@ -132,6 +132,29 @@ Set `alias` to mask the displayed name and host in Usenet and Observability repo
 
 Local profiles can map reading labels to meters with an optional `summary` object. For example, `"summary": {"grabUsed":"Used","grabs":"Limit","periodDays":"Window"}` maps three numeric readings. Other supported keys are `queryUsed`, `queries`, `credits` and `expiry`. Set `expiry` to the batch label without the ` · YYYY-MM-DD` suffix. The card shows the credit balance and first expiry on or after today’s UTC date.
 
+**JSON API with a session cookie**
+
+If the site allows automated account checks, use a `json` block without `layout`, `login`, `account`, `marker` or `snapshot`. Check the domain and route before importing. The profile contains only the cookie name. Enter its value in the account form, click **Test connection**, then **Save**.
+
+Each test or sync sends one HTTPS GET to the profile domain through the global proxy. The collector rejects redirects and HTML and never launches a browser. If the session expires or a counter is missing, automatic sync stops and the last reading remains visible.
+
+In this fictional example, `quota.count` reads an integer from a nested object. Define 1 to 20 required fields with JSON integer values from 0 to 1,000,000,000. The optional `minus` path specifies a counter to subtract, with a minimum result of zero.
+
+```json
+{
+  "version": 1, "name": "Example", "host": "stats.example.org", "monogram": "EX",
+  "json": {
+    "route": "/v2/stats", "cookie": "sid",
+    "fields": [
+      { "label": "Used", "path": "quota.count" },
+      { "label": "Limit", "path": "quota.max" },
+      { "label": "Remaining", "path": "quota.max", "minus": "quota.count" }
+    ]
+  },
+  "summary": { "grabUsed": "Used", "grabs": "Limit" }
+}
+```
+
 For a dynamic profile, replace `login`, `account` and `snapshot` with a `layout` object. Set `route` to a relative path, `cookie` to the cookie name, `ready` to a CSS selector and `fields` to a list of objects with `label` and `selector`. Each field reads the first integer by default. Use `index` to select another integer starting at zero. Supply the session value in the account form only. The matching browser service runs the page in an isolated session through the global HTTP or HTTPS proxy. A failed daily sync pauses the schedule.
 
 Optional fields are omitted when absent. If the interval between the earliest and latest dates exceeds the stated duration, the card flags the duration once and keeps each date as reported.
