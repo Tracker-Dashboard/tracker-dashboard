@@ -114,9 +114,13 @@ Un profil peut inclure un relevé local horodaté, par exemple `"snapshot": {"at
 
 Dans **Usenet > Mes indexeurs**, cliquez sur **Importer des profils JSON** et choisissez un ou plusieurs fichiers de confiance (32 Kio maximum par fichier). Chaque fichier reçoit un résultat. Le premier nouveau profil disponible est sélectionné. Cliquez sur **Ajouter** ou sur **Configurer** si Prowlarr a déjà importé le site. Vérifiez le domaine avant de saisir les accès.
 
-L’application conserve les profils dans `config/usenet/` sans redémarrage. L’import ne contacte aucun indexeur et refuse les domaines déjà présents, les profils intégrés et les relevés personnels (`snapshot`). Gardez vos identifiants dans la fiche du compte. Pour remplacer un profil, utilisez le dossier du serveur.
+L’application conserve les profils dans `config/usenet/` sans redémarrage. L’import ne contacte aucun indexeur et refuse les domaines déjà présents, les profils intégrés et les relevés personnels (`snapshot`). Gardez vos identifiants dans la fiche du compte. Un import en cours continue si la liste des indexeurs est actualisée.
 
-Le champ `alias` remplace le nom et le domaine dans Usenet et les rapports d’Observabilité. Choisissez un monogramme neutre. Ce masquage dépend du fichier local et ne rend pas anonyme la base source.
+Chaque import crée un nouvel identifiant local. Si vous supprimez un fichier du serveur puis le réimportez, ouvrez **Configurer** et validez de nouveau les accès avant de réactiver la synchronisation. Les profils existants continuent de fonctionner.
+
+Le dossier doit accepter les liens physiques afin de publier uniquement des fichiers complets. Un fichier de destination déjà présent, même illisible, reste intact. Si le volume ne prend pas en charge les liens physiques, utilisez le dépôt manuel décrit ci-dessous.
+
+Le champ `alias` masque le nom et le domaine affichés dans Usenet et les rapports d’Observabilité. Les clés des comptes et des comparaisons restent inchangées. Choisissez un monogramme neutre. Ce masquage dépend du fichier local et ne rend pas anonyme la base source.
 
 Un profil local peut associer les libellés de ses relevés aux jauges avec un objet facultatif `summary`. Par exemple, `"summary": {"grabUsed":"Used","grabs":"Limit","periodDays":"Window"}` reprend trois valeurs numériques. Les autres clés possibles sont `queryUsed`, `queries`, `credits` et `expiry`. Pour `expiry`, indiquez le libellé des lots datés, sans le suffixe ` · AAAA-MM-JJ`. La carte indique le solde de crédits et la prochaine expiration à partir de la date UTC du jour.
 
