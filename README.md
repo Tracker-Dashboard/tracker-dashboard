@@ -136,6 +136,8 @@ Un profil local peut associer les libellés de ses relevés aux jauges avec un o
 
 Si le site autorise la consultation automatisée du compte, utilisez un bloc `json` seul, sans `layout`, `login`, `account`, `marker` ni `snapshot`. Vérifiez le domaine et le chemin avant l’import. Le profil contient uniquement le nom du cookie. Dans la fiche, saisissez sa valeur, cliquez sur **Tester la connexion** puis **Enregistrer**.
 
+Collez la valeur complète du cookie, sans ajouter son nom ni le signe `=`. Si vous modifiez le fichier sur le serveur, la session reste liée à la définition JSON d’origine. Restaurer cette définition avec le même identifiant peut réactiver la session. Pour la supprimer définitivement, cliquez sur **Effacer les accès** avant de modifier le fichier.
+
 Chaque test ou synchronisation envoie un seul GET HTTPS au domaine du profil via le proxy global. Le collecteur refuse les redirections et le HTML. Il ne lance aucun navigateur. Si la session expire ou si un compteur manque, la synchronisation automatique s’arrête et le dernier relevé reste visible.
 
 Dans cet exemple fictif, `quota.count` lit un entier dans un objet imbriqué. Les 1 à 20 champs sont obligatoires et acceptent des entiers JSON de 0 à 1 000 000 000. Le chemin facultatif `minus` désigne le compteur à soustraire, avec un résultat minimum de zéro.

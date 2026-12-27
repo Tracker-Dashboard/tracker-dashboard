@@ -535,6 +535,8 @@ try {
       assert.equal(row().counters.grabs, 8);
       assert.doesNotMatch(JSON.stringify([row(), getJsonSetting('usenet.sync.' + key, null)]),
         /private-value|not-stored|quota\.count|v2\/stats/);
+      await test({ cookie: 'sid=private-value' });
+      assert.equal(requests.at(-1).headers.Cookie, 'sid=sid=private-value');
       const last = row().sync;
       for (const invalid of [
         { status: 302, headers: { location: '/login', 'content-type': 'application/json' } },
@@ -543,7 +545,7 @@ try {
       ]) {
         reply = { ...good, ...invalid };
         const before = requests.length;
-        await assert.rejects(test({ cookie: 'sid=private-value' }));
+        await assert.rejects(test({ cookie: 'private-value' }));
         assert.equal(requests.length, before + 1);
         assert.equal(requests.at(-1).headers.Cookie, 'sid=private-value');
       }
@@ -555,11 +557,17 @@ try {
       assert.deepEqual(row().sync.readings, last.readings);
       const path = 'config/usenet/' + added.id + '.json';
       const stored = JSON.parse(fs.readFileSync(path, 'utf8'));
+      const original = JSON.stringify(stored);
       stored.json.route = '/other';
       fs.writeFileSync(path, JSON.stringify(stored));
       assert.equal(row().sync.configured, false);
       delete stored.json;
       fs.writeFileSync(path, JSON.stringify(stored));
+      assert.equal(row().sync.configured, false);
+      fs.writeFileSync(path, original);
+      assert.equal(row().sync.configured, true);
+      await accountAction({ action: 'usenetForget', key });
+      fs.writeFileSync(path, original);
       assert.equal(row().sync.configured, false);
       await toggle(added.id, false);
       fs.unlinkSync(path);

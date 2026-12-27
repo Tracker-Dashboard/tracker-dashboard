@@ -333,7 +333,8 @@ export async function collectAccount(site: Site, login: Login, client = axios) {
     try {
       const profile = site.json ?? site.layout!;
       requireValid(login.cookie);
-      const value = login.cookie.startsWith(profile.cookie + '=')
+      // JSON takes the raw value, even if it happens to start with the cookie name.
+      const value = !site.json && login.cookie.startsWith(profile.cookie + '=')
         ? login.cookie.slice(profile.cookie.length + 1)
         : login.cookie;
       requireValid(/^[\x21-\x7e]{1,4096}$/.test(value) && !/[;",\\]/.test(value));

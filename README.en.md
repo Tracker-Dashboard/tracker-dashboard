@@ -136,6 +136,8 @@ Local profiles can map reading labels to meters with an optional `summary` objec
 
 If the site allows automated account checks, use a `json` block without `layout`, `login`, `account`, `marker` or `snapshot`. Check the domain and route before importing. The profile contains only the cookie name. Enter its value in the account form, click **Test connection**, then **Save**.
 
+Paste the complete cookie value without adding its name or an `=` sign. If you edit the file on the server, the session remains tied to the original JSON definition. Restoring that definition with the same installation ID can reactivate the session. To remove it permanently, click **Clear credentials** before editing the file.
+
 Each test or sync sends one HTTPS GET to the profile domain through the global proxy. The collector rejects redirects and HTML and never launches a browser. If the session expires or a counter is missing, automatic sync stops and the last reading remains visible.
 
 In this fictional example, `quota.count` reads an integer from a nested object. Define 1 to 20 required fields with JSON integer values from 0 to 1,000,000,000. The optional `minus` path specifies a counter to subtract, with a minimum result of zero.
