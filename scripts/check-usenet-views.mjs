@@ -127,6 +127,7 @@ const data = {
             '/accent.js',
             '/responsive.css',
             '/compact.css',
+            '/navigation.svg',
             '/observe.css',
             '/observe.js',
             '/usenet.css',
@@ -198,6 +199,42 @@ const data = {
         await page.setViewportSize(size);
       }
       await root.locator('.nz-tools').waitFor();
+      const sidebar = page.locator('#sidebar');
+      const menu = async () => {
+        if (await sidebar.isHidden()) await page.locator('#sidebar-toggle').click();
+      };
+      const network = key => sidebar.locator(`button[data-network="${key}"]`);
+      const addIndexer = sidebar.locator('.sidebar-add[data-for="usenet"]');
+      const group = key => sidebar.locator(`[data-nav-group="${key}"]`);
+      await menu();
+      assert.equal(await network('usenet').getAttribute('aria-pressed'), 'true');
+      assert.equal(await addIndexer.innerText(), lang === 'fr' ? 'Ajouter un indexeur' : 'Add an indexer');
+      assert(await sidebar.locator('#sidebar-run-btn').isHidden());
+      const viewport = page.viewportSize();
+      await page.setViewportSize({ width, height: 720 });
+      const switchHeight = (await sidebar.locator('.network-switch').boundingBox()).height;
+      assert(switchHeight >= (width > 760 ? 34 : 44) && switchHeight < 54);
+      assert(await sidebar.evaluate(el => el.scrollWidth <= el.clientWidth));
+      await page.setViewportSize(viewport);
+      await network('torrent').click();
+      assert(await addIndexer.isHidden());
+      assert(await sidebar.locator('#sidebar-run-btn').isVisible());
+      await group('fiche').click();
+      assert(await sidebar.locator('#nav-sub-fiche').isVisible());
+      await group('configure').click();
+      assert(await sidebar.locator('#nav-sub-fiche').isHidden());
+      assert(await sidebar.locator('#nav-sub-configure').isVisible());
+      await group('configure').click();
+      await group('add').click();
+      await group('add-personal').click();
+      assert(await sidebar.locator('[href="#/add-tracker/guided"]').isVisible());
+      assert(await sidebar.locator('[href="#/add-tracker/expert"]').isVisible());
+      await group('add-integrated').click();
+      assert(await sidebar.locator('#nav-sub-personal').isHidden());
+      await group('add').click();
+      await network('usenet').click();
+      assert.equal(new URL(page.url()).hash, '#/usenet');
+      if (width <= 760) await page.locator('#sidebar-toggle').click();
       async function checkSummary(area, mode) {
         const entries = area.locator('.nz-grid ' + ({ cards: '.card', rows: '.row-main', compact: '.compact-card' })[mode]);
         const entry = name => entries.filter({ hasText: name }).first();
@@ -367,9 +404,25 @@ const data = {
       assert(await mixed.isHidden());
       assert.equal(await shared.locator('.nz-entry').count(), 0);
       assert(await layout.isHidden());
-      await page.evaluate(() => (location.hash = '/settings/usenet'));
+      await menu();
+      await addIndexer.click();
       const settings = page.locator('#nz-settings');
+      await settings.locator('select:focus').waitFor();
+      assert.equal(new URL(page.url()).hash, '#/settings/usenet');
+      assert.equal(await sidebar.isHidden(), width <= 760);
+      await menu();
+      await network('torrent').click();
+      await sidebar.locator('[data-nav="dashboard"]').click();
+      await page.locator('[data-view="dashboard"].active').waitFor();
+      await page.reload();
+      await page.locator('#grid .compact-card').first().waitFor();
+      assert.equal(await network('torrent').getAttribute('aria-pressed'), 'true');
+      await page.goBack();
       await settings.locator('select').waitFor();
+      assert.equal(await network('usenet').getAttribute('aria-pressed'), 'true');
+      await menu();
+      await addIndexer.click();
+      await settings.locator('select:focus').waitFor();
       assert(await settings.evaluate((x) => x.scrollWidth <= x.clientWidth + 1));
       await settings.locator('[data-icons]').click();
       await settings.getByText('1 / 1', { exact: false }).waitFor();

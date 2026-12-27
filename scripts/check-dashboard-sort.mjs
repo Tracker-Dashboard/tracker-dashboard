@@ -41,7 +41,7 @@ try {
       if (path === '/api/stats') return route.fulfill({ json: { stats } });
       if (path === '/api/config') return route.fulfill({ json: { trackers: stats } });
       if (path.startsWith('/api/')) return route.fulfill({ json: {} });
-      if (['/', '/i18n.js', '/i18n/en.js', '/responsive.css', '/observe.js', '/observe.css', '/compact.css', '/compact.js', '/accent.js'].includes(path)) {
+      if (['/', '/i18n.js', '/i18n/en.js', '/responsive.css', '/observe.js', '/observe.css', '/navigation.svg', '/compact.css', '/compact.js', '/accent.js'].includes(path)) {
         return route.fulfill({ path: 'public' + (path === '/' ? '/index.html' : path) });
       }
       return route.abort();
@@ -215,7 +215,7 @@ try {
     if (mobile) await press(page.locator('#sidebar-toggle'));
     const accent = page.locator('#accent-toggle');
     const swatch = page.locator('#accent-palette button').nth(2);
-    const color = () => page.locator('#sidebar-run-btn').evaluate(el => getComputedStyle(el).backgroundColor);
+    const color = () => page.locator('[data-nav-group="add"]').evaluate(el => getComputedStyle(el).backgroundColor);
     await press(page.locator('[data-theme-mode="dark"]'));
     await press(accent);
     await press(swatch);

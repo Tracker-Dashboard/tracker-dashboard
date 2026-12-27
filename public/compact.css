@@ -6,15 +6,6 @@
   gap: 8px;
 }
 .dashboard-options { justify-content: flex-end; flex-wrap: wrap; }
-.dashboard-modes button[aria-pressed=true] {
-  color: var(--accent);
-  font-weight: 650;
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-}
-.dashboard-modes button[aria-pressed=true]::after {
-  content: "✓";
-  margin-left: auto;
-}
 @media (min-width: 761px) {
   .dashboard-options:has(#priority-warning:not([hidden])) { grid-column: 1 / -1; }
 }
@@ -50,14 +41,6 @@
 .priority-flag { margin-right: 4px; }
 #cardsize-control[hidden] { display: none; }
 #dashboard-body { display: contents; }
-#dashboard-full-width {
-  margin-left: auto;
-  accent-color: var(--accent);
-  width: 16px;
-  height: 16px;
-  cursor: pointer;
-}
-.dashboard-width { color: var(--text); }
 .dashboard-wide > .settings-layout,
 .dashboard-wide #dashboard-body.compact-layout,
 .dashboard-wide #grid { width: 100%; }
@@ -157,7 +140,6 @@ body:has(#compact-detail:modal) { overflow: hidden; }
 @media (max-width: 760px) {
   .dashboard-options button, #compact-detail button { min-height: 44px; padding: 6px 10px; }
   .dashboard-options { grid-column: 1 / -1; }
-  .dashboard-width, .dashboard-modes button { min-height: 44px; font-size: 14px; }
   #priorities { justify-content: center; flex: 1 0 auto; }
 }
 .priority-flag::before { content: "⚑"; }
