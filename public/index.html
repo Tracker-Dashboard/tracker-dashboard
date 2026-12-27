@@ -4209,7 +4209,7 @@
 
     const config = {
       id: ntGetVal('nt-id').toLowerCase(),
-      ...(ntEngine ? { engine: ntEngine, createOnly: !ntEditingTrackerId } : {}),
+      ...(ntEngine ? { engine: ntEngine, explicitForm: true, createOnly: !ntEditingTrackerId } : {}),
       name: ntGetVal('nt-name'),
       baseUrl: ntGetVal('nt-baseurl'),
       enabled: true,
@@ -4349,6 +4349,7 @@
   }
 
   // ── Assistant guidé ────────────────────────────────────────────────────────
+  let gdSavedId = null;
   let gdEngines = [];            // liste des moteurs (métadonnées)
   let gdSelectedEngine = null;   // id du moteur choisi
   let gdSuggestedEngine = null;  // id détecté auto (mis en avant)
@@ -4359,7 +4360,7 @@
     setNavGroupOpen('add', true);
     setNavGroupOpen('add-personal', true);
     showView('tracker-guided');
-    gdSelectedEngine = null; gdSuggestedEngine = null; gdPreset = null;
+    gdSavedId = null; gdSelectedEngine = null; gdSuggestedEngine = null; gdPreset = null;
     ['gd-baseurl','gd-name','gd-user','gd-pass','gd-totp','gd-cookie'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
     document.getElementById('gd-detect-result').textContent = '';
     document.getElementById('gd-engine-result').textContent = '';
@@ -4562,6 +4563,7 @@
       });
       const d = await r.json();
       if (!d.ok) throw new Error(d.error || 'Erreur');
+      gdSavedId = config.id;
       // enregistre identifiants / cookie / 2FA
       if (creds.username && creds.password) {
         await fetch(`/api/credentials/${encodeURIComponent(config.id)}`, {
@@ -4588,6 +4590,13 @@
     const creds = gdCredsPayload();
     openNewTrackerForm();
     ntEngine = config.engine;
+    if (gdSavedId === config.id) {
+      ntEditingTrackerId = config.id;
+      document.getElementById('nt-id').disabled = true;
+      document.getElementById('newtracker-title').textContent = 'Éditer : ' + config.name;
+      document.getElementById('nt-delete-btn').style.display = '';
+      syncRoute({ replace: true });
+    }
     ntSetVal('nt-id', config.id);
     ntSetVal('nt-name', config.name);
     ntSetVal('nt-baseurl', config.baseUrl);

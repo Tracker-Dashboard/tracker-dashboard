@@ -22,6 +22,10 @@ try {
   const calls = [];
   express.application.listen = function () {
     server = http.createServer((req, res) => {
+      if (req.url.startsWith('/fixture/') && req.url !== '/fixture/api/user') {
+        res.writeHead(403);
+        return res.end('Login refused');
+      }
       if (req.url !== '/fixture/api/user') return this(req, res);
       calls.push(req.headers.authorization);
       res.end(JSON.stringify({ uploaded: '2 GiB', downloaded: '1 GiB', ratio: '2' }));
@@ -111,6 +115,31 @@ try {
   assert.deepEqual(calls, ['Bearer test-key']);
   assert.deepEqual(snapshot(), before);
 
+  // Un succès API ne doit pas masquer un échec de connexion dans le formulaire.
+  db.setJsonSetting('fast_fetch', false);
+  db.setTrackerApiKey('fresh', 'fixture-key');
+  db.setTrackerStatSource('fresh', 'api');
+  const edited = structuredClone(fresh);
+  edited.createOnly = false;
+  edited.explicitForm = true;
+  delete edited.login.preStep;
+  delete edited.fetch.fields.ratio;
+  edited.fetch.mode = 'http';
+  const test = await api('trackers/test', { config: edited, username: 'test', password: 'invalid' });
+  const failed = await test.json();
+  assert.equal(failed.ok, false);
+  assert.match(failed.error, /HTTP 403/);
+  assert.equal(calls.at(-1), 'Bearer fixture-key');
+  assert.equal(db.getTrackerCredentials('fresh'), null);
+  assert.equal((await api('trackers', edited)).status, 200);
+  assert.equal(effective('fresh').login.preStep, undefined);
+  assert.equal(effective('fresh').fetch.fields.ratio, undefined);
+  assert.equal(effective('fresh').api.url, 'api/user');
+  const avista = { ...legacy('avistaznetwork', 'avtest'), engine: 'avistaznetwork', explicitForm: true };
+  delete avista.login.cookieOnly;
+  assert.equal((await api('trackers', avista)).status, 200);
+  assert.equal(effective('avtest').login.cookieOnly, undefined);
+
   const executablePath = [chromium.executablePath(), '/usr/bin/google-chrome', '/usr/bin/chromium'].find(p => fs.existsSync(p));
   if (executablePath) {
     browser = await chromium.launch({ executablePath });
@@ -127,7 +156,9 @@ try {
       gdGoStep(4);
       await gdSave(document.querySelector('#gd-summary + div .btn-save'));
       gdOpenInExpert();
-      if (ntBuildConfig().engine !== 'unit3d') throw new Error('Expert engine missing');
+      const edited = ntBuildConfig();
+      if (edited.engine !== 'unit3d' || !edited.explicitForm || edited.createOnly) throw new Error('Expert handoff failed');
+      await ntSaveTracker(document.querySelector('button[onclick="ntSaveTracker(this)"]'));
       openNewTrackerForm();
       if (ntBuildConfig().engine) throw new Error('Unexpected engine');
     }, root);
@@ -137,6 +168,7 @@ try {
       await page.locator('#credential-apikey-' + id).waitFor({ timeout: 5000 });
     }
     assert.equal(db.loadRawTrackerConfigsFromDb().find(t => t.id === 'wizard').engine, 'unit3d');
+    assert.equal(effective('wizard').explicitForm, true);
     assert.equal(db.getTrackerApiKey(old.id), 'test-key');
     assert.deepEqual(snapshot(), before);
     console.log('Chromium OK : assistant et champ API sur les deux fiches.');

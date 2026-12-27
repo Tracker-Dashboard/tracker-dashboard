@@ -327,8 +327,8 @@ export function applyEnginePreset(config: TrackerConfig): TrackerConfig {
   if (!tpl) return config;
   const preset = tpl.preset;
 
-  const mergedLogin = { ...preset.login, ...config.login };
-  const mergedFields = {
+  const mergedLogin = config.explicitForm ? config.login : { ...preset.login, ...config.login };
+  const mergedFields = config.explicitForm ? config.fetch.fields : {
     ...(preset.fetch?.fields ?? {}),
     ...(config.fetch?.fields ?? {}),
   };

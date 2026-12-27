@@ -586,6 +586,7 @@ export function sanitizeTrackerConfigInput(
       return fail(`Moteur « ${eng} » inconnu (valeurs : unit3d, gazelle, torrentleech, mam, jsonapi, other).`);
     }
     config.engine = eng as TrackerConfig['engine'];
+    if (input.explicitForm === true) config.explicitForm = true;
   }
   const byteUnit = input.dashboard?.byteUnit;
   if (byteUnit === 'binary' || byteUnit === 'decimal') {
@@ -3354,6 +3355,7 @@ export async function start(): Promise<void> {
         { username, password },
       );
       const fields = stat.fields ?? {};
+      if (stat.loginError) return res.json({ ok: false, error: stat.loginError });
       if (stat.status !== 'ok' || Object.keys(fields).length === 0) {
         return res.status(200).json({
           ok: false,
@@ -3374,7 +3376,7 @@ export async function start(): Promise<void> {
       setTrackerCookie(config.id, prevCookie);
       setTrackerTotpSecret(config.id, prevTotp);
       if (prevCreds) saveTrackerCredentials(config.id, prevCreds.username, prevCreds.password);
-      else if (!existing) deleteTrackerCredentials(config.id);
+      else deleteTrackerCredentials(config.id);
       trackers = normalizeTrackerConfigs();
     }
   });

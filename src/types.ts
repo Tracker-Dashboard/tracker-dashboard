@@ -260,6 +260,8 @@ export interface TrackerConfig {
    * fetch.fields est mergé field par field).
    */
   engine?: EngineId;
+  /** En mode expert, login et fetch.fields sont complets, même après suppression de champs. */
+  explicitForm?: boolean;
   /** Tracker sans système de ratio (HD-Only, Nostradamus, etc.) */
   ratioless?: boolean;
   /** Profil curl-impersonate autorise pour le login HTTP complet. */
