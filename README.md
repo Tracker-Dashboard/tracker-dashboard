@@ -56,7 +56,7 @@ Sauvegardez le dossier `./config`. Il contient vos accès, vos réglages et votr
 
 [Menu BitTorrent](screens/menu-bittorrent-fr.png) · [Menu Usenet](screens/menu-usenet-fr.png)
 
-Dans **BitTorrent**, ouvrez **Mes trackers** pour consulter les fiches ou cliquez sur la roue dentée à côté pour configurer les trackers actifs. **Ajouter un tracker** donne accès au catalogue intégré et aux modes Guidé et Expert. **Synchroniser les trackers** actualise uniquement les comptes BitTorrent. Dans **Usenet**, ouvrez **Activité et quotas** ou **Mes indexeurs**. **Ajouter un indexeur** vous amène directement au choix du site. Retrouvez l’affichage, les notifications, les proxies et la fréquence des visites dans **Paramètres**.
+Dans **BitTorrent**, ouvrez **Mes trackers** pour consulter les fiches ou cliquez sur la roue dentée à côté pour configurer les trackers actifs. Cliquez sur **Ajouter un tracker** pour déplier le catalogue intégré et les modes Guidé et Expert. Le chevron pointe vers le bas quand le menu est ouvert. **Synchroniser les trackers** actualise uniquement les comptes BitTorrent. Dans **Usenet**, ouvrez **Activité et quotas** ou **Mes indexeurs**. **Ajouter un indexeur** vous amène directement au choix du site. Retrouvez l’affichage, les notifications, les proxies et la fréquence des visites dans **Paramètres**.
 
 [Fiche tracker](screens/fiche-tracker-fr.png) · [Graphiques](screens/graphiques-fr.png) · [Configuration](screens/configuration-fr.png)
 
