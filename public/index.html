@@ -2331,6 +2331,9 @@
           <a class="nav-sub-item" data-nav="indexer-guided" href="#/add-indexer/guided"><span class="nav-sub-name">Guidé</span></a>
           <a class="nav-sub-item" data-nav="indexer-expert" href="#/add-indexer/expert"><span class="nav-sub-name">Expert</span></a>
         </div>
+        <button class="nav-item" type="button" id="nz-import-shortcut">
+          <svg class="nav-icon" aria-hidden="true"><use href="/navigation.svg#download"/></svg>Importer des profils JSON
+        </button>
       </div>
     </div>
   </div>
@@ -2885,7 +2888,9 @@
   <script src="/observe.js"></script>
   <section class="tab-view" data-view="indexer-guided"><div class="obs nz-editor"></div></section>
   <section class="tab-view" data-view="indexer-expert"><div class="obs nz-editor"></div></section>
-  <section class="tab-view" data-view="usenet-settings"><div id="nz-settings" class="obs"></div></section>
+  <section class="tab-view" data-view="usenet-settings"><div id="nz-settings" class="obs"></div>
+    <input type="file" accept=".json,application/json" multiple hidden id="nz-profile-files">
+  </section>
   <section class="tab-view" data-view="usenet"><div id="usenet"></div></section>
   <link rel="stylesheet" href="/usenet.css">
   <script src="/usenet.js"></script>
@@ -7963,6 +7968,7 @@
   }
 
   function renderPresentationToggle() {
+    document.getElementById('nz-import-shortcut').hidden = presentationMode;
     if (presentationMode) window.tdUsenet?.hideProfiles();
     // Le bouton « Présentation » a été retiré de l'interface ; on conserve la
     // lecture du flag côté serveur sans contrôle d'UI associé.

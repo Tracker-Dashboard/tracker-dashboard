@@ -573,6 +573,94 @@ try {
       fs.unlinkSync(path);
       axios.defaults.adapter = mock.request;
     }
+    // Access checks accept a Newznab response even when the account exposes no counters.
+    {
+      const spec = { version: 1, name: 'Search', host: 'search.invalid', monogram: 'S', newznab: '/api', quotas: false };
+      const install = (change) => importProfile(JSON.stringify({ ...spec, ...change }));
+      for (const bad of [
+        { login: '/login' }, { account: '/profile' }, { marker: 'Exit' }, { json: {} }, { layout: {} },
+        { summary: {} }, { quotas: true }, { quotas: undefined }, { apiKey: 'secret' },
+        ...['', '//other.invalid', '/api?key=fake', '/api#fragment', '/../api', '/api//path', '/logout', {}]
+          .map((newznab) => ({ newznab })),
+      ]) assert.equal(install(bad).error, 'invalid');
+      const added = install({});
+      assert.equal(added.ok, true);
+      await toggle(added.id, true);
+      const key = 'web:' + added.id;
+      const row = () => usenet(7).rows.find((x) => x.key === key);
+      const host = row().sync.target;
+      assert.deepEqual(indexerSettings().active.find((o) => o.key === key).capabilities,
+        { api: true, cookie: false, form: false, browser: false });
+      const test = (login) => accountAction({ action: 'usenetTest', key, host, login });
+      const login = { apiKey: 'test-key+only' };
+      const data = '<?xml version="1.0"?><rss version="2.0" xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/">' +
+        '<channel><title>not-stored</title><newznab:response offset="0" total="0"/></channel></rss>';
+      const good = { status: 200, headers: { 'content-type': 'application/xml; charset=UTF-8' }, data };
+      const requests = [];
+      let reply = good;
+      axios.defaults.adapter = async (opts) => {
+        requests.push(opts);
+        return reply;
+      };
+      for (const bad of [{ cookie: 'sid=x' }, { username: 'name', password: 'pass' }, { ...login, cookie: 'x' }])
+        await assert.rejects(test(bad));
+      setJsonSetting('proxy', { ...proxy, enabled: false });
+      await assert.rejects(test(login));
+      setJsonSetting('proxy', proxy);
+      assert.equal(requests.length, 0);
+      assert.throws(() => apiValues(data));
+      const { token } = await test(login);
+      assert.equal(row().sync.configured, false);
+      await accountAction({ action: 'usenetSave', key, host, token, auto: true });
+      assert.equal(requests.length, 1);
+      const req = requests[0];
+      assert.equal(req.method, 'get');
+      assert.equal(req.url, 'https://search.invalid/api?t=search&limit=1&apikey=test-key%2Bonly');
+      assert.equal(req.maxRedirects, 0);
+      assert.equal(req.proxy, false);
+      assert.equal(req.httpsAgent.proxy.hostname, 'proxy.invalid');
+      assert.equal(req.headers.Cookie, undefined);
+      assert.equal(row().sync.apiKeySaved, true);
+      assert.equal(row().sync.accessOnly, true);
+      assert.deepEqual(row().sync.api, { verified: true });
+      assert.equal(row().sync.web, undefined);
+      assert.equal(row().quotas, false);
+      assert.doesNotMatch(JSON.stringify([row(), getJsonSetting('usenet.sync.' + key, null)]), /test-key|not-stored/);
+      const last = row().sync;
+      reply = { ...good, data: data.replace('xmlns:newznab=', 'xmlns:n=').replace('newznab:response', 'n:response')
+        .replace('</rss>', '</rss ><!-- end -->') };
+      await test(login);
+      for (const invalid of [
+        { data: data.replace('newznab.com', 'other.invalid') },
+        { data: data.replace('<title>', '</orphan><title>') },
+        { data: data.replace('<rss ', '<!DOCTYPE rss><rss ') },
+        { data: data.replace('</channel>', '<newznab:response offset="0" total="0"/></channel>') },
+        { data: data.replace('newznab:response', 'unbound:response') },
+        { status: 302, headers: { location: '/login', 'content-type': 'application/xml' } },
+        { status: 401 }, { headers: { 'content-type': 'text/html' } }, { data: '<error code="100"/>' },
+        { data: '<rss version="2.0"><channel/></rss>' }, { data: '<caps/>' },
+        { data: data.replace('total="0"', 'total="bad"') }, { data: data.replace('<title>', '<error/><title>') },
+        { data: data.slice(0, -6) },
+      ]) {
+        reply = { ...good, ...invalid };
+        const before = requests.length;
+        await assert.rejects(test(login));
+        assert.equal(requests.length, before + 1);
+      }
+      assert.equal(row().sync.auto, true);
+      await accountAction({ action: 'usenetSync', key });
+      assert.equal(row().sync.auto, false);
+      assert.equal(row().sync.apiError, true);
+      assert.equal(row().sync.at, last.at);
+      const file = 'config/usenet/' + added.id + '.json';
+      const stored = JSON.parse(fs.readFileSync(file, 'utf8'));
+      stored.newznab = '/v2/api';
+      fs.writeFileSync(file, JSON.stringify(stored));
+      assert.equal(row().sync.configured, false);
+      await toggle(added.id, false);
+      fs.unlinkSync(file);
+      axios.defaults.adapter = mock.request;
+    }
     const local = { version: 1, name: 'Web', host: 'local-site.invalid', alias: 'Private', monogram: 'PR' };
     const installed = importProfile(JSON.stringify(local));
     assert.equal(installed.ok, true);

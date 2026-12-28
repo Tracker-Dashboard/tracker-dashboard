@@ -120,7 +120,7 @@ Profiles may include a timestamped local snapshot such as `"snapshot": {"at":"20
 
 ### Local JSON profiles
 
-In **Usenet > My indexers**, click **Import JSON profiles** and choose one or more trusted files (up to 32 KiB each). The app shows a result for each file and selects the first available new profile. Click **Add** or **Configure** if Prowlarr already imported the site. Check the domain before entering credentials.
+In **Usenet**, open **Add an indexer** or **My indexers**. Click **Import JSON profiles** and choose one or more trusted files (up to 32 KiB each). The app shows a result for each file and selects the first available new profile. Click **Add** or **Configure** if Prowlarr already imported the site. Check the domain before entering credentials.
 
 The app saves profiles in `config/usenet/` without a restart. Importing contacts no indexers and rejects existing domains, built-in profiles and personal readings (`snapshot`). Enter credentials only in the account form. Refreshing the indexer list keeps the current batch running.
 
@@ -131,6 +131,18 @@ The directory must support hard links so that only complete files appear. An exi
 Set `alias` to mask the displayed name and host in Usenet and Observability reports. Account and comparison keys stay unchanged. Choose a neutral monogram. This display setting depends on the local file and does not anonymize the source database.
 
 Local profiles can map reading labels to meters with an optional `summary` object. For example, `"summary": {"grabUsed":"Used","grabs":"Limit","periodDays":"Window"}` maps three numeric readings. Other supported keys are `queryUsed`, `queries`, `credits` and `expiry`. Set `expiry` to the batch label without the ` · YYYY-MM-DD` suffix. The card shows the credit balance and first expiry on or after today’s UTC date.
+
+**Check Newznab access without quota counters**
+
+For an indexer that accepts API key searches without returning quota counters, import a profile with `newznab` and `"quotas": false`. This fictional example uses a standard API path.
+
+```json
+{ "version": 1, "name": "Example", "host": "search.example.org", "monogram": "EX", "newznab": "/api", "quotas": false }
+```
+
+The relative path must end in `/api`. Check the domain and enter your API key in the account form. Click **Test connection**, then **Save**. Each test or sync runs one HTTPS search through the global proxy with a limit of one result. The card reports whether the API accepted the search, even if it returned no results. This only confirms key validity when the site requires a key for searches. The collector uses no cookies, login forms or browser. Daily sync is optional.
+
+Before rolling back to a version that does not recognize `newznab`, click **Clear credentials** to remove the saved key and stop daily checks. If you mask a Prowlarr domain, keep a copy of the profile with its `alias` and without the `newznab` field. Replace the file with that copy before rolling back. Older versions ignore an incompatible profile, which can expose the original site name. If you have already rolled back, restore a compatible version to manage credentials.
 
 **JSON API with a session cookie**
 

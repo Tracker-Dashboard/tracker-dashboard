@@ -6,6 +6,7 @@ import { webValues, type ProfileStats as Values } from './usenetProfile.js';
 export { webValues } from './usenetProfile.js';
 import axios from 'axios';
 import { load } from 'cheerio';
+import { SaxesParser } from 'saxes';
 import { CookieJar } from 'tough-cookie';
 import { getJsonSetting, setJsonSetting } from '../db.js';
 import { ensureProxyReady, buildProxyConfig, loadProxySettings } from '../proxy.js';
@@ -22,6 +23,7 @@ export type Site = {
   sessionOnly?: boolean;
   emailLogin?: boolean;
   apiOnly?: boolean;
+  accessOnly?: boolean;
   layout?: Layout;
   json?: JsonProfile;
   alias?: string;
@@ -55,6 +57,7 @@ export function siteFor(
     alias?: string;
     layout?: Layout;
     json?: JsonProfile;
+    newznab?: string;
     marker?: string;
     host: string;
     login?: string;
@@ -64,6 +67,12 @@ export function siteFor(
   const standard = sites.get(host);
   if (standard) return local?.alias ? { ...standard, alias: local.alias } : standard;
   if (!local || host !== local.host.toLowerCase() || !/^([a-z0-9-]+\.)+[a-z]{2,63}$/.test(host)) return;
+  if (local.newznab) {
+    return {
+      host, alias: local.alias, api: local.newznab, apiOnly: true, accessOnly: true,
+      installationId: createHash('sha256').update(JSON.stringify(['newznab', local.installationId, local.newznab])).digest('hex'),
+    };
+  }
   return {
     host,
     // Never carry a stored session between HTML and JSON or across API definition changes.
@@ -77,6 +86,31 @@ export function siteFor(
     login: local.login,
     account: local.account,
   };
+}
+
+// A valid search can have zero results. An HTTP 200 alone also covers Newznab errors.
+function verifySearch(xml: string) {
+  // Parse the entire document strictly, without collecting titles, links or other item data.
+  const parser = new SaxesParser({ xmlns: true });
+  let depth = 0, channels = 0, responses = 0, inChannel = false;
+  parser.on('doctype', () => { throw Error('Unexpected XML declaration'); });
+  parser.on('opentag', (tag) => {
+    requireValid(++depth <= 64 && tag.local.toLowerCase() !== 'error');
+    if (depth === 1) {
+      requireValid(tag.name === 'rss' && !tag.uri && tag.attributes.version?.value === '2.0');
+    } else if (depth === 2) {
+      inChannel = tag.name === 'channel' && !tag.uri;
+      if (inChannel) channels++;
+    } else if (depth === 3 && inChannel && tag.local === 'response') {
+      requireValid(/^https?:\/\/(?:www\.)?newznab\.com\/DTD\/2010\/feeds\/attributes\/?$/.test(tag.uri));
+      requireValid(tag.attributes.offset?.value === '0' && /^\d+$/.test(tag.attributes.total?.value ?? ''));
+      responses++;
+    }
+  });
+  parser.on('closetag', () => { depth--; });
+  parser.write(xml).close();
+  requireValid(channels === 1 && responses === 1);
+  return { verified: true } as const;
 }
 
 export function apiValues(xml: string): Values {
@@ -109,7 +143,7 @@ type State = {
   auto: boolean;
   at?: number;
   failedAt?: number;
-  api?: Values;
+  api?: Values & { verified?: true };
   web?: Values;
   apiError?: boolean;
   webError?: boolean;
@@ -147,6 +181,7 @@ export function info(key: string, site: Site) {
     apiError: s?.apiError,
     webError: s?.webError,
     apiOnly: site.apiOnly,
+    accessOnly: site.accessOnly,
     rendered: !!site.layout,
     json: !!site.json,
     partial: s?.partial,
@@ -298,6 +333,10 @@ export async function collectAccount(site: Site, login: Login, client = axios) {
       responseType: 'text',
       validateStatus: (n) => n === 200 || (!api && [301, 302, 303, 307, 308].includes(n)),
     });
+    if (api && site.accessOnly) {
+      const type = res.headers['content-type'];
+      requireValid(typeof type === 'string' && /^(?:application\/(?:rss\+)?xml|text\/xml)(?:\s*;|$)/i.test(type));
+    }
     if (!api)
       for (const value of res.headers['set-cookie'] || [])
         await jar.setCookie(value, u.href, { ignoreError: true });
@@ -319,7 +358,8 @@ export async function collectAccount(site: Site, login: Login, client = axios) {
   if (login.apiKey && site.api) {
     try {
       const params = new URLSearchParams({ t: 'search', limit: '1', apikey: login.apiKey });
-      result.api = apiValues(await request(site.api + '?' + params, undefined, true));
+      const xml = await request(site.api + '?' + params, undefined, true);
+      result.api = site.accessOnly ? verifySearch(xml) : apiValues(xml);
     } catch {
       result.apiError = true;
     }
