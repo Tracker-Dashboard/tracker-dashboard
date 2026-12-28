@@ -586,10 +586,12 @@ const data = {
       await root.locator('[data-days="7"]').click();
       await root.locator('p.panel').waitFor();
       assert.equal(await root.locator('[data-format]').count(), 0);
+      assert.equal(await shortcut.evaluate((node) => node.hidden), false);
       presenting = true;
       await page.evaluate(() => window.tdUsenet.open());
       await page.evaluate(() => window.tdUsenet.settings());
       await page.evaluate(() => window.tdUsenet.loadCatalog());
+      assert.equal(await shortcut.evaluate((node) => node.hidden), true);
       assert.match(await sidebar.locator('#nav-sub-nz').textContent(), /pr[eé]sentation/);
       await page.evaluate(() => window.tdUsenet.dashboard(false));
       assert.match(await root.innerText(), /pr[eé]sentation/);

@@ -6,6 +6,7 @@ import { webValues, type ProfileStats as Values } from './usenetProfile.js';
 export { webValues } from './usenetProfile.js';
 import axios from 'axios';
 import { load } from 'cheerio';
+import { SaxesParser } from 'saxes';
 import { CookieJar } from 'tough-cookie';
 import { getJsonSetting, setJsonSetting } from '../db.js';
 import { ensureProxyReady, buildProxyConfig, loadProxySettings } from '../proxy.js';
@@ -89,14 +90,26 @@ export function siteFor(
 
 // A valid search can have zero results. An HTTP 200 alone also covers Newznab errors.
 function verifySearch(xml: string) {
-  requireValid(/<\/channel>\s*<\/rss>\s*$/.test(xml) && !/<!DOCTYPE|<(?:[\w-]+:)?error\b/i.test(xml));
-  const $ = load(xml, { xml: true });
-  const root = $.root().children();
-  const channel = root.children('channel');
-  const response = channel.children().filter((_, el) => el.name === 'newznab:response');
-  requireValid(root.length === 1 && root.is('rss') && root.attr('version') === '2.0' &&
-    channel.length === 1 && response.length === 1 &&
-    response.attr('offset') === '0' && /^\d+$/.test(response.attr('total') ?? ''));
+  // Parse the entire document strictly, without collecting titles, links or other item data.
+  const parser = new SaxesParser({ xmlns: true });
+  let depth = 0, channels = 0, responses = 0, inChannel = false;
+  parser.on('doctype', () => { throw Error('Unexpected XML declaration'); });
+  parser.on('opentag', (tag) => {
+    requireValid(++depth <= 64 && tag.local.toLowerCase() !== 'error');
+    if (depth === 1) {
+      requireValid(tag.name === 'rss' && !tag.uri && tag.attributes.version?.value === '2.0');
+    } else if (depth === 2) {
+      inChannel = tag.name === 'channel' && !tag.uri;
+      if (inChannel) channels++;
+    } else if (depth === 3 && inChannel && tag.local === 'response') {
+      requireValid(/^https?:\/\/(?:www\.)?newznab\.com\/DTD\/2010\/feeds\/attributes\/?$/.test(tag.uri));
+      requireValid(tag.attributes.offset?.value === '0' && /^\d+$/.test(tag.attributes.total?.value ?? ''));
+      responses++;
+    }
+  });
+  parser.on('closetag', () => { depth--; });
+  parser.write(xml).close();
+  requireValid(channels === 1 && responses === 1);
   return { verified: true } as const;
 }
 

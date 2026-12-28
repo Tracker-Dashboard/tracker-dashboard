@@ -142,6 +142,8 @@ Pour un indexeur qui accepte les recherches par clé sans communiquer de quotas,
 
 Le chemin relatif doit se terminer par `/api`. Vérifiez le domaine, puis saisissez votre clé API dans la fiche. Cliquez sur **Tester la connexion**, puis **Enregistrer**. Chaque test ou synchronisation effectue une recherche limitée à un résultat via le proxy global en HTTPS. La fiche signale si l’API a accepté la recherche, même sans résultat. La réponse ne prouve la validité de la clé que si le site exige une clé pour rechercher. Aucun cookie, formulaire ni navigateur n’intervient. La synchronisation quotidienne reste facultative.
 
+Avant de revenir à une version qui ne reconnaît pas `newznab`, cliquez sur **Effacer les accès** pour supprimer la clé enregistrée et arrêter la synchronisation. Si vous masquez un domaine Prowlarr, conservez une copie du profil avec son `alias` et sans le champ `newznab`. Remplacez le fichier par cette copie avant le retour de version. Une ancienne version ignore le profil incompatible, ce qui peut afficher le vrai nom du site. Si vous avez déjà changé de version, rétablissez une version compatible pour gérer les accès.
+
 **API JSON avec cookie de session**
 
 Si le site autorise la consultation automatisée du compte, utilisez un bloc `json` seul, sans `layout`, `login`, `account`, `marker` ni `snapshot`. Vérifiez le domaine et le chemin avant l’import. Le profil contient uniquement le nom du cookie. Dans la fiche, saisissez sa valeur, cliquez sur **Tester la connexion** puis **Enregistrer**.

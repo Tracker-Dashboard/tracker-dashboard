@@ -627,7 +627,15 @@ try {
       assert.equal(row().quotas, false);
       assert.doesNotMatch(JSON.stringify([row(), getJsonSetting('usenet.sync.' + key, null)]), /test-key|not-stored/);
       const last = row().sync;
+      reply = { ...good, data: data.replace('xmlns:newznab=', 'xmlns:n=').replace('newznab:response', 'n:response')
+        .replace('</rss>', '</rss ><!-- end -->') };
+      await test(login);
       for (const invalid of [
+        { data: data.replace('newznab.com', 'other.invalid') },
+        { data: data.replace('<title>', '</orphan><title>') },
+        { data: data.replace('<rss ', '<!DOCTYPE rss><rss ') },
+        { data: data.replace('</channel>', '<newznab:response offset="0" total="0"/></channel>') },
+        { data: data.replace('newznab:response', 'unbound:response') },
         { status: 302, headers: { location: '/login', 'content-type': 'application/xml' } },
         { status: 401 }, { headers: { 'content-type': 'text/html' } }, { data: '<error code="100"/>' },
         { data: '<rss version="2.0"><channel/></rss>' }, { data: '<caps/>' },

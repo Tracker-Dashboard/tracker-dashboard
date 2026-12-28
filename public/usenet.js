@@ -953,6 +953,7 @@
   function hideProfiles() {
     importBatch = null;
     shortcut.disabled = false;
+    shortcut.hidden = true;
     ++catalogVersion;
     ++settingsVersion;
     for (const node of [config, catalog, ...document.querySelectorAll('.nz-editor')]) node.textContent = hiddenMessage();
@@ -1126,6 +1127,7 @@
         hideProfiles();
         return;
       }
+      shortcut.hidden = presentationMode;
       const options = data.options.filter((o) => !o.added && !o.imported);
       config.innerHTML = `<div class="stack">
         <div class="between"><h2>${tr('Indexeurs Usenet', 'Usenet indexers')}</h2><a href="#/usenet">${tr('Voir les cartes', 'View cards')} →</a></div>

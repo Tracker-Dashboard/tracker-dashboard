@@ -142,6 +142,8 @@ For an indexer that accepts API key searches without returning quota counters, i
 
 The relative path must end in `/api`. Check the domain and enter your API key in the account form. Click **Test connection**, then **Save**. Each test or sync runs one HTTPS search through the global proxy with a limit of one result. The card reports whether the API accepted the search, even if it returned no results. This only confirms key validity when the site requires a key for searches. The collector uses no cookies, login forms or browser. Daily sync is optional.
 
+Before rolling back to a version that does not recognize `newznab`, click **Clear credentials** to remove the saved key and stop daily checks. If you mask a Prowlarr domain, keep a copy of the profile with its `alias` and without the `newznab` field. Replace the file with that copy before rolling back. Older versions ignore an incompatible profile, which can expose the original site name. If you have already rolled back, restore a compatible version to manage credentials.
+
 **JSON API with a session cookie**
 
 If the site allows automated account checks, use a `json` block without `layout`, `login`, `account`, `marker` or `snapshot`. Check the domain and route before importing. The profile contains only the cookie name. Enter its value in the account form, click **Test connection**, then **Save**.
