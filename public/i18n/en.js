@@ -83,6 +83,7 @@
     "Indexeurs Usenet": "Usenet indexers",
     "Ajouter un tracker": "Add a tracker",
     "Indexeur intégré": "Built-in indexer",
+    "Importer des profils JSON": "Import JSON profiles",
     "Indexeur personnel": "Custom indexer",
     "Tracker intégré": "Built-in tracker",
     "Tracker personnel": "Custom tracker",

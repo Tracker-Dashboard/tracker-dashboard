@@ -22,6 +22,7 @@ export type Site = {
   sessionOnly?: boolean;
   emailLogin?: boolean;
   apiOnly?: boolean;
+  accessOnly?: boolean;
   layout?: Layout;
   json?: JsonProfile;
   alias?: string;
@@ -55,6 +56,7 @@ export function siteFor(
     alias?: string;
     layout?: Layout;
     json?: JsonProfile;
+    newznab?: string;
     marker?: string;
     host: string;
     login?: string;
@@ -64,6 +66,12 @@ export function siteFor(
   const standard = sites.get(host);
   if (standard) return local?.alias ? { ...standard, alias: local.alias } : standard;
   if (!local || host !== local.host.toLowerCase() || !/^([a-z0-9-]+\.)+[a-z]{2,63}$/.test(host)) return;
+  if (local.newznab) {
+    return {
+      host, alias: local.alias, api: local.newznab, apiOnly: true, accessOnly: true,
+      installationId: createHash('sha256').update(JSON.stringify(['newznab', local.installationId, local.newznab])).digest('hex'),
+    };
+  }
   return {
     host,
     // Never carry a stored session between HTML and JSON or across API definition changes.
@@ -77,6 +85,19 @@ export function siteFor(
     login: local.login,
     account: local.account,
   };
+}
+
+// A valid search can have zero results. An HTTP 200 alone also covers Newznab errors.
+function verifySearch(xml: string) {
+  requireValid(/<\/channel>\s*<\/rss>\s*$/.test(xml) && !/<!DOCTYPE|<(?:[\w-]+:)?error\b/i.test(xml));
+  const $ = load(xml, { xml: true });
+  const root = $.root().children();
+  const channel = root.children('channel');
+  const response = channel.children().filter((_, el) => el.name === 'newznab:response');
+  requireValid(root.length === 1 && root.is('rss') && root.attr('version') === '2.0' &&
+    channel.length === 1 && response.length === 1 &&
+    response.attr('offset') === '0' && /^\d+$/.test(response.attr('total') ?? ''));
+  return { verified: true } as const;
 }
 
 export function apiValues(xml: string): Values {
@@ -109,7 +130,7 @@ type State = {
   auto: boolean;
   at?: number;
   failedAt?: number;
-  api?: Values;
+  api?: Values & { verified?: true };
   web?: Values;
   apiError?: boolean;
   webError?: boolean;
@@ -147,6 +168,7 @@ export function info(key: string, site: Site) {
     apiError: s?.apiError,
     webError: s?.webError,
     apiOnly: site.apiOnly,
+    accessOnly: site.accessOnly,
     rendered: !!site.layout,
     json: !!site.json,
     partial: s?.partial,
@@ -298,6 +320,10 @@ export async function collectAccount(site: Site, login: Login, client = axios) {
       responseType: 'text',
       validateStatus: (n) => n === 200 || (!api && [301, 302, 303, 307, 308].includes(n)),
     });
+    if (api && site.accessOnly) {
+      const type = res.headers['content-type'];
+      requireValid(typeof type === 'string' && /^(?:application\/(?:rss\+)?xml|text\/xml)(?:\s*;|$)/i.test(type));
+    }
     if (!api)
       for (const value of res.headers['set-cookie'] || [])
         await jar.setCookie(value, u.href, { ignoreError: true });
@@ -319,7 +345,8 @@ export async function collectAccount(site: Site, login: Login, client = axios) {
   if (login.apiKey && site.api) {
     try {
       const params = new URLSearchParams({ t: 'search', limit: '1', apikey: login.apiKey });
-      result.api = apiValues(await request(site.api + '?' + params, undefined, true));
+      const xml = await request(site.api + '?' + params, undefined, true);
+      result.api = site.accessOnly ? verifySearch(xml) : apiValues(xml);
     } catch {
       result.apiError = true;
     }

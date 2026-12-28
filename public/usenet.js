@@ -113,8 +113,9 @@
     return `<div class="stack">
     ${s.at ? `<small>${escape(s.host)} · ${timestamp(s.at)} · ${s.auto ? tr('Chaque jour', 'Daily') : tr('Manuel', 'Manual')}</small>` : ''}
     ${s.failedAt ? `<small class="warn">${tr('Échec de la collecte', 'Sync failed')} · ${timestamp(s.failedAt)}${s.at ? tr(' · Dernier relevé conservé', ' · Last reading retained') : ''}</small>` : ''}
-    ${s.apiError ? `<strong class="warn">${tr('API indisponible ou compteurs absents', 'API unavailable or counters missing')}</strong>` : ''}
+    ${s.apiError ? `<strong class="warn">${s.accessOnly ? tr('Accès API à vérifier', 'Check API access') : tr('API indisponible ou compteurs absents', 'API unavailable or counters missing')}</strong>` : ''}
     ${s.webError ? `<strong class="warn">${tr('Connexion à vérifier. Contrôle le proxy et la session.', 'Check login, proxy and session.')}</strong>` : ''}
+    ${!s.apiError && s.api?.verified ? `<small class="good">${tr('Accès API vérifié', 'API access verified')}</small>` : ''}
     ${!s.webError && (s.web || s.readings) ? `<small class="good">${tr('Session vérifiée', 'Session verified')}</small>` : ''}
     ${
       r.quotas !== false && (calls?.queries || nzb?.grabs || nzb?.unlimited)
@@ -132,7 +133,7 @@
     ${s.json ? `<small>${tr('API JSON uniquement. Une requête par relevé, sans navigateur. Saisis la valeur du cookie de session.', 'JSON API only. One request per reading, no browser. Enter the session cookie value.')}</small>` : ''}
     ${s.apiSupported ? `${field('apiKey', s.apiKeySaved ? tr('Remplacer la clé API', 'Replace API key') : tr('Clé API', 'API key'))}
     ${s.apiKeySaved ? `<small class="good" data-api-saved>${tr('Clé API enregistrée. Laisse ce champ vide pour la conserver.', 'API key saved. Leave this field blank to keep it.')}</small>` : ''}
-    <small>${tr('Tester une clé API consomme une recherche.', 'Testing an API key uses one search.')}</small>` : ''}
+    <small>${s.accessOnly ? tr('Une recherche Newznab par test ou synchronisation. Seul l’accès API est vérifié.', 'One Newznab search per test or sync. Only API access is checked.') : tr('Tester une clé API consomme une recherche.', 'Testing an API key uses one search.')}</small>` : ''}
     ${s.form ? `<small>${tr('Les identifiants permettent une reconnexion automatique si la session expire.', 'Credentials allow automatic login when the session expires.')}</small><div class="fields">${field('username', s.emailLogin ? tr('Adresse e-mail', 'Email address') : tr('Identifiant', 'Username'), s.emailLogin ? 'email' : 'text')}${field('password', tr('Mot de passe', 'Password'))}</div>` : ''}
     ${s.apiOnly ? '' : field('cookie', s.rendered || s.json ? tr('Valeur du cookie de session', 'Session cookie value') : tr('Cookie de session', 'Session cookie'))}
     <label class="row"><input type="checkbox" name="auto" ${s.auto ? 'checked' : ''}>${tr('Synchroniser chaque jour. Arrêt en cas d’échec.', 'Sync daily. Stop on failure.')}</label>
@@ -951,6 +952,7 @@
   });
   function hideProfiles() {
     importBatch = null;
+    shortcut.disabled = false;
     ++catalogVersion;
     ++settingsVersion;
     for (const node of [config, catalog, ...document.querySelectorAll('.nz-editor')]) node.textContent = hiddenMessage();
@@ -1100,10 +1102,13 @@
     };
     render();
   }
+  const shortcut = document.getElementById('nz-import-shortcut');
+  const profileFiles = document.getElementById('nz-profile-files');
   let settingsVersion = 0;
   // Settings may be redrawn while uploads are pending. Keep the batch outside the form.
   let importBatch = null;
   function showImportStatus() {
+    shortcut.disabled = !!importBatch?.running;
     const status = config.querySelector('[data-import-result]');
     if (!status || !importBatch) return;
     const { running, messages } = importBatch;
@@ -1118,8 +1123,7 @@
       const data = await api('usenetSettings');
       if (request !== settingsVersion) return;
       if (data.presentation) {
-        importBatch = null;
-        config.textContent = hiddenMessage();
+        hideProfiles();
         return;
       }
       const options = data.options.filter((o) => !o.added && !o.imported);
@@ -1134,7 +1138,6 @@
           <div class="row">${tr('Indexeur personnel', 'Custom indexer')} · <a href="#/add-indexer/guided">${tr('Guidé', 'Guided')}</a> · <a href="#/add-indexer/expert">Expert</a></div>
           <div class="row">
             <button type="button" data-import-profiles>${tr('Importer des profils JSON', 'Import JSON profiles')}</button>
-            <input type="file" accept=".json,application/json" multiple hidden data-profile-files>
             <small>${tr('Un fichier par site, 32 Kio maximum. Utilise uniquement des profils de confiance sans identifiants.', 'One file per site, up to 32 KiB. Only use trusted profiles without credentials.')}</small>
           </div>
           <div data-import-result aria-live="polite" hidden></div>
@@ -1202,11 +1205,16 @@
       button.disabled = false;
     }
   }
-  config.addEventListener('change', async (event) => {
-    const input = event.target;
-    if (!input.matches('[data-profile-files]') || !input.files.length || importBatch?.running) return;
-    const files = Array.from(input.files);
-    input.value = '';
+  // Both entry points open the same persistent picker within the user gesture.
+  function chooseProfiles() {
+    if (!presentationMode && !importBatch?.running) profileFiles.click();
+  }
+  shortcut.addEventListener('click', chooseProfiles);
+  profileFiles.addEventListener('change', async () => {
+    const files = Array.from(profileFiles.files);
+    profileFiles.value = '';
+    if (!files.length || presentationMode || importBatch?.running) return;
+    if (!config.closest('.tab-view.active') || isSidebarMobile()) openIndexerForm();
     if (files.length > 100) {
       importBatch = { running: false, ids: [], messages: [tr('Sélectionne 100 fichiers au maximum.', 'Select up to 100 files.')] };
       showImportStatus();
@@ -1252,11 +1260,12 @@
       report.messages.push(tr('Clique sur "Ajouter" ou sur "Configurer" pour un indexeur déjà actif.', 'Click "Add" or "Configure" for an active indexer.'));
     }
     report.running = false;
+    showImportStatus();
     if (report.ids.length) {
       report.focus = true;
       if (!catalog.hidden) loadCatalog();
       await settings();
-    } else showImportStatus();
+    }
   });
   config.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -1266,7 +1275,7 @@
     if (e.target.closest('[data-sources]')) window.tdObserve.selectPanel('settings');
     const button = e.target.closest('button');
     if (!button) return;
-    if (button.hasAttribute('data-import-profiles')) config.querySelector('[data-profile-files]').click();
+    if (button.hasAttribute('data-import-profiles')) chooseProfiles();
     if (button.dataset.configure) showAccount(button.dataset.configure);
     if (
       button.dataset.remove &&

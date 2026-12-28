@@ -451,6 +451,18 @@ const data = {
       await menu();
       await addIndexer.locator('.nav-caret').click();
       assert.equal(await addIndexer.getAttribute('aria-expanded'), 'true');
+      const shortcut = sidebar.locator('#nz-import-shortcut');
+      assert.equal((await shortcut.innerText()).trim(), lang === 'fr' ? 'Importer des profils JSON' : 'Import JSON profiles');
+      const sidebarChooser = page.waitForEvent('filechooser');
+      await shortcut.click();
+      await (await sidebarChooser).setFiles([
+        { name: 'check.json', mimeType: 'application/json', buffer: Buffer.from('{') },
+      ]);
+      await page.locator('#nz-settings [data-import-result]').filter({ hasText: 'check.json' }).waitFor();
+      assert.equal(new URL(page.url()).hash, '#/settings/usenet');
+      assert.equal(await sidebar.isHidden(), width <= 760);
+      assert.equal(uploads, 0);
+      await menu();
       await group('nz-add-integrated').click();
       const sample = sidebar.locator('[data-indexer="sample"]');
       await sample.waitFor();
@@ -517,6 +529,7 @@ const data = {
         { name: 'oversize.json', mimeType: 'application/json', buffer: Buffer.alloc(32769) },
       ]);
       await settings.locator('[data-import-profiles]:disabled').waitFor();
+      assert(await shortcut.isDisabled());
       await page.evaluate(() => window.tdUsenet.settings());
       assert(await settings.locator('[data-import-profiles]').isDisabled());
       releaseUpload();
@@ -525,6 +538,7 @@ const data = {
       assert.equal(uploads, 2);
       assert.match(await settings.locator('[data-import-result]').innerText(), /second\.json/);
       assert(await settings.locator('[data-import-profiles]').isEnabled());
+      assert(await shortcut.isEnabled());
       assert.match(await settings.locator('[data-import-result]').innerText(), lang === 'fr' ? /Profil importé/ : /Profile imported/);
       assert.match(await settings.locator('[data-import-result]').innerText(), /"snapshot"/);
       assert.equal(await settings.locator('select:focus').inputValue(), 'sample');

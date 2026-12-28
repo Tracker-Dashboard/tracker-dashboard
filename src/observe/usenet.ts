@@ -92,6 +92,7 @@ type Profile = {
   alias?: string;
   layout?: Layout;
   json?: JsonProfile;
+  newznab?: string;
   snapshot?: { at: string; fields: { label: string; value: string; warning?: boolean }[] };
 };
 const profileDir = 'config/usenet';
@@ -125,6 +126,7 @@ function parseProfile(raw: string, stored = false): Profile {
           'alias',
           'layout',
           'json',
+          'newznab',
         ].includes(k),
       ) &&
       typeof p.name === 'string' &&
@@ -188,12 +190,16 @@ function parseProfile(raw: string, stored = false): Profile {
   }
   if (p.alias !== undefined)
     requireValid(typeof p.alias === 'string' && /^[\p{L}\d -]{3,48}$/u.test(p.alias));
-  if (p.json !== undefined) {
+  if (p.json !== undefined || p.newznab !== undefined) {
     requireValid(!p.layout && !p.login && !p.account && !p.marker && !p.snapshot);
     const host = p.host.toLowerCase();
     validateIndexerHost(host);
     requireValid(!integrated.some((d) => d.host === host || siteFor(d.host)?.host === host));
-    validateJsonProfile(p.json);
+    if (p.newznab !== undefined) {
+      requireValid(p.json === undefined && p.quotas === false && !p.summary);
+      requireValid(typeof p.newznab === 'string' && p.newznab.length <= 120 &&
+        /^(?:\/[a-zA-Z0-9_-]+)*\/api$/.test(p.newznab));
+    } else validateJsonProfile(p.json!);
   }
   if (p.layout !== undefined) {
     requireValid(!p.login && !p.account && !p.snapshot);

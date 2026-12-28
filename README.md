@@ -120,7 +120,7 @@ Un profil peut inclure un relevé local horodaté, par exemple `"snapshot": {"at
 
 ### Profils JSON locaux
 
-Dans **Usenet > Mes indexeurs**, cliquez sur **Importer des profils JSON** et choisissez un ou plusieurs fichiers de confiance (32 Kio maximum par fichier). Chaque fichier reçoit un résultat. Le premier nouveau profil disponible est sélectionné. Cliquez sur **Ajouter** ou sur **Configurer** si Prowlarr a déjà importé le site. Vérifiez le domaine avant de saisir les accès.
+Dans **Usenet**, ouvrez **Ajouter un indexeur** ou **Mes indexeurs**. Cliquez sur **Importer des profils JSON** et choisissez un ou plusieurs fichiers de confiance (32 Kio maximum par fichier). Chaque fichier reçoit un résultat. Le premier nouveau profil disponible est sélectionné. Cliquez sur **Ajouter** ou sur **Configurer** si Prowlarr a déjà importé le site. Vérifiez le domaine avant de saisir les accès.
 
 L’application conserve les profils dans `config/usenet/` sans redémarrage. L’import ne contacte aucun indexeur et refuse les domaines déjà présents, les profils intégrés et les relevés personnels (`snapshot`). Gardez vos identifiants dans la fiche du compte. Un import en cours continue si la liste des indexeurs est actualisée.
 
@@ -131,6 +131,16 @@ Le dossier doit accepter les liens physiques afin de publier uniquement des fich
 Le champ `alias` masque le nom et le domaine affichés dans Usenet et les rapports d’Observabilité. Les clés des comptes et des comparaisons restent inchangées. Choisissez un monogramme neutre. Ce masquage dépend du fichier local et ne rend pas anonyme la base source.
 
 Un profil local peut associer les libellés de ses relevés aux jauges avec un objet facultatif `summary`. Par exemple, `"summary": {"grabUsed":"Used","grabs":"Limit","periodDays":"Window"}` reprend trois valeurs numériques. Les autres clés possibles sont `queryUsed`, `queries`, `credits` et `expiry`. Pour `expiry`, indiquez le libellé des lots datés, sans le suffixe ` · AAAA-MM-JJ`. La carte indique le solde de crédits et la prochaine expiration à partir de la date UTC du jour.
+
+**Vérifier un accès Newznab sans compteurs**
+
+Pour un indexeur qui accepte les recherches par clé sans communiquer de quotas, importez un profil avec `newznab` et `"quotas": false`. Exemple fictif
+
+```json
+{ "version": 1, "name": "Example", "host": "search.example.org", "monogram": "EX", "newznab": "/api", "quotas": false }
+```
+
+Le chemin relatif doit se terminer par `/api`. Vérifiez le domaine, puis saisissez votre clé API dans la fiche. Cliquez sur **Tester la connexion**, puis **Enregistrer**. Chaque test ou synchronisation effectue une recherche limitée à un résultat via le proxy global en HTTPS. La fiche signale si l’API a accepté la recherche, même sans résultat. La réponse ne prouve la validité de la clé que si le site exige une clé pour rechercher. Aucun cookie, formulaire ni navigateur n’intervient. La synchronisation quotidienne reste facultative.
 
 **API JSON avec cookie de session**
 
