@@ -1,3 +1,5 @@
+import { bridgeSites } from './newznabCatalog.js';
+import { revoke } from './newznabStore.js';
 import { collectKing } from './nzbking.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { jsonReadings, type JsonProfile } from './usenetJson.js';
@@ -171,6 +173,7 @@ export function info(key: string, site: Site) {
     target: accountTarget(site),
     form: !!site.login,
     nzbking: site.nzbking,
+    bridge: !site.installationId && bridgeSites.find(p => siteFor(p.host)?.host === site.host)?.id,
     emailLogin: !!site.emailLogin,
     apiSupported: !!site.api,
     apiKeySaved: !!site.api && !!(s?.api || s?.apiError),
@@ -280,6 +283,7 @@ export function saveAccount(key: string, site: Site, token: string, auto: boolea
   requireValid(test.expires > Date.now() && test.connector === JSON.stringify(site));
   requireValid(test.previous === JSON.stringify(state(key, site)));
   requireValid(!auto || (!test.candidate.webError && !test.candidate.apiError));
+  revoke(key);
   setJsonSetting(storage(key), { ...test.candidate, auto });
 }
 
@@ -299,6 +303,7 @@ export function changeSchedule(key: string, site: Site, auto: boolean) {
   setJsonSetting(storage(key), { ...s, auto });
 }
 export function forgetAccount(key: string) {
+  revoke(key);
   requireValid(!busy.has(key));
   tests.delete(key);
   setJsonSetting(storage(key), null);
@@ -607,4 +612,16 @@ export async function syncAccount(key: string, site: Site, scheduled = false) {
   } finally {
     busy.delete(key);
   }
+}
+
+// Refresh through the regular account flow. Never return credentials to the HTTP client.
+export async function kingSession(key: string) {
+  const site = siteFor('nzbking.com')!;
+  requireValid(state(key, site)?.auto && await syncAccount(key, site));
+  const s = state(key, site);
+  requireValid(s?.auto && !s.webError && s.web?.units);
+  if (!s.web.units.daily.left || !s.web.units.short.left) return null;
+  const { cookie } = JSON.parse(open(s.secret)) as Login;
+  requireValid(cookie && /^__Host-nzbking=[A-Za-z0-9._~-]{1,512}$/.test(cookie));
+  return cookie;
 }

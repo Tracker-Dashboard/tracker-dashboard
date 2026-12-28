@@ -1,3 +1,4 @@
+import { bridgeAction } from './newznab.js';
 import { createIndexer, importProfile, indexerSettings, refreshIndexerIcons, maskLocal, usenet, updateAccount, accountAction, scheduledAccounts } from './usenet.js';
 import { hydranosEndpoint } from '../hydranos.js';
 import { QbitError, normalizeApiKey } from '../qbitSession.js';
@@ -283,6 +284,8 @@ export function install(app: Express, notify: (count: number) => Promise<void>) 
         return res.status(403).json({ ok: false });
       }
       switch (b.action) {
+        case 'usenetBridge':
+          return res.json(bridgeAction(b));
         case 'usenetImport':
           return res.json(importProfile(b.profile));
         case 'usenetSettings':

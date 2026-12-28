@@ -1,3 +1,4 @@
+import { revoke } from './newznabStore.js';
 import { trackerHost } from './announce.js';
 import { getDb, getJsonSetting, setJsonSetting, loadRawTrackerConfigsFromDb } from '../db.js';
 import { day, hour, type Sample, type State } from './sources.js';
@@ -97,6 +98,7 @@ export function removeSource(s: Source, erase: boolean) {
         .map(({ key, name, protocol, link }) => ({ key, name, protocol, link }));
       setJsonSetting('observe.archived', [...archived(), { id: s.id, name: s.name, type: s.type, at: Date.now(), indexes }]);
     }
+    revoke(s.id, true);
     sql("DELETE FROM settings WHERE instr(key,?)=1").run('usenet.sync.' + s.id + ':');
     sql("DELETE FROM settings WHERE instr(key,?)=1").run('usenet.account.' + s.id + ':');
     sql('DELETE FROM obs_blocks WHERE source=?').run(s.id);

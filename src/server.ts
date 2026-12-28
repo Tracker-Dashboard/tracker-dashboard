@@ -1,3 +1,4 @@
+import { installNewznab } from './observe/newznab.js';
 import { seal, open as openSecret } from './observe/transport.js';
 import { forgetQbit, qbitSession, QbitAuthError, normalizeApiKey, type QbitAuthMode } from './qbitSession.js';
 import { hydranosEndpoint, engineHashes } from './hydranos.js';
@@ -2763,6 +2764,7 @@ export async function start(): Promise<void> {
   let trackers = normalizeTrackerConfigs();
 
   const app = express();
+  installNewznab(app, isAuthConfigured);
   app.use(express.json());
   // Ne jamais laisser le parseur JSON refléter le contenu d'un formulaire de connexion.
   app.use('/api/observe', ((_err, _req, res, _next) => {
