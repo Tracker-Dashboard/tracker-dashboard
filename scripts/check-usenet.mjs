@@ -11,6 +11,12 @@ try {
   const { setJsonSetting, getJsonSetting } = await import('../dist/db.js');
   const { usenet, updateAccount, maskLocal } = await import('../dist/observe/usenet.js');
   migrate();
+  const { saveBetaSettingsPayload } = await import('../dist/server.js');
+  assert.equal(saveBetaSettingsPayload({}).features.usenetVisible, true);
+  assert.equal(saveBetaSettingsPayload({ features: { usenetVisible: false } }).features.usenetVisible, false);
+  // Un ancien client peut encore envoyer les réglages sans le nouveau champ.
+  assert.equal(saveBetaSettingsPayload({ features: { cardWidthPct: 110 } }).features.usenetVisible, false);
+  assert.equal(saveBetaSettingsPayload({ features: { usenetVisible: true } }).features.usenetVisible, true);
   const p = { id: 'p', type: 'prowlarr', enabled: true, name: 'Lab', minutes: 10 },
     sab = { ...p, id: 's', type: 'sab' };
   setJsonSetting('observe.sources', [p, sab]);

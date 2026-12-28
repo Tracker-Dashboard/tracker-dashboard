@@ -61,6 +61,8 @@ Of the [79 built-in trackers](docs/trackers.md), 27 offer an API option for stat
 
 In **BitTorrent**, open **My trackers** for account details or use the gear next to it to configure active trackers. Click **Add a tracker** to reveal the built-in catalog and the Guided and Expert modes. The chevron points down when the menu is open. **Sync trackers** only refreshes BitTorrent accounts. In **Usenet**, open **Activity and quotas** or **My indexers**. **Add an indexer** expands the catalog and both setup modes. Display, notifications, proxies and automatic visits are under **Settings**.
 
+To hide Usenet on all devices, clear **Show the Usenet menu** under **Settings > Display** and click **Save**. The sidebar stays on BitTorrent and the **+ Usenet** button disappears from the dashboard. Data collection continues and your data is preserved. Select the checkbox again to restore your Usenet views.
+
 [Tracker details](screens/fiche-tracker-en.png) · [Charts](screens/graphiques-en.png) · [Configuration](screens/configuration-en.png)
 
 [Overview](screens/observability/overview-en.png) · [Indexers](screens/observability/indexers-en.png) · [Applications](screens/observability/apps-en.png) · [Transfers](screens/observability/transfers-en.png) · [Comparison](screens/observability/compare-en.png) · [Cross-seeding](screens/qui/cross-seeding-en.png)

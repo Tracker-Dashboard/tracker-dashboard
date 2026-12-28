@@ -61,6 +61,8 @@ Sauvegardez le dossier `./config`. Il contient vos accès, vos réglages et votr
 
 Dans **BitTorrent**, ouvrez **Mes trackers** pour consulter les fiches ou cliquez sur la roue dentée à côté pour configurer les trackers actifs. Cliquez sur **Ajouter un tracker** pour déplier le catalogue intégré et les modes Guidé et Expert. Le chevron pointe vers le bas quand le menu est ouvert. **Synchroniser les trackers** actualise uniquement les comptes BitTorrent. Dans **Usenet**, ouvrez **Activité et quotas** ou **Mes indexeurs**. **Ajouter un indexeur** déplie le catalogue et les deux modes de création. Retrouvez l’affichage, les notifications, les proxies et la fréquence des visites dans **Paramètres**.
 
+Pour masquer Usenet sur tous les appareils, décochez **Afficher le menu Usenet** dans **Paramètres > Affichage**, puis cliquez sur **Enregistrer**. Le menu reste sur BitTorrent et le bouton **+ Usenet** disparaît du tableau de bord. Les collectes continuent et vos données sont conservées. Recochez la case pour retrouver vos vues Usenet.
+
 [Fiche tracker](screens/fiche-tracker-fr.png) · [Graphiques](screens/graphiques-fr.png) · [Configuration](screens/configuration-fr.png)
 
 [Vue d’ensemble](screens/observability/overview-fr.png) · [Indexeurs](screens/observability/indexers-fr.png) · [Applications](screens/observability/apps-fr.png) · [Transferts](screens/observability/transfers-fr.png) · [Comparateur](screens/observability/compare-fr.png) · [Cross-seeding](screens/qui/cross-seeding-fr.png)

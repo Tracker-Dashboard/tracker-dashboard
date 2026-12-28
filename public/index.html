@@ -2246,7 +2246,7 @@
     </div>
 
     <div class="nav-section-label" id="sites-label">Mes sites</div>
-    <div class="network-switch" role="group" aria-labelledby="sites-label">
+    <div class="network-switch" hidden role="group" aria-labelledby="sites-label">
       <button type="button" data-network="torrent" aria-pressed="true" aria-controls="torrent-links">BitTorrent</button>
       <button type="button" data-network="usenet" aria-pressed="false" aria-controls="usenet-links">Usenet</button>
     </div>
@@ -2985,7 +2985,7 @@
   <section class="tab-view" data-view="visual-settings">
     <section class="beta-panel" style="width:100%">
       <h3>Affichage</h3>
-      <p class="beta-note" style="margin-bottom:10px">Active ou masque les fonctions graphiques de l'interface. Les données restent conservées.</p>
+      <p class="beta-note" style="margin-bottom:10px">Choisissez les éléments à afficher dans le menu et sur le tableau de bord.</p>
       <div id="beta-feature-settings"></div>
       <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap">
         <button class="beta-icon-btn primary" onclick="saveBetaSettings()" type="button">Enregistrer</button>
@@ -3818,6 +3818,7 @@
     features: {
       graphsEnabled: true,
       calendarEnabled: true,
+      usenetVisible: true,
       cardWidthPct: 100,
     },
     schedule: {},
@@ -3888,6 +3889,7 @@
     return {
       graphsEnabled: betaSettings.features?.graphsEnabled !== false,
       calendarEnabled: betaSettings.features?.calendarEnabled !== false,
+      usenetVisible: betaSettings.features?.usenetVisible !== false,
     };
   }
 
@@ -3895,6 +3897,7 @@
     const features = betaFeatures();
     if (view === 'graphs') return features.graphsEnabled;
     if (view === 'calendar') return features.calendarEnabled;
+    if (['usenet', 'usenet-settings', 'indexer-guided', 'indexer-expert'].includes(view)) return features.usenetVisible;
     return true;
   }
 
@@ -3906,6 +3909,8 @@
     document.querySelectorAll('[data-nav="calendar"], [data-view="calendar"]').forEach(el => {
       el.hidden = !features.calendarEnabled;
     });
+    sidebar.querySelector('.network-switch').hidden = !features.usenetVisible;
+    if (!features.usenetVisible && sidebar.dataset.network === 'usenet') setSidebarNetwork('torrent');
     // Synchronise la taille des cartes avec le réglage serveur (autre appareil, save...).
     applyCardWidth(currentCardWidthPct());
     if (!isViewEnabled(currentView)) showView('dashboard', { replace: true });
@@ -6295,8 +6300,10 @@
       <div class="beta-form-row" style="grid-template-columns:1fr">
         <label><input id="beta-feature-graphs" type="checkbox" ${features.graphsEnabled ? 'checked' : ''}> Activer les graphiques</label>
         <label><input id="beta-feature-calendar" type="checkbox" ${features.calendarEnabled ? 'checked' : ''}> Activer le calendrier</label>
+        <label><input id="beta-feature-usenet" type="checkbox" ${features.usenetVisible ? 'checked' : ''}> Afficher le menu Usenet</label>
       </div>
       <p class="beta-note">Quand une option est désactivée, son entrée disparaît de la barre latérale et la page associée n'est plus accessible.</p>
+      <p class="beta-note">Masquer Usenet retire aussi le bouton + Usenet du tableau de bord. Les collectes continuent et les données sont conservées.</p>
     `;
   }
 
@@ -6421,6 +6428,7 @@
       ...(betaSettings.features || {}),
       graphsEnabled: document.getElementById('beta-feature-graphs')?.checked ?? betaFeatures().graphsEnabled,
       calendarEnabled: document.getElementById('beta-feature-calendar')?.checked ?? betaFeatures().calendarEnabled,
+      usenetVisible: document.getElementById('beta-feature-usenet')?.checked ?? betaFeatures().usenetVisible,
     };
     return {
       ...betaSettings,
@@ -8660,7 +8668,7 @@
     loadBetaSettings();
     loadBetaTorrentColumns();
     await loadBetaSettingsFromServer();
-    if (readViewPreference(networkKey) === 'usenet') setSidebarNetwork('usenet');
+    if (betaFeatures().usenetVisible && readViewPreference(networkKey) === 'usenet') setSidebarNetwork('usenet');
     loadActiveView();
     await loadPresentationMode();
     await loadProxySettings();

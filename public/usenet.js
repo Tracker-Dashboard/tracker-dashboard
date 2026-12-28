@@ -950,8 +950,8 @@
   }
   async function dashboard(presentation) {
     const id = ++revision;
-    toggle.hidden = presentation;
-    const enabled = !presentation && readViewPreference(pref('mixed')) === '1';
+    toggle.hidden = presentation || !betaFeatures().usenetVisible;
+    const enabled = !toggle.hidden && readViewPreference(pref('mixed')) === '1';
     toggle.setAttribute('aria-pressed', String(enabled));
     toggle.textContent = enabled ? '✓ Usenet' : '+ Usenet';
     layout.value = readViewPreference(pref('layout')) === 'joined' ? 'joined' : 'separate';
