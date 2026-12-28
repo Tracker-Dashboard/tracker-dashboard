@@ -1,3 +1,4 @@
+import { bridgeHost } from './newznabCatalog.js';
 import { classifier, crossSeed, dedup, enhanced, details } from './cross.js';
 import { engineHashes } from '../hydranos.js';
 import { announceAccountKey } from './announce.js';
@@ -127,7 +128,7 @@ async function prowlarr(c: Client, old: State, cut: number, test: boolean): Prom
       name: safe(x.name),
       protocol: safe(x.protocol),
       disabled: !x.enable,
-      host: domain(field('baseUrl') || x.indexerUrls?.[0]),
+      host: bridgeHost(field('baseUrl')) ?? domain(field('baseUrl') || x.indexerUrls?.[0]),
       until: Date.parse(st?.disabledTill) || undefined,
       vipExpiration: /^\d{4}-\d{2}-\d{2}$/.test(expiry) && Number.isFinite(Date.parse(expiry)) ? expiry : undefined,
       limit: num(field('queryLimit')) || undefined,

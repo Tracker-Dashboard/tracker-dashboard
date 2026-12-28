@@ -101,6 +101,83 @@
     const source = complete(web) || !complete(api) ? web : api;
     return { source, origin: source === web ? tr('Profil', 'Profile') : 'API' };
   }
+  function bridgePanel(r) {
+    if (!r.sync?.bridge || !r.sync.configured) return '';
+    return `<details data-bridge-panel><summary>${tr('Passerelle Newznab', 'Newznab bridge')}</summary>
+      <form class="stack" autocomplete="off" data-bridge="${escape(r.sync.bridge)}" data-key="${escape(r.key)}">
+        <small>${tr('Utilise ta session et le proxy global. Active la synchronisation quotidienne avant la passerelle.', 'Uses your session and global proxy. Enable daily sync before the bridge.')}</small>
+        <small>${tr('Une recherche distante par heure, cache partagé pendant 24 h. Le premier test sans cache recherche "ubuntu". Entretien après 25 jours sans recherche.', 'One remote search per hour, shared 24-hour cache. The first uncached test searches for "ubuntu". Keepalive after 25 idle days.')}</small>
+        <label>${tr('Origine accessible aux clients (sans chemin)', 'Origin reachable by clients (no path)')}<input type="url" name="origin" disabled required></label>
+        <label>${tr('Clé RSS personnelle', 'Personal RSS key')}<input name="feed" disabled type="password" minlength="6" maxlength="128" autocomplete="new-password"></label>
+        <small data-next></small>
+        <div class="row"><button name="save" class="cta" disabled>${tr('Activer', 'Enable')}</button>
+          <button name="show" formnovalidate hidden>${tr('Afficher les clés', 'Show keys')}</button>
+          <button name="rotate" hidden>${tr('Renouveler les clés', 'Rotate keys')}</button>
+          <button name="disable" formnovalidate hidden>${tr('Désactiver', 'Disable')}</button></div>
+        <div data-output hidden>
+          <label>${tr('URL de base Newznab', 'Newznab base URL')}<input readonly name="base"></label>
+          <small>${tr('Chemin API /api · Catégorie 8000 · Utilise la même URL dans Remix directement.', 'API path /api · Category 8000 · Use the same URL directly in Remix.')}</small>
+          <div data-secrets hidden>
+            <label>${tr('Clé Prowlarr', 'Prowlarr key')}<input name="prowlarr" readonly></label>
+            <label>${tr('Clé Remix', 'Remix key')}<input name="remix" readonly></label>
+          </div>
+        </div>
+        <small role="status"></small>
+      </form></details>`;
+  }
+  async function bridgeRequest(form, operation) {
+    if (form.dataset.busy) return;
+    const field = name => form.elements.namedItem(name);
+    const feedback = form.querySelector('[role=status]');
+    if (['rotate', 'disable'].includes(operation) &&
+        !confirm(tr('Les clés et les liens actuels cesseront de fonctionner. Continuer ?', 'Current keys and links will stop working. Continue?'))) return;
+    form.dataset.busy = '1';
+    feedback.textContent = tr('Chargement…', 'Loading…');
+    field('prowlarr').value = field('remix').value = '';
+    form.querySelector('[data-secrets]').hidden = true;
+    try {
+      const body = { key: form.dataset.key, provider: form.dataset.bridge, operation };
+      if (operation === 'save' || operation === 'rotate') {
+        body.origin = field('origin').value.trim();
+        body.feed = field('feed').value.trim();
+      }
+      const result = await api('usenetBridge', body);
+      if (!form.isConnected) return;
+      const enabled = !!result.enabled;
+      field('feed').value = '';
+      field('feed').required = !enabled;
+      field('feed').placeholder = enabled ? tr('Vide pour conserver la clé', 'Leave blank to keep key') : '';
+      field('origin').value = result.origin || location.origin;
+      field('base').value = result.url || '';
+      field('save').disabled = !!result.occupied || !!result.paused;
+      field("feed").disabled = field("origin").disabled = field("save").disabled;
+      field('save').textContent = enabled ? tr('Enregistrer', 'Save') : tr('Activer', 'Enable');
+      for (const name of ['show', 'rotate', 'disable']) field(name).hidden = !enabled;
+      field('show').disabled = field('rotate').disabled = !!result.paused;
+      form.querySelector('[data-output]').hidden = !enabled;
+      form.querySelector('[data-next]').textContent = result.next > Date.now()
+        ? tr('Prochaine recherche distante à partir du ', 'Next remote search from ') + timestamp(result.next)
+        : tr('Recherche distante disponible selon le quota RSS du site.', 'Remote search subject to site RSS quota.');
+      if (result.prowlarr && result.remix && form.closest('details').open) {
+        field('prowlarr').value = result.prowlarr;
+        field('remix').value = result.remix;
+        form.querySelector('[data-secrets]').hidden = false;
+      }
+      feedback.textContent = result.occupied ? tr('Une autre fiche utilise déjà cette passerelle.', 'Another account already uses this bridge.')
+        : result.paused ? tr('Vérifie la session et la synchronisation quotidienne.', 'Check session and daily sync.')
+        : enabled ? tr('Passerelle active. Garde ces clés privées.', 'Bridge active. Keep these keys private.')
+        : tr('Passerelle désactivée.', 'Bridge disabled.');
+    } catch {
+      feedback.textContent = tr('Vérifie la session, l’adresse et la clé RSS.', 'Check session, address and RSS key.');
+    } finally { delete form.dataset.busy; }
+  }
+  root.addEventListener('toggle', e => {
+    if (!e.target.matches('[data-bridge-panel]')) return;
+    const form = e.target.querySelector('form');
+    if (e.target.open) return bridgeRequest(form, 'status');
+    for (const key of ['feed', 'prowlarr', 'remix']) form.elements.namedItem(key).value = '';
+    form.querySelector('[data-secrets]').hidden = true;
+  }, true);
   function connection(r) {
     const s = r.sync;
     if (!s) return '';
@@ -273,7 +350,7 @@
  ${stat(tr('Coût / terminé', 'Cost / completion'), n(r.cost, ' €'))}</dl>
  ${r.standalone ? '' : `<small>${tr('Dernière collecte', 'Last collection')} · ${timestamp(r.last)}</small>`}
  ${r.snapshot ? `<details class="nz-local"><summary>${r.sync?.readings ? tr('Relevé automatique', 'Automatic reading') : tr('Relevé local', 'Local snapshot')} · ${timestamp(r.snapshot.at)}</summary>${snapshotFields(r.snapshot.fields)}</details>` : ''}
- ${connection(r)}${editor(r)}</article>`;
+ ${connection(r)}${bridgePanel(r)}${editor(r)}</article>`;
   }
   let mode,
     dataSet,
@@ -758,6 +835,7 @@
   root.addEventListener('submit', async (e) => {
     e.preventDefault();
     const form = e.target;
+    if (form.dataset.bridge) return bridgeRequest(form, e.submitter?.name || "save");
     if (form.dataset.host) return submitConnection(form, e.submitter?.hasAttribute('data-save-login'));
     const account = {};
     for (const [k, v] of new FormData(form))

@@ -709,3 +709,12 @@ export function usenet(days: number) {
     summary: options().summary,
   };
 }
+
+export function bridgeAccount(key: string, host: string) {
+  const row = catalog().find(c => c.key === key);
+  const site = siteFor(host);
+  if (!row || !site || row.personal || !row.enabled || row.disabled || siteFor(row.host || '')?.host !== site.host)
+    return false;
+  const s = info(key, site);
+  return !!s.auto && !s.webError && !!s.web;
+}
