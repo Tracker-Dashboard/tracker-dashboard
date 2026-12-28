@@ -11,7 +11,7 @@
     "postinstall": "node scripts/ensure-domutils.mjs"
   },
   "dependencies": {
-    "axios": "^1.22.0",
+    "axios": "^1.23.0",
     "cheerio": "^1.0.0",
     "express": "^5.3.0",
     "https-proxy-agent": "^9.1.0",
@@ -19,7 +19,7 @@
     "saxes": "^6.0.0",
     "socks-proxy-agent": "^10.1.0",
     "ssh2": "^1.17.0",
-    "top-user-agents": "^2.1.151",
+    "top-user-agents": "^2.1.152",
     "tough-cookie": "^6.1.1"
   },
   "devDependencies": {
