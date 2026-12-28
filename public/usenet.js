@@ -53,6 +53,13 @@
       ['successful90', 'Réussis sur 90 j', 'Successful over 90 days'],
     ])
       if (w[key] != null) field(tr(fr, en), n(w[key]));
+    if (w.units) {
+      const { daily, short, midnightUTC, idleDays } = w.units;
+      field(tr('Unités restantes sur la journée', 'Daily units remaining'), n(daily.left));
+      field(tr('Unités restantes à court terme', 'Short-term units remaining'), n(short.left));
+      if (midnightUTC) field(tr('Remise à zéro quotidienne', 'Daily reset'), '00:00 UTC');
+      if (idleDays) field(tr('Expiration après inactivité', 'Expires after inactivity'), n(idleDays, tr(' jours', ' days')));
+    }
     if (w.active) field(tr('Compte', 'Account'), tr('Actif', 'Active'));
     if (w.retention) field(tr('Rétention', 'Retention'), n(w.retention, tr(' ans', ' years')));
     if (w.unlimited) field(tr('Plafond NZB', 'NZB limit'), tr('Illimité', 'Unlimited'));
@@ -130,6 +137,7 @@
     <details><summary>${tr('Connexion et synchronisation', 'Login and sync')} · ${escape(s.host)}</summary>
     <form class="stack" autocomplete="off" data-host="${escape(s.target ?? s.host)}" data-key="${escape(r.key)}">
     ${s.sessionOnly ? `<small>${tr('Proxy obligatoire. Valide la vérification manuelle de Triboo puis renseigne uniquement PHPSESSID=…', 'Proxy required. Complete the manual Triboo check then enter only PHPSESSID=…')}</small>` : `<small>${tr('Proxy global obligatoire pour la connexion et les appels API.', 'Global proxy required for login and API requests.')}</small>`}
+    ${s.nzbking ? `<small>${tr('Identifiant et mot de passe ou cookie __Host-nzbking. Le cookie seul remplace les identifiants. Les unités pondérées du compte sont distinctes des jetons RSS.', 'Use credentials or the __Host-nzbking cookie. Saving a cookie replaces the credentials. Weighted account units are separate from RSS tokens.')}</small>` : ''}
     ${s.json ? `<small>${tr('API JSON uniquement. Une requête par relevé, sans navigateur. Saisis la valeur du cookie de session.', 'JSON API only. One request per reading, no browser. Enter the session cookie value.')}</small>` : ''}
     ${s.apiSupported ? `${field('apiKey', s.apiKeySaved ? tr('Remplacer la clé API', 'Replace API key') : tr('Clé API', 'API key'))}
     ${s.apiKeySaved ? `<small class="good" data-api-saved>${tr('Clé API enregistrée. Laisse ce champ vide pour la conserver.', 'API key saved. Leave this field blank to keep it.')}</small>` : ''}
@@ -137,7 +145,7 @@
     ${s.form ? `<small>${tr('Les identifiants permettent une reconnexion automatique si la session expire.', 'Credentials allow automatic login when the session expires.')}</small><div class="fields">${field('username', s.emailLogin ? tr('Adresse e-mail', 'Email address') : tr('Identifiant', 'Username'), s.emailLogin ? 'email' : 'text')}${field('password', tr('Mot de passe', 'Password'))}</div>` : ''}
     ${s.apiOnly ? '' : field('cookie', s.rendered || s.json ? tr('Valeur du cookie de session', 'Session cookie value') : tr('Cookie de session', 'Session cookie'))}
     <label class="row"><input type="checkbox" name="auto" ${s.auto ? 'checked' : ''}>${tr('Synchroniser chaque jour. Arrêt en cas d’échec.', 'Sync daily. Stop on failure.')}</label>
-    <small>${tr('Seuls les accès saisis sont testés. Les autres sont conservés.', 'Only the credentials you enter are tested. Other credentials are kept.')}</small>
+    ${s.nzbking ? '' : `<small>${tr('Seuls les accès saisis sont testés. Les autres sont conservés.', 'Only the credentials you enter are tested. Other credentials are kept.')}</small>`}
     <div class="row nz-connection-actions">
       <button type="submit" data-test-login>${tr('Tester la connexion', 'Test connection')}</button>
       <button type="submit" class="cta" data-save-login disabled>${tr('Enregistrer', 'Save')}</button>
@@ -217,8 +225,13 @@
     }
     const calls = consumption(r, 'api');
     const nzb = consumption(r, 'nzb');
-    if (calls?.pct >= 90) alerts.push(tr('Quota API faible', 'Low API quota'));
-    if (nzb?.pct >= 90) alerts.push(tr('Quota NZB faible', 'Low NZB quota'));
+    if (r.sync?.web?.units) {
+      const { daily, short, idleDays } = r.sync.web.units;
+      if (!daily.left || !short.left) alerts.push(tr('Unités épuisées', 'No units left'));
+      if (idleDays && Date.now() - r.sync.at >= (idleDays - 5) * 86400000)
+        alerts.push(tr('Vérifie ton compte pour éviter une expiration par inactivité.', 'Check your account to avoid expiry due to inactivity.'));
+    } else if (calls?.pct >= 90) alerts.push(tr('Quota API faible', 'Low API quota'));
+    if (!r.sync?.web?.units && nzb?.pct >= 90) alerts.push(tr('Quota NZB faible', 'Low NZB quota'));
     const meters = meter(calls) + meter(nzb);
     const stat = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
     const count = (k) => n(h.length ? sum(h, k) : null);
@@ -336,6 +349,13 @@
   // Keep the numerator and denominator from one reading, including when a web and API poll differ.
   function consumption(r, kind) {
     const api = kind === 'api';
+    if (r.sync?.web?.units) {
+      const { used, max, left } = api ? r.sync.web.units.daily : r.sync.web.units.short;
+      const label = api ? tr('Unités / jour', 'Daily units') : tr('Court terme', 'Short term');
+      const text = n(used) + ' / ' + n(max);
+      return { label, text, title: label + ' · ' + n(left, tr(' unités restantes', ' units left')),
+        weighted: true, pct: Math.min(100, 100 * used / max) };
+    }
     const [usedKey, maxKey, leftKey] = api
       ? ['queryUsed', 'queries', 'queryLeft']
       : ['grabUsed', 'grabs', 'grabLeft'];
@@ -369,7 +389,7 @@
     const bar = q.pct == null ? '' :
       `<span class="nz-track" aria-hidden="true"><span class="nz-fill ${tone}${q.pct > 0 ? ' nz-nonzero' : ''}" style="width:${q.pct}%"></span></span>`;
     const title = q.label === 'API' ? tr('Appels API', 'API calls') : tr('NZB utilisés', 'NZB used');
-    const label = (card ? title : q.label) + (q.period ? ' · ' + q.period : '');
+    const label = (card && !q.weighted ? title : q.label) + (q.period ? ' · ' + q.period : '');
     return `<span class="nz-meter${card ? ' stat' : ''}" title="${escape(q.title)}">
       <span class="nz-caption${card ? ' stat-label' : ''}">${label}</span><span class="nz-value${card ? ' stat-value' : ''}">${q.text}</span>${bar}</span>`;
   }
@@ -490,7 +510,8 @@
         (r) => `<tr class="row-main">
       ${rowIdentity(r)}
       <td>${escape([r.settings.plan, credits(r)].filter(Boolean).join(' · ') || '–')}</td>
-      <td>${meter(consumption(r, 'api')) || '–'}</td><td>${meter(consumption(r, 'nzb')) || '–'}</td>
+      ${r.sync?.web?.units ? `<td colspan="2"><div class="nz-pair">${meter(consumption(r, 'api'))}${meter(consumption(r, 'nzb'))}</div></td>`
+        : `<td>${meter(consumption(r, 'api')) || '–'}</td><td>${meter(consumption(r, 'nzb')) || '–'}</td>`}
       <td>${expiry(r) || '–'}</td><td>${n(metric(r, 'searches'))}</td><td>${ratio(r.positive, r.measured)}</td>
       <td>${n(metric(r, 'grabs'))}</td><td>${n(metric(r, 'ms'), ' ms')}</td><td>${n(metric(r, 'errors'))}</td>
       <td>${timestamp(lastReading(r))}</td>

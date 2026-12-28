@@ -56,6 +56,7 @@ async function download({ id, host }: Target, client: typeof axios) {
     writeAuto('usenet-' + id, data, ext);
     return true;
   };
+  if (host === 'www.nzbking.com' && await save('/static/favicon.ico')) return true;
   if ((await save('/favicon.ico')) || (await save('/favicon.png')) || (await save('/apple-touch-icon.png')))
     return true;
   const html = await read('/', 512 * 1024);

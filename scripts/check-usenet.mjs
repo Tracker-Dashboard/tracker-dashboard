@@ -317,6 +317,52 @@ try {
   await assert.rejects(collectAccount(remote, login, mock));
   assert.equal(calls.length, 0);
   setJsonSetting('proxy', proxy);
+  {
+    const king = siteFor('nzbking.com');
+    const credentials = { username: 'reader', password: 'demo' };
+    const form = '<form method="post" action="/signin/"><input type="hidden" name="csrfmiddlewaretoken" value="mock-token-123"><input name="user"><input type="password" name="current-password"></form>';
+    const profile = 'NZBKing accounts are free. Daily usage is 3 of 200 weighted units. Short-term usage is 1 of 30 weighted units. Daily allowance remaining: 197 weighted units. Short-term allowance remaining: 31 weighted units. Last authenticated activity today.';
+    const paths = [];
+    const client = {
+      async request(opts) {
+        assert.equal(opts.httpsAgent.proxy.hostname, 'proxy.invalid');
+        assert.equal(opts.maxRedirects, 0);
+        const { origin, pathname } = new URL(opts.url);
+        assert.equal(origin, 'https://www.nzbking.com');
+        paths.push(pathname);
+        if (pathname === '/signin.html')
+          return { status: 200, headers: { 'set-cookie': ['csrf=demo; Path=/; Secure'] }, data: form };
+        if (pathname === '/signin/') {
+          assert.equal(opts.headers.Cookie, 'csrf=demo');
+          assert.equal(opts.method, 'POST');
+          assert.equal(opts.data.get('csrfmiddlewaretoken'), 'mock-token-123');
+          assert.equal(opts.data.get('user'), 'reader');
+          assert.equal(opts.data.get('current-password'), 'demo');
+          return { status: 200, headers: { 'set-cookie': ['__Host-nzbking=valid; Secure; Path=/'] }, data: '{"status":0}' };
+        }
+        return { status: opts.headers.Cookie?.includes('__Host-nzbking=valid') ? 200 : 401, headers: {}, data: profile };
+      },
+    };
+    const reading = await collectAccount(king, credentials, client);
+    assert.deepEqual(reading.web.units.daily, { used: 3, max: 200, left: 197 });
+    assert.equal(reading.web.units.short.left, 31);
+    assert.equal(credentials.cookie, '__Host-nzbking=valid');
+    await collectAccount(king, credentials, client);
+    assert.deepEqual(paths.splice(0), ['/signin.html', '/signin/', '/account/', '/account/']);
+    credentials.cookie = 'expired';
+    await collectAccount(king, credentials, client);
+    assert.deepEqual(paths.splice(0), ['/account/', '/signin.html', '/signin/', '/account/']);
+    for (const [status, data] of [[200, form.replace('</form>', '<input name="captcha"></form>')], [429, ''], [302, '']]) {
+      let count = 0;
+      const response = await collectAccount(king, { username: 'reader', password: 'demo' }, {
+        request: async () => { count++; return { status, data, headers: { location: 'https://example.invalid' } }; },
+      });
+      assert.equal(count, 1);
+      assert.equal(response.webError, true);
+    }
+    assert.equal((await collectAccount(king, { cookie: 'bad; other=bad' }, client)).webError, true);
+    assert.equal(paths.length, 0);
+  }
   assert.equal((await refreshIcons(target, true, mockIcon)).available, 1);
   assert.match(cachedIcon('sample'), /^\/api\/tracker-logo\/usenet-sample/);
   const afterLogo = attemptsLogo;

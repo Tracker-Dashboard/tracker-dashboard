@@ -3,6 +3,7 @@ import { requireValid } from './transport.js';
 
 export type ProfileStats = {
   plan?: string;
+  units?: ReturnType<typeof import('./nzbking.js').kingProfile>['units'];
   expires?: string;
   registered?: string;
   lastLogin?: string;

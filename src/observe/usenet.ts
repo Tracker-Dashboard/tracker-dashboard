@@ -340,6 +340,9 @@ function imported() {
         .filter((c) => c.protocol.toLowerCase() === 'usenet')
         .map((c) => ({
           ...c,
+          // A local Newznab gateway is not the website. Never send credentials to it.
+          host: c.name.toLowerCase() === 'nzbking' && ['127.0.0.1', 'localhost', 'nzbking-bridge'].includes(c.host || '')
+            ? 'nzbking.com' : c.host,
           standalone: false,
           enabled: s.enabled,
           key: s.id + ':' + c.id,

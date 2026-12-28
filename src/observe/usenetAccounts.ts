@@ -1,3 +1,4 @@
+import { collectKing } from './nzbking.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { jsonReadings, type JsonProfile } from './usenetJson.js';
 import type { Layout, Reading } from './rendered.js';
@@ -21,6 +22,7 @@ export type Site = {
   account?: string;
   marker?: string;
   sessionOnly?: boolean;
+  nzbking?: boolean;
   emailLogin?: boolean;
   apiOnly?: boolean;
   accessOnly?: boolean;
@@ -43,6 +45,7 @@ const sites = new Map<string, Site>([
   ],
   ['api.nzbplanet.net', { name: 'NZBPlanet', host: 'nzbplanet.net', login: '/login' }],
   ['api.althub.co.za', { name: 'altHUB', host: 'althub.co.za' }],
+  ['nzbking.com', { name: 'NZBKing', host: 'www.nzbking.com', nzbking: true, login: '/signin.html' }],
   ['triboo.top', { name: 'Triboo', host: 'triboo.top', account: '/telechargements.php', sessionOnly: true }],
 ]);
 export const integrated = [...sites].map(([host, site]) => ({
@@ -64,7 +67,7 @@ export function siteFor(
     account?: string;
   },
 ): Site | undefined {
-  const standard = sites.get(host);
+  const standard = sites.get(host === 'www.nzbking.com' ? 'nzbking.com' : host);
   if (standard) return local?.alias ? { ...standard, alias: local.alias } : standard;
   if (!local || host !== local.host.toLowerCase() || !/^([a-z0-9-]+\.)+[a-z]{2,63}$/.test(host)) return;
   if (local.newznab) {
@@ -167,6 +170,7 @@ export function info(key: string, site: Site) {
     host: site.alias ?? site.host,
     target: accountTarget(site),
     form: !!site.login,
+    nzbking: site.nzbking,
     emailLogin: !!site.emailLogin,
     apiSupported: !!site.api,
     apiKeySaved: !!site.api && !!(s?.api || s?.apiError),
@@ -238,6 +242,10 @@ export async function testAccount(key: string, site: Site, input: Login) {
     requireValid(!web || snapshot.web || snapshot.readings);
     requireValid(!login.apiKey || snapshot.api);
     if (login.username) delete saved.cookie;
+    if (site.nzbking && input.cookie) {
+      delete saved.username;
+      delete saved.password;
+    }
     const candidate: State = {
       site: site.host,
       installationId: site.installationId,
@@ -306,6 +314,13 @@ export async function collectAccount(site: Site, login: Login, client = axios) {
   requireValid(settings.enabled && settings.type !== 'direct');
   const proxy = buildProxyConfig(settings);
   requireValid(proxy.httpsAgent);
+  if (site.nzbking) {
+    try {
+      return { web: await collectKing(login, client, proxy) } as Partial<State>;
+    } catch {
+      return { webError: true } as Partial<State>;
+    }
+  }
   let lastPage: string | undefined;
 
   async function request(path: string, body?: URLSearchParams, api = false, redirects = 0): Promise<string> {
