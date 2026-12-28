@@ -107,6 +107,7 @@ const data = {
         viewport: { width, height: width > 500 ? 1050 : 880 },
       });
       page.setDefaultTimeout(3000);
+      let settingsData = {};
       let tests = 0, commits = 0;
       let releaseUpload, uploads = 0;
       const resume = new Promise((resolve) => { releaseUpload = resolve; });
@@ -138,7 +139,10 @@ const data = {
           ].includes(route)
         )
           return r.fulfill({ path: path.resolve('public' + (route === '/' ? '/index.html' : route)) });
-        if (route === '/api/beta/settings') return r.fulfill({ json: { ok: true, settings: {} } });
+        if (route === '/api/beta/settings' || route === '/api/beta/overview') {
+          if (r.request().method() === 'POST') settingsData = r.request().postDataJSON();
+          return r.fulfill({ json: { ok: true, settings: settingsData } });
+        }
         if (route === '/api/dashboard/trends')
           return r.fulfill({
             json: {
@@ -427,6 +431,37 @@ const data = {
         await search.fill('');
       }
       await page.reload();
+      await shared.locator('.nz-entry').first().waitFor();
+      assert.equal(await layout.inputValue(), 'joined');
+      // Masquer Usenet depuis son menu, puis restaurer la grille commune.
+      const display = page.locator('[data-view="visual-settings"]');
+      const visibility = display.getByLabel(lang === 'fr' ? 'Afficher le menu Usenet' : 'Show the Usenet menu');
+      async function changeVisibility(visible) {
+        await page.evaluate(() => (location.hash = '/settings/visual'));
+        await visibility.waitFor();
+        assert.equal(await visibility.isChecked(), !visible);
+        await visibility.setChecked(visible);
+        await display.locator('button.primary').click();
+        await page.waitForFunction(value => document.querySelector('.network-switch').hidden === !value, visible);
+        assert.equal(settingsData.features.usenetVisible, visible);
+      }
+      await changeVisibility(false);
+      await menu();
+      assert(await addTracker.isVisible());
+      assert(await addIndexer.isHidden());
+      assert(await network('usenet').isHidden());
+      await page.goto('https://dashboard.invalid/#/usenet');
+      await page.reload();
+      await page.waitForURL('**/#/dashboard');
+      assert(await toggle.isHidden());
+      assert(await layout.isHidden());
+      assert.equal(await shared.locator('.nz-entry').count(), 0);
+      for (const hash of ['/settings/usenet', '/add-indexer/guided', '/add-indexer/expert']) {
+        await page.evaluate(value => (location.hash = value), hash);
+        await page.waitForURL('**/#/dashboard');
+      }
+      await changeVisibility(true);
+      await page.evaluate(() => (location.hash = '/dashboard'));
       await shared.locator('.nz-entry').first().waitFor();
       assert.equal(await layout.inputValue(), 'joined');
       await page.locator('#dashboard-sort').selectOption('name');

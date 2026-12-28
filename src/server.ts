@@ -289,6 +289,7 @@ interface BetaSettings {
   features: {
     graphsEnabled: boolean;
     calendarEnabled: boolean;
+    usenetVisible: boolean;
     cardWidthPct: number;
   };
   schedule: BetaScheduleSettings;
@@ -1772,6 +1773,7 @@ function defaultBetaSettings(): BetaSettings {
     features: {
       graphsEnabled: true,
       calendarEnabled: true,
+      usenetVisible: true,
       cardWidthPct: 100,
     },
     scheduleOverrides: [],
@@ -2037,6 +2039,7 @@ export function saveBetaSettingsPayload(raw: unknown): BetaSettings {
   const features = {
     graphsEnabled: rawFeatures.graphsEnabled !== false,
     calendarEnabled: rawFeatures.calendarEnabled !== false,
+    usenetVisible: typeof rawFeatures.usenetVisible === 'boolean' ? rawFeatures.usenetVisible : current.features.usenetVisible,
     cardWidthPct: Math.min(160, Math.max(80, Math.round(Number(rawFeatures.cardWidthPct)) || 100)),
   };
 
