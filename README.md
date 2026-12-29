@@ -12,6 +12,7 @@ Suivez le ratio, le buffer, les points bonus et les torrents en seed de vos trac
 
 ## Dernières nouveautés
 
+- **29 décembre 2026 · [Moteur de collecte par tracker](docs/configuration.md#moteur-de-collecte-web)** Le mode automatique reste actif par défaut. Choisissez un moteur dans les options avancées du tracker et comparez les taux de réussite, les durées et les causes d’échec. La page Proxies vérifie aussi la compatibilité des services.
 - **27 décembre 2026 · [Connexion Usenet](#usenet)** Testez les identifiants web sans ressaisir la clé API. La fiche change uniquement quand vous cliquez sur **Enregistrer**.
 - **27 décembre 2026 · [Import de profils Usenet](#profils-json-locaux)** Dans "Mes indexeurs", sélectionnez un ou plusieurs fichiers JSON depuis votre appareil.
 - **27 décembre 2026 · [Catalogue Usenet](#usenet)** Dépliez **Ajouter un indexeur** pour voir les modes de connexion disponibles ou créer un indexeur personnel en mode Guidé ou Expert.

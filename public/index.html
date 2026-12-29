@@ -1870,6 +1870,31 @@
       line-height: 1.25;
       white-space: normal;
     }
+    .engine-metrics { min-width:0; margin-top:8px; font-size:12px; }
+    .engine-metrics summary { cursor:pointer; color:var(--blue); }
+    .engine-metrics-grid {
+      display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));
+      gap:8px; margin:10px 0; font-variant-numeric:tabular-nums;
+    }
+    .engine-metrics-grid article {
+      display:grid; padding:10px; align-content:start; gap:5px;
+      border:1px solid var(--border); border-radius:8px; overflow-wrap:anywhere;
+    }
+    .engine-metrics-grid strong { display:inline; }
+    .engine-metrics-grid b, .engine-metrics-grid strong { color:var(--text); }
+    .engine-metrics-grid progress {
+      width:100%; height:6px; border:0; border-radius:4px; appearance:none;
+      background:var(--border); overflow:hidden;
+    }
+    .engine-metrics-grid progress::-webkit-progress-bar { background:var(--border); }
+    .engine-metrics-grid progress::-webkit-progress-value { background:var(--green); }
+    .engine-metrics-grid progress::-moz-progress-bar { background:var(--green); }
+    .engine-metrics-grid small { color:var(--muted); font-size:11px; }
+    .engine-metrics-grid .engine-failure {
+      color:var(--text); border-left:3px solid var(--yellow); padding-left:6px; white-space:normal;
+    }
+    .engine-choice { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    .engine-choice select { width:auto; max-width:100%; }
     .advanced-cookie-field { flex: 1 1 760px; }
     .advanced-cookie-row {
       display: flex;
@@ -2439,14 +2464,20 @@
     </div>
     <div class="proxy-info" style="margin-top:14px; max-width:760px">
       <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap">
-        <b>Repli Cloudflare (FlareSolverr puis TRAWL)</b>
+        <b>Compatibilité de FlareSolverr et TRAWL</b>
         <span id="flaresolverr-badge" class="definition-badge definition-badge-muted">…</span>
         <span id="trawl-badge" class="definition-badge definition-badge-muted">…</span>
         <button class="btn-test" style="padding:4px 10px" onclick="loadFlareSolverrStatus()" type="button">Vérifier</button>
       </div>
       <p class="beta-note"><button type="button" class="btn-test" onclick="document.getElementById('flare-notice').showModal()">Image recommandée pour FlareSolverr</button></p>
       <div id="flaresolverr-detail" class="beta-note" style="margin-top:8px"></div>
-      <p class="beta-note" style="margin-top:8px">Dernier recours automatique pour les challenges Cloudflare/anti-bot explicites : FlareSolverr est essayé d'abord, puis TRAWL si FlareSolverr échoue. CloakBrowser reste le moteur normal ; les erreurs de credentials ou de regex ne déclenchent pas ces sidecars.</p>
+      <p class="beta-note">Le contrôle vérifie la réponse du service et la commande <code>sessions.list</code> sans ouvrir de session ni contacter de tracker.</p>
+      <details class="engine-metrics" id="all-engine-metrics" ontoggle="if (this.open) loadCollectionMetrics(this)">
+        <summary>Résultats des moteurs pour tous les trackers</summary>
+        <div class="engine-metrics-grid" aria-live="polite"></div>
+        <button class="btn-test" type="button" onclick="loadCollectionMetrics(this.closest('details'))">Actualiser</button>
+        <p class="beta-note">Chaque essai compte dans la moyenne, même en cas d’échec. Ces cumuls excluent les appels API et les lectures HTTP directes.</p>
+      </details>
     </div>
     <div class="proxy-form" style="align-items:flex-start; margin-top:14px">
       <label class="toggle-switch" style="grid-column:span 5" title="Lecture rapide via curl-impersonate">
@@ -5296,6 +5327,7 @@
     container.innerHTML = `
       ${row('État actuel', etat, hasTrackerProblem(stat) ? 'bad' : 'ok')}
       ${row('Mode de lecture', readMethod)}
+      ${row('Moteur de collecte web', collectionNames[cred.collectionEngine] || collectionNames.auto)}
       ${row('Dernière lecture réussie', lastOk)}
       ${row('Cookie de session', cred.hasCookie ? 'défini' : 'non défini')}
       ${row('Secret 2FA (TOTP)', cred.hasTotp ? 'défini' : 'non défini')}
@@ -7565,7 +7597,7 @@
     return `
               <div class="definition-row" id="tracker-def-${safeId}">
                 <div class="definition-info">
-                  <strong>${trackerLogo(definition.id)}${escapeHtml(definition.name)}${definition.baseId ? ' <span class="definition-badge" title="Compte dupliqué : même site et même login que le tracker source, identifiants et stats indépendants.">Copie</span>' : ''}${cookieOnly ? ' <span class="definition-badge definition-badge-cookie" title="Login automatique désactivé : ce site fonctionne uniquement par cookie de session collé (CAPTCHA/anti-bot). Renseigne le cookie ci-dessous ; il devra être renouvelé quand il expire.">Cookie uniquement</span>' : ''}${definition.requiresBrowser ? ` ${requirementMarks({ requiresBrowser: true })}` : ''}</strong>
+                  <strong>${trackerLogo(definition.id)}${escapeHtml(definition.name)}${definition.baseId ? ' <span class="definition-badge" title="Compte dupliqué : même site et même login que le tracker source, identifiants et stats indépendants.">Copie</span>' : ''}${cookieOnly ? ' <span class="definition-badge definition-badge-cookie" title="Login automatique désactivé : ce site fonctionne uniquement par cookie de session collé (CAPTCHA/anti-bot). Renseigne le cookie ci-dessous ; il devra être renouvelé quand il expire.">Cookie uniquement</span>' : ''}<span data-browser-mark>${definition.requiresBrowser ? ` ${requirementMarks({ requiresBrowser: true })}` : ''}</span></strong>
                   <small>${escapeHtml(definition.file)} · <a href="${escapeHtml(definition.baseUrl)}" target="_blank" rel="noreferrer noopener">${escapeHtml(definition.baseUrl)}</a></small>
                 </div>
                 ${isNew ? '<span class="definition-badge">Nouveau</span>' : '<span class="definition-new-slot"></span>'}
@@ -7613,6 +7645,23 @@
                 <details class="definition-advanced" style="grid-column:1/-1">
                   <summary>Options avancées${credential.hasCookie ? ' · <b style="color:var(--green)">cookie défini</b>' : ''}${credential.hasTotp ? ' · <b style="color:var(--green)">2FA défini</b>' : ''}${credential.hasApiKey ? ' · <b style="color:var(--green)">clé API définie</b>' : ''}</summary>
                   <div class="definition-advanced-body">
+                    <div class="advanced-field advanced-cookie-field">
+                      <div class="engine-choice">
+                        <label for="collection-engine-${safeId}">Moteur de collecte web</label>
+                        <select class="tracker-input" id="collection-engine-${safeId}" data-id="${safeId}" onchange="saveCollectionEngine(this)">
+                          ${Object.entries(collectionNames).map(([key, name]) =>
+                            `<option value="${key}"${(credential.collectionEngine || 'auto') === key ? ' selected' : ''}>${name}</option>`).join('')}
+                        </select>
+                        <span class="beta-note" role="status"></span>
+                      </div>
+                      <p class="beta-note">Automatique conserve les lectures rapides et les replis du tracker. Un choix manuel utilise uniquement ce moteur. FlareSolverr et TRAWL lisent les pages avec le cookie enregistré, sans remplir le formulaire de connexion.</p>
+                      <details class="engine-metrics" data-id="${safeId}" ontoggle="if (this.open) loadCollectionMetrics(this)">
+                        <summary>Résultats des moteurs pour ce tracker</summary>
+                        <div class="engine-metrics-grid" aria-live="polite"></div>
+                        <button class="btn-test" type="button" onclick="loadCollectionMetrics(this.closest('details'))">Actualiser</button>
+                        <p class="beta-note">Chaque essai compte dans la moyenne, même en cas d’échec. Ces cumuls excluent les appels API et les lectures HTTP directes.</p>
+                      </details>
+                    </div>
                     ${credential.apiSupported ? `
                     <div class="advanced-field advanced-cookie-field">
                       <label>Clé API <span style="color:var(--muted)">— optionnelle, fiabilise les stats${credential.hasApiKey ? ' · <b style="color:var(--green)">définie</b>' : ''}</span></label>
@@ -7732,6 +7781,74 @@
       btn.textContent = 'Erreur';
       setTimeout(() => { btn.disabled = false; btn.textContent = previous; }, 2000);
       console.warn('saveTrackerTotp:', e.message);
+    }
+  }
+
+  const collectionNames = {
+    auto: 'Automatique', browser: 'Navigateur intégré', flaresolverr: 'FlareSolverr', trawl: 'TRAWL',
+  };
+  const collectionFailures = {
+    timeout: 'Délai dépassé', challenge: 'Vérification anti-bot', auth: 'Connexion au compte',
+    extraction: 'Extraction des données', protocol: 'Réponse incompatible', network: 'Réseau ou service',
+    http: 'Erreur HTTP', other: 'Autre échec',
+  };
+
+  async function saveCollectionEngine(select) {
+    const id = select.dataset.id;
+    const message = select.nextElementSibling;
+    const previous = cachedTrackerCredentials.get(id)?.collectionEngine || 'auto';
+    select.disabled = true;
+    message.textContent = '';
+    try {
+      const response = await fetch(`/api/trackers/${encodeURIComponent(id)}/collection-engine`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ engine: select.value }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.ok || data.engine !== select.value) throw new Error();
+      const cred = cachedTrackerCredentials.get(id);
+      if (cred) cred.collectionEngine = data.engine;
+      const definition = cachedTrackerDefinitions.find(item => item.id === id);
+      if (definition) definition.requiresBrowser = data.requiresBrowser;
+      const mark = select.closest('.definition-row')?.querySelector('[data-browser-mark]');
+      if (mark) mark.innerHTML = data.requiresBrowser ? requirementMarks({ requiresBrowser: true }) : '';
+      message.textContent = 'Enregistré pour la prochaine collecte';
+      renderTrackerConfigNav();
+      renderSidebarTrackerStats();
+    } catch {
+      select.value = previous;
+      message.textContent = 'Impossible d’enregistrer le moteur';
+    } finally {
+      select.disabled = false;
+    }
+  }
+
+  async function loadCollectionMetrics(panel) {
+    const grid = panel.querySelector('.engine-metrics-grid');
+    const id = panel.dataset.id;
+    const button = panel.querySelector('button');
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+      const response = await fetch('/api/collection-metrics' + (id ? '?trackerId=' + encodeURIComponent(id) : ''));
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw new Error();
+      grid.innerHTML = data.metrics.map(row => {
+        const name = escapeHtml(collectionNames[row.engine]);
+        if (!row.attempts) return `<article><b>${name}</b><small>Aucune tentative</small></article>`;
+        const rate = (100 * row.successes / row.attempts).toLocaleString(tdLocale(), { maximumFractionDigits: 1 });
+        const failures = Object.entries(row.failures).map(([reason, count]) =>
+          `<small class="engine-failure"><span>${escapeHtml(collectionFailures[reason] || collectionFailures.other)}</span> · ${Number(count)}</small>`).join('');
+        return `<article><b>${name}</b>
+          <div><strong>${rate} %</strong> · ${Number(row.successes)}/${Number(row.attempts)} <span>essais réussis</span></div>
+          <progress aria-label="${name}" max="${Number(row.attempts)}" value="${Number(row.successes)}"></progress>
+          <small><span>Durée moyenne</span> · ${Number(row.averageMs).toLocaleString(tdLocale())} ms</small>
+          ${failures}</article>`;
+      }).join('');
+    } catch {
+      grid.textContent = 'Mesures de collecte indisponibles';
+    } finally {
+      button.disabled = false;
     }
   }
 
@@ -8220,7 +8337,12 @@
       const d = await r.json();
       const s = d.status || {};
       updateBrowserRuntimeAvailability(Boolean(s.available));
-      if (s.available) {
+      badge.style.color = '';
+      if (s.compatible === false && !s.runtime) {
+        badge.textContent = 'Réponse incompatible';
+        badge.style.color = 'var(--yellow)';
+        detail.textContent = s.error;
+      } else if (s.available || s.compatible === false) {
         const stale = s.compatible === false;
         badge.textContent = stale ? 'Runtime navigateur — mise à jour requise' : 'Runtime navigateur — disponible';
         badge.className = stale ? 'definition-badge definition-badge-muted' : 'definition-badge';
@@ -8272,7 +8394,11 @@
       const trawlData = await trawlResponse.json();
       const status = flareData.status || {};
       const trawlStatus = trawlData.status || {};
-      if (status.available) {
+      if (status.compatible === false) {
+        badge.textContent = 'FlareSolverr - incompatible';
+        badge.style.color = 'var(--yellow)';
+        detail.innerHTML = `FlareSolverr · <span>${escapeHtml(status.error)}</span>`;
+      } else if (status.available) {
         badge.textContent = 'FlareSolverr — disponible';
         badge.className = 'definition-badge';
         detail.innerHTML = `FlareSolverr <b>${escapeHtml(status.version || '?')}</b><br><span style="color:var(--muted)">${escapeHtml(status.url || '')}</span>`;
@@ -8290,10 +8416,14 @@
             <button class="btn-test" style="padding:4px 10px;margin-top:6px" onclick="copyFlareSolverrInstall(this, 'run')" type="button">Copier la commande</button>
           </details>`;
       }
-      if (trawlStatus.available) {
+      if (trawlStatus.compatible === false) {
+        trawlBadge.textContent = 'TRAWL - incompatible';
+        trawlBadge.style.color = 'var(--yellow)';
+        detail.innerHTML += `<div>TRAWL · <span>${escapeHtml(trawlStatus.error)}</span></div>`;
+      } else if (trawlStatus.available) {
         trawlBadge.textContent = 'TRAWL — disponible';
         trawlBadge.className = 'definition-badge';
-        detail.innerHTML += `<div style="margin-top:8px">TRAWL <b>${escapeHtml(trawlStatus.version || 'baseline')}</b><br><span style="color:var(--muted)">${escapeHtml(trawlStatus.url || '')}</span></div>`;
+        detail.innerHTML += `<div style="margin-top:8px">TRAWL <b>${escapeHtml(trawlStatus.version || '')}</b><br><span style="color:var(--muted)">${escapeHtml(trawlStatus.url || '')}</span></div>`;
       } else {
         trawlBadge.textContent = 'TRAWL — absent';
         trawlBadge.className = 'definition-badge definition-badge-muted';

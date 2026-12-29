@@ -14,6 +14,7 @@ import axios from 'axios';
 import { fetchTracker, resolveSeedpoolLogin, invalidateAllSessions, invalidateSession, normalizeNumberString } from './fetcher.js';
 import { resetBrowserProfile, closeBrowserSession, fetchRawHtmlWithBrowser, getBrowserRuntimeStatus } from './browserBackend.js';
 import { SingleFlight } from './singleFlight.js';
+import { collectionMetrics, getCollectionEngine, isEngineChoice, setCollectionEngine } from './collectionEngines.js';
 import { getFlareSolverrStatus, getTrawlStatus } from './flareSolverr.js';
 import {
   cleanCrossSeedBaseUrl,
@@ -935,8 +936,10 @@ async function fetchTrackerBoundedOnce(
   creds: { username: string; password: string },
 ): Promise<TrackerStats> {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const controller = new AbortController();
   const timeout = new Promise<TrackerStats>(resolve => {
     timer = setTimeout(() => {
+      controller.abort();
       // Tuer le Chromium reste bloqué pour libérer CPU/RAM immédiatement
       closeBrowserSession(tracker.id).catch(() => {});
       invalidateSession(tracker.id);
@@ -953,7 +956,7 @@ async function fetchTrackerBoundedOnce(
     }, TRACKER_FETCH_TIMEOUT_MS);
   });
   try {
-    return await Promise.race([fetchTracker(tracker, creds), timeout]);
+    return await Promise.race([fetchTracker(tracker, creds, { signal: controller.signal }), timeout]);
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -1030,6 +1033,8 @@ const EMPTY_CREDENTIALS = { username: '', password: '' };
 
 export function needsBrowser(tracker?: TrackerConfig | null): boolean {
   if (!tracker) return false;
+  const engine = getCollectionEngine(tracker.id);
+  if (engine !== 'auto') return engine === 'browser';
   if ((tracker.baseId ?? tracker.id) !== 'seedpool') return tracker.fetch.mode === 'browser';
   const creds = getTrackerCredentials(tracker.id) ?? EMPTY_CREDENTIALS;
   return resolveSeedpoolLogin(tracker, creds).fetch.mode === 'browser';
@@ -3358,6 +3363,7 @@ export async function start(): Promise<void> {
       const stat = await fetchTracker(
         applyEnginePreset({ ...config, enabled: true }),
         { username, password },
+        { preview: true },
       );
       const fields = stat.fields ?? {};
       if (stat.loginError) return res.json({ ok: false, error: stat.loginError });
@@ -3532,6 +3538,7 @@ export async function start(): Promise<void> {
             hasApiUser: hasTrackerApiUser(definition.id),
             apiNeedsUser: Boolean((tracker?.api ?? loadEffectiveTrackerDefinition(definition.id)?.api)?.requiresApiUser),
             statSource: getTrackerStatSource(definition.id),
+            collectionEngine: getCollectionEngine(definition.id),
             apiSupported: Boolean(tracker?.api ?? loadEffectiveTrackerDefinition(definition.id)?.api),
             apiKeyInstructions: (tracker?.api ?? loadEffectiveTrackerDefinition(definition.id)?.api)?.keyInstructions ?? '',
             cookieOnly: Boolean(tracker?.login?.cookieOnly ?? loadEffectiveTrackerDefinition(definition.id)?.login?.cookieOnly),
@@ -3797,6 +3804,26 @@ export async function start(): Promise<void> {
     }
     console.log(`[API] ${id} : ${!key && !user ? 'identifiants API effaces' : `${key ? 'cle' : ''}${key && user ? ' + ' : ''}${user ? 'identifiant' : ''} API enregistre(s)`}`);
     res.json({ ok: true, hasApiKey: hasTrackerApiKey(id), hasApiUser: hasTrackerApiUser(id) });
+  });
+
+  app.get('/api/collection-metrics', (req, res) => {
+    const id = req.query.trackerId;
+    if (id !== undefined && (typeof id !== 'string' || !listAllTrackerSummaries().some(t => t.id === id))) {
+      return res.status(404).json({ ok: false, error: 'Tracker inconnu' });
+    }
+    res.json({ ok: true, metrics: collectionMetrics(id) });
+  });
+
+  app.post('/api/trackers/:trackerId/collection-engine', (req, res) => {
+    const id = req.params.trackerId;
+    if (!listAllTrackerSummaries().some(t => t.id === id)) {
+      return res.status(404).json({ ok: false, error: 'Tracker inconnu' });
+    }
+    const engine = req.body?.engine;
+    if (!isEngineChoice(engine)) return res.status(400).json({ ok: false, error: 'Moteur de collecte inconnu' });
+    setCollectionEngine(id, engine);
+    const tracker = loadTrackerConfigsFromDb().find(t => t.id === id) ?? loadEffectiveTrackerDefinition(id);
+    res.json({ ok: true, engine, requiresBrowser: needsBrowser(tracker) });
   });
 
   // Source des stats par tracker : 'auto' (réglage global), 'api' ou 'scrape'.

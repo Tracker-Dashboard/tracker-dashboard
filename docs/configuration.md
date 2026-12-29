@@ -12,6 +12,7 @@
 - [Prometheus et Grafana](#prometheus-et-grafana)
 - [Proxies](#proxies)
 - [Runtime navigateur](#runtime-navigateur)
+- [Moteur de collecte web](#moteur-de-collecte-web)
 - [Lecture rapide (curl-impersonate)](#lecture-rapide-curl-impersonate)
 - [User-Agent aléatoire](#user-agent-aléatoire)
 - [Ajouter un tracker](#ajouter-un-tracker)
@@ -175,6 +176,20 @@ Si le runtime navigateur est absent, les trackers en `mode: browser` affichent u
 ### Moteur navigateur (CloakBrowser)
 
 Les lectures en mode navigateur utilisent **Chromium** (Playwright) par défaut. Une option (panneau Proxies → Moteur navigateur) bascule sur **[CloakBrowser](https://github.com/CloakHQ/CloakBrowser)**, un Chromium modifié pour présenter une empreinte de vrai navigateur (TLS, fingerprint) et franchir davantage de protections anti-bot. S'il est indisponible, l'app repart automatiquement sur Chromium.
+
+### Moteur de collecte web
+
+Dans **Mes trackers**, ouvrez la fiche de configuration du compte, puis **Options avancées > Moteur de collecte web**. Le choix est enregistré pour la prochaine collecte, indépendamment de la source des statistiques API. Chaque copie de compte a son propre réglage.
+
+- **Automatique** est le choix initial, y compris après une mise à jour. Il conserve les lectures HTTP rapides, le mode de la définition et les replis décrits ci-dessous. Les mesures ne changent pas cet ordre.
+- **Navigateur intégré** utilise le service `tracker-dashboard-browser` avec le réglage global Chromium ou CloakBrowser. Il peut remplir le formulaire de connexion.
+- **FlareSolverr** ou **TRAWL** utilise uniquement le service choisi pour lire les pages avec le cookie enregistré et le proxy du tracker. Ces services ne remplissent pas le formulaire. Un cookie valide est généralement nécessaire et certaines définitions HTTP exigent une connexion spécifique. En cas de doute, gardez **Automatique**.
+
+Un choix manuel désactive les lectures rapides et le passage à un autre moteur web. Les appels API configurés restent actifs. Un succès API peut donc fournir des statistiques alors que la connexion web a échoué.
+
+**Résultats des moteurs** affiche les cumuls du compte dans ses options avancées et ceux de tous les comptes dans **Proxies > Moteur navigateur**. Chaque tentative des trois moteurs compte séparément, y compris les replis et les nouvelles tentatives. Une page de connexion ou une page sans statistique exploitable compte comme un échec, même en HTTP 200. La durée moyenne inclut les échecs. Les accès HTTP directs, l’API, les tests de définition et les contrôles de disponibilité sont exclus. Les compteurs et les durées par catégorie sont conservés dans SQLite, sans messages bruts. Supprimer un compte supprime aussi ses mesures.
+
+**Vérifier** contrôle le nom et la version du protocole du navigateur. Pour les deux autres services, le contrôle valide la réponse initiale puis la commande en lecture seule `sessions.list` sur `/v1`. Une redirection ou une page HTML ne suffit plus. Ce contrôle ne crée aucune session et ne valide ni le cookie ni l’accès au tracker.
 
 ### Repli Cloudflare (FlareSolverr puis TRAWL)
 

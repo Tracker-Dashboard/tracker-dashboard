@@ -135,11 +135,15 @@ export async function fetchWithBrowser(
 ): Promise<BrowserFetchResult> {
   if (isRemoteRuntimeConfigured()) {
     try {
-      return await remotePost<BrowserFetchResult>('/fetch', {
+      const result = await remotePost<BrowserFetchResult>('/fetch', {
         tracker,
         credentials,
         overrides: buildOverrides(tracker),
       });
+      if (typeof result?.html !== 'string' || typeof result.url !== 'string') {
+        throw new Error('Réponse invalide du moteur de collecte');
+      }
+      return result;
     } catch (err) {
       // Erreur de connexion au runtime (absent/injoignable) -> message clair ;
       // une erreur applicative renvoyée par le runtime est propagée telle quelle.
@@ -199,42 +203,42 @@ export async function resetBrowserProfile(trackerId: string): Promise<void> {
 }
 
 export async function getBrowserRuntimeStatus(): Promise<BrowserRuntimeStatus> {
+  const signal = AbortSignal.timeout(8_000);
+  const base: BrowserRuntimeStatus = {
+    mode: 'remote', configured: Boolean(process.env.BROWSER_RUNTIME_URL), available: false,
+    expectedApiVersion: BROWSER_RUNTIME_API_VERSION, expectedRevision: EXPECTED_REVISION || undefined,
+  };
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8_000);
+    base.url = new URL(RUNTIME_URL).origin;
     const response = await fetch(`${RUNTIME_URL}/version`, {
       headers: RUNTIME_TOKEN ? { 'X-Browser-Runtime-Token': RUNTIME_TOKEN } : {},
-      signal: controller.signal,
-    }).finally(() => clearTimeout(timer));
-    const data = await response.json().catch(() => ({} as Record<string, unknown>));
-    if (!response.ok) {
-      return { mode: 'remote', configured: Boolean(process.env.BROWSER_RUNTIME_URL), available: false, url: RUNTIME_URL, expectedApiVersion: BROWSER_RUNTIME_API_VERSION, expectedRevision: EXPECTED_REVISION || undefined, error: `HTTP ${response.status}` };
+      signal, redirect: 'manual',
+    });
+    const data = await response.json().catch(() => null);
+    signal.throwIfAborted();
+    if (!response.ok) return { ...base, error: `HTTP ${response.status}` };
+    if (data?.ok !== true || data.runtime !== 'tracker-dashboard-browser' || !Number.isInteger(data.apiVersion)) {
+      return { ...base, compatible: false, error: 'Format de réponse inattendu' };
     }
     const revision = typeof data.revision === 'string' ? data.revision : undefined;
     const apiVersion = typeof data.apiVersion === 'number' ? data.apiVersion : undefined;
     const compatible = apiVersion === BROWSER_RUNTIME_API_VERSION;
     return {
-      mode: 'remote',
-      configured: Boolean(process.env.BROWSER_RUNTIME_URL),
-      available: true,
-      url: RUNTIME_URL,
-      runtime: typeof data.runtime === 'string' ? data.runtime : undefined,
+      ...base, available: compatible, runtime: data.runtime,
       playwright: typeof data.playwright === 'string' ? data.playwright : undefined,
       chromiumVersion: typeof data.chromiumVersion === 'string' ? data.chromiumVersion : undefined,
       chromiumExecutable: typeof data.chromiumExecutable === 'string' ? data.chromiumExecutable : undefined,
       apiVersion,
-      expectedApiVersion: BROWSER_RUNTIME_API_VERSION,
       compatible,
       revision,
-      expectedRevision: EXPECTED_REVISION || undefined,
       // Compatibilité de protocole uniquement : la révision reste informative.
       upToDate: compatible,
       cloakbrowser: (data.cloakbrowser && typeof data.cloakbrowser === 'object')
         ? data.cloakbrowser as { available: boolean; version?: string }
         : undefined,
     };
-  } catch (err) {
-    return { mode: 'remote', configured: Boolean(process.env.BROWSER_RUNTIME_URL), available: false, url: RUNTIME_URL, expectedApiVersion: BROWSER_RUNTIME_API_VERSION, expectedRevision: EXPECTED_REVISION || undefined, error: err instanceof Error ? err.message : String(err) };
+  } catch {
+    return { ...base, error: signal.aborted ? 'Délai dépassé' : 'Service injoignable' };
   }
 }
 
