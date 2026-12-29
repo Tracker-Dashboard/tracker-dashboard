@@ -24,7 +24,8 @@ import { effectiveStatSource, hasTrackerCookie, getTrackerApiKey, getTrackerApiU
 import { generateTotp } from './totp.js';
 import { selectUserAgent } from './userAgent.js';
 import { closeBrowserSession, closeBrowserSessions, fetchWithBrowser } from './browserBackend.js';
-import { fetchWithSolver, isFlareSolverrCandidate } from './flareSolverr.js';
+import { BrowserChallengeError } from './browserRuntimeApi.js';
+import { fetchWithSolver } from './flareSolverr.js';
 import { type CollectionOptions, getCollectionEngine, measureEngine } from './collectionEngines.js';
 
 // ─── Transforms ──────────────────────────────────────────────────────────────
@@ -1422,13 +1423,13 @@ async function fetchTrackerScrape(
     if (isAntiBotPage(html)) {
       const dumpPath = writeDebugDump(tracker, url, html, {}, 'antibot');
       const suffix = dumpPath ? ` - dump: ${dumpPath}` : '';
-      throw new Error(`Challenge anti-bot/Cloudflare reçu depuis ${url} - renouveler les cookies depuis la même IP de sortie${suffix}`);
+      throw new BrowserChallengeError(`Challenge anti-bot/Cloudflare reçu depuis ${url} - renouveler les cookies depuis la même IP de sortie${suffix}`);
     }
 
     if (isAnubisChallenge(html)) {
       const dumpPath = writeDebugDump(tracker, url, html, {}, 'anubis');
       const suffix = dumpPath ? ` - dump: ${dumpPath}` : '';
-      throw new Error(`Challenge Anubis reçu depuis ${url} - validation JavaScript navigateur requise${suffix}`);
+      throw new BrowserChallengeError(`Challenge Anubis reçu depuis ${url} - validation JavaScript navigateur requise${suffix}`);
     }
 
     let fields: Record<string, string | number>;
@@ -1827,7 +1828,7 @@ async function fetchTrackerScrape(
         }
         // Après deux retours sur la page de connexion, conserver le dernier
         // repli du mode automatique sans dépendre du texte de l'erreur.
-        if (auto && !solverFirst && (expired || isFlareSolverrCandidate(error))) {
+        if (auto && !solverFirst && (expired || error instanceof BrowserChallengeError)) {
           const viaSolver = await automaticSolver();
           if (viaSolver) return viaSolver;
         }

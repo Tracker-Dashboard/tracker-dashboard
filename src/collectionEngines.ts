@@ -1,3 +1,4 @@
+import { BrowserChallengeError } from './browserRuntimeApi.js';
 import { getDb, getJsonSetting, setJsonSetting, trackerInstanceGuard } from './db.js';
 
 export const engines = ['browser', 'flaresolverr', 'trawl'] as const;
@@ -19,7 +20,8 @@ export function setCollectionEngine(id: string, value: EngineChoice): void {
 
 // Seules des catégories fixes sont persistées, jamais les messages des services.
 function failureReason(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
+  if (error instanceof BrowserChallengeError) return 'challenge';
+  const message = (error instanceof Error ? error.message : String(error)).replace(/https?:\/\/\S+/gi, '');
   if (/timeout|timed out|aborted|délai dépassé/i.test(message)) return 'timeout';
   if (/session (?:navigateur )?non authentifiée/i.test(message)) return 'auth';
   if (/turnstile|captcha|cloudflare|challenge|anti-bot/i.test(message)) return 'challenge';

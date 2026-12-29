@@ -51,11 +51,6 @@ export interface FlareSolverrOverrides {
   timeoutMs?: number;
 }
 
-export function isFlareSolverrCandidate(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
-  return /challenge|anti-bot|cloudflare|turnstile|cf-chl|just a moment|un instant/i.test(message);
-}
-
 function serviceUrl(override?: string): string {
   return (override || process.env.FLARESOLVERR_URL || DEFAULT_FLARESOLVERR_URL).replace(/\/+$/, '');
 }
@@ -115,6 +110,7 @@ async function callFlareSolverr(
       signal: controller.signal,
     });
     const data = await response.json().catch(() => null) as FlareResponse | null;
+    if (controller.signal.aborted) throw new Error('Délai dépassé');
     // Les messages des services peuvent contenir une URL privée ou des cookies.
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     if (data?.status !== 'ok') {
@@ -122,7 +118,7 @@ async function callFlareSolverr(
       const http = /\bHTTP ([45]\d{2})\b/.exec(message);
       if (http) throw new Error(`HTTP ${http[1]}`);
       if (/timeout|timed out/i.test(message)) throw new Error('Délai dépassé');
-      if (isFlareSolverrCandidate(message)) throw new Error('Vérification anti-bot');
+      if (/challenge|anti-bot|cloudflare|turnstile|cf-chl|just a moment|un instant/i.test(message)) throw new Error('Vérification anti-bot');
       throw new Error('Réponse invalide du moteur de collecte');
     }
     return data;

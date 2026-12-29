@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { equal, rejects } from 'node:assert/strict';
 import http from 'node:http';
-import { fetchWithSolver, getFlareSolverrStatus, getTrawlStatus, isFlareSolverrCandidate } from '../dist/flareSolverr.js';
+import { fetchWithSolver, getFlareSolverrStatus, getTrawlStatus } from '../dist/flareSolverr.js';
+import { isLegacyBrowserChallenge } from '../dist/browserRuntimeApi.js';
 
 const calls = [];
 const assignedSession = 'local.v1.0123456789abcdef0123456789abcdef';
@@ -136,11 +137,9 @@ try {
   equal(JSON.stringify([status, trawlStatus]).includes('private-session'), false);
   equal(calls.at(-1).cmd, 'sessions.list');
 
-  if (!isFlareSolverrCandidate(new Error('Challenge anti-bot/Cloudflare affiché'))
-    || isFlareSolverrCandidate(new Error('Identifiants invalides'))
-    || isFlareSolverrCandidate(new Error('Aucune donnée extraite'))) {
-    throw new Error('FlareSolverr fallback must remain limited to explicit anti-bot failures');
-  }
+  equal(isLegacyBrowserChallenge('Challenge anti-bot/Cloudflare affiché'), true);
+  equal(isLegacyBrowserChallenge('Identifiants invalides'), false);
+  equal(isLegacyBrowserChallenge('Aucune donnée extraite depuis https://challenge.example'), false);
   console.log('FlareSolverr checks OK: proxy, cookies, session lifecycle and extra fetch.');
 } finally {
   await new Promise(resolve => server.close(resolve));
