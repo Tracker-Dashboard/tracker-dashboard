@@ -12,7 +12,7 @@ Track your ratio, buffer, bonus points and seeding torrents across BitTorrent tr
 
 ## Recent updates
 
-- **29 December 2026 · [Per-tracker collection engine](docs/configuration.en.md#web-collection-engine)** Automatic remains the default. Choose an engine under advanced options and compare success rates, durations and failure causes. The Proxies page also checks service compatibility. Extraction errors never trigger a fallback, even if the site name contains "challenge".
+- **29 December 2026 · [Per-tracker collection engine](docs/configuration.en.md#web-collection-engine)** Automatic remains the default. Choose an engine under advanced options and compare success rates, durations and failure causes. The Proxies page also checks service compatibility. In automatic mode, if the browser cannot extract statistics from the page, that error does not trigger a request to FlareSolverr or TRAWL.
 - **27 December 2026 · [Usenet login](#usenet)** Test web credentials without re-entering the API key. The card changes only when you click **Save**.
 - **27 December 2026 · [Usenet profile import](#local-json-profiles)** In "My indexers", select one or more JSON files from your device.
 - **27 December 2026 · [Usenet catalog](#usenet)** Expand **Add an indexer** to see available login methods or create a custom indexer in Guided or Expert mode.
