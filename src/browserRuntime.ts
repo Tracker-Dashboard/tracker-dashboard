@@ -26,7 +26,7 @@ import {
   closeBrowserSessions,
   type BrowserFetchOverrides,
 } from './browserFetcher.js';
-import { BROWSER_RUNTIME_API_VERSION } from './browserRuntimeApi.js';
+import { BROWSER_RUNTIME_API_VERSION, BrowserChallengeError } from './browserRuntimeApi.js';
 
 const require = createRequire(import.meta.url);
 const PORT = Number(process.env.BROWSER_RUNTIME_PORT || 3001);
@@ -112,7 +112,10 @@ app.post('/fetch', async (req, res) => {
     const result = await fetchWithBrowser(tracker, credentials, (overrides ?? {}) as BrowserFetchOverrides);
     res.json({ ok: true, ...result });
   } catch (err) {
-    res.status(200).json({ ok: false, error: err instanceof Error ? err.message : String(err) });
+    res.status(200).json({
+      ok: false, error: err instanceof Error ? err.message : String(err),
+      challenge: err instanceof BrowserChallengeError,
+    });
   }
 });
 

@@ -58,19 +58,29 @@ const server = http.createServer(async (req, res) => {
       }
     }
     if (state === 'slow') await new Promise(resolve => setTimeout(resolve, 100));
+    if (state === 'typed') return send({ ok: false, challenge: true, error: 'Interruption' });
+    if (state === 'ordinary') return send({ ok: false, challenge: false, error: 'Cloudflare challenge' });
+    if (state === 'empty') return send({ ok: true, url: 'https://challenge.example/?token=test-secret', html: 'unknown' });
     if (state === 'challenge') return send({ ok: false, error: 'Cloudflare challenge' });
-    return send({ ok: true, url, html: state === 'empty' ? 'unknown' : html });
+    return send({ ok: true, url, html });
   }
   calls.push({ engine, ...payload });
   if (state === 'broken') return send({ status: 'error', message: 'HTTP 503 sid=test-secret' });
   if (payload.cmd === 'sessions.create') return send({ status: 'ok', session: payload.session || 'local-session' });
   if (payload.cmd === 'sessions.destroy') return send({ status: 'ok' });
+  if (state === 'slow') {
+    res.write('{"status":');
+    await new Promise(resolve => setTimeout(resolve, 300));
+    return res.end('"ok"}');
+  }
+  if (state === 'malformed') return res.end('{');
   deadline?.abort();
   return send({ status: 'ok', solution: { status: 200, url, response: state === 'empty' ? 'unknown' : html } });
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const origin = 'http://127.0.0.1:' + server.address().port;
 process.env.BROWSER_RUNTIME_URL = origin + '/browser';
+process.env.FLARESOLVERR_TIMEOUT_MS = '90000';
 process.env.FLARESOLVERR_URL = origin + '/flaresolverr';
 process.env.TRAWL_URL = origin + '/trawl';
 process.chdir(temp);
@@ -206,6 +216,13 @@ try {
   assert.doesNotMatch(JSON.stringify(emptyPage), /test-secret/);
   assert.deepEqual(pathTaken(), ['browser']);
   assert.equal((await metrics('demo'))[0].failures.extraction, 1);
+  mode.browser = 'typed';
+  assert.equal((await refresh()).status, 'ok');
+  assert.deepEqual(pathTaken(), ['browser', 'flaresolverr']);
+  mode.browser = 'ordinary';
+  assert.equal((await refresh()).status, 'error');
+  assert.deepEqual(pathTaken(), ['browser']);
+
   // Deux retours sur le formulaire déclenchent le repli en mode automatique.
   mode.browser = 'login';
   assert.equal((await refresh()).status, 'ok');
@@ -249,6 +266,26 @@ try {
   assert.equal(db.loadTrackerConfigsFromDb().find(t => t.id === 'demo').dashboard?.byteUnit, undefined);
   assert.equal((await metrics('demo'))[1].failures.timeout, 1);
   deadline = undefined;
+  await select('auto');
+
+  // Une expiration pendant la lecture du corps ne signifie pas que le JSON est invalide.
+  for (const [index, engine] of ['flaresolverr', 'trawl'].entries()) {
+    await select(engine);
+    const before = (await metrics('demo'))[index + 1].failures.timeout || 0;
+    mode[engine] = 'slow';
+    try {
+      globalThis.setTimeout = (fn, ms, ...args) => timer(fn, ms === 100_000 ? 100 : ms, ...args);
+      assert.equal((await refresh()).status, 'error');
+      assert.equal((await metrics('demo'))[index + 1].failures.timeout, before + 1);
+    } finally {
+      globalThis.setTimeout = timer;
+    }
+    assert.equal(calls.at(-1).cmd, 'sessions.destroy');
+    mode[engine] = 'malformed';
+    assert.equal((await refresh()).status, 'error');
+    assert.equal((await metrics('demo'))[index + 1].failures.protocol, 1);
+    mode[engine] = 'ok';
+  }
   await select('auto');
 
   // Les définitions HTTP continuent d'utiliser leur chemin habituel en automatique.
@@ -318,8 +355,11 @@ try {
       mode.flaresolverr = 'ok';
       await page.close();
     }
+    console.log('Collection engine checks OK (Chromium FR/EN)');
+  } else {
+    console.warn('Chromium absent, tests JSON natif et interface FR/EN ignorés.');
+    console.log('Collection engine checks OK (API uniquement)');
   }
-  console.log('Collection engine checks OK' + (browser ? ' (Chromium FR/EN)' : ''));
 } finally {
   express.application.listen = listen;
   await browser?.close();

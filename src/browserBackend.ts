@@ -17,7 +17,7 @@ import { resolveProxyForTracker, toSshConfig } from './proxy.js';
 import { getSshLocalEndpoint } from './sshTunnel.js';
 import { getTrackerCookie, getTrackerTotpSecret, getJsonSetting } from './db.js';
 import { type TrackerConfig } from './types.js';
-import { BROWSER_RUNTIME_API_VERSION } from './browserRuntimeApi.js';
+import { BROWSER_RUNTIME_API_VERSION, BrowserChallengeError, isLegacyBrowserChallenge } from './browserRuntimeApi.js';
 
 export interface BrowserFetchResult {
   html: string;
@@ -120,7 +120,13 @@ async function remotePost<T>(path: string, body: unknown, timeoutMs = 120_000): 
     const data = await response.json().catch(() => ({}));
     controller.signal.throwIfAborted();
     if (!response.ok || (data && data.ok === false)) {
-      throw new Error((data && data.error) || `runtime HTTP ${response.status}`);
+      const message = data?.error || `runtime HTTP ${response.status}`;
+      // Les versions précédentes du runtime n'envoyaient que le message.
+      if (path === '/fetch' && (data?.challenge === true ||
+          (data?.challenge === undefined && isLegacyBrowserChallenge(message)))) {
+        throw new BrowserChallengeError(message);
+      }
+      throw new Error(message);
     }
     return data as T;
   } catch (error) {
@@ -151,6 +157,7 @@ export async function fetchWithBrowser(
     } catch (err) {
       // Erreur de connexion au runtime (absent/injoignable) -> message clair ;
       // une erreur applicative renvoyée par le runtime est propagée telle quelle.
+      if (err instanceof BrowserChallengeError) throw err;
       const msg = err instanceof Error ? err.message : String(err);
       if (/fetch failed|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|network/i.test(msg)) {
         throw new Error(BROWSER_RUNTIME_UNAVAILABLE);

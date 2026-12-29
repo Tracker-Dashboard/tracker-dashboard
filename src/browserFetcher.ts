@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { chromium, errors, type BrowserContext, type Page } from 'playwright';
+import { BrowserChallengeError } from './browserRuntimeApi.js';
 import { observeTurnstile } from './turnstileDiagnostics.js';
 import { resolveProxyForTracker, toSshConfig } from './proxy.js';
 import { getSshLocalEndpoint } from './sshTunnel.js';
@@ -218,7 +219,7 @@ async function waitForAnubis(page: Page): Promise<void> {
     await page.waitForTimeout(1000);
   }
   if (isAnubisChallenge(lastHtml)) {
-    throw new Error('Challenge Anubis encore présent après 45s dans Chromium');
+    throw new BrowserChallengeError('Challenge Anubis encore présent après 45s dans Chromium');
   }
 }
 
@@ -646,7 +647,7 @@ async function ensureLoggedIn(
       const url = page.url();
       const dump = writeBrowserDump(tracker, url, html, 'antibot');
       const suffix = dump ? ` - dump: ${dump}` : '';
-      throw new Error(`Challenge anti-bot/Cloudflare reçu depuis ${url} - renouveler les cookies depuis la même IP de sortie${suffix}`);
+      throw new BrowserChallengeError(`Challenge anti-bot/Cloudflare reçu depuis ${url} - renouveler les cookies depuis la même IP de sortie${suffix}`);
     }
     throw new Error('V3X : page d’activité ou formulaire de connexion introuvable');
   }
@@ -665,7 +666,7 @@ async function ensureLoggedIn(
     const dump = writeBrowserDump(tracker, currentUrl, html, 'cookieonly');
     const suffix = dump ? ` - dump: ${dump}` : '';
     if (looksAntiBot(html)) {
-      throw new Error(`Session non authentifiée : challenge anti-bot/Cloudflare affiché malgré le cookie (il manque sans doute un cookie cf_clearance, ou l'IP de sortie diffère de celle qui a créé la session)${suffix}`);
+      throw new BrowserChallengeError(`Session non authentifiée : challenge anti-bot/Cloudflare affiché malgré le cookie (il manque sans doute un cookie cf_clearance, ou l'IP de sortie diffère de celle qui a créé la session)${suffix}`);
     }
     const matched = tracker.login.failurePatterns.find(p => html.includes(p));
     throw new Error(`Session non authentifiée : page de login détectée (motif "${matched ?? '?'}") malgré le cookie injecté. Causes fréquentes : session liée à l'IP (sortir par la même IP via proxy/SSH), cookie incomplet, ou expiré${suffix}`);
@@ -794,7 +795,7 @@ async function loginWithBrowser(
   trace(tracker, page, `Turnstile: ${turnstile}`);
   if (turnstile === 'missing') {
     // Le formulaire peut contenir des identifiants. Ne pas en enregistrer le HTML.
-    throw new Error(diagnostics.message());
+    throw new BrowserChallengeError(diagnostics.message());
   }
   if (['kufirc', 'happyfappy', 'empornium'].includes(tracker.id)) {
     await page.waitForFunction(
