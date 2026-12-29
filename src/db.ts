@@ -103,6 +103,15 @@ function migrate(database: Database): void {
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
 
+    CREATE TABLE IF NOT EXISTS collection_metrics (
+      tracker_id TEXT NOT NULL,
+      engine TEXT NOT NULL,
+      outcome TEXT NOT NULL,
+      attempts INTEGER NOT NULL,
+      duration_ms INTEGER NOT NULL,
+      PRIMARY KEY (tracker_id, engine, outcome)
+    );
+
     CREATE TABLE IF NOT EXISTS tracker_schedule (
       tracker_id TEXT PRIMARY KEY,
       enabled INTEGER NOT NULL DEFAULT 0,
@@ -682,6 +691,16 @@ export function deleteTrackerCredentials(trackerId: string): void {
     .run(trackerId);
 }
 
+// Un identifiant de copie peut être réutilisé après suppression. Les collectes
+// en cours gardent leur jeton, même si une autre copie reprend le même nom.
+const trackerInstances = new Map<string, symbol>();
+
+export function trackerInstanceGuard(id: string): () => boolean {
+  const token = trackerInstances.get(id) ?? Symbol();
+  trackerInstances.set(id, token);
+  return () => trackerInstances.get(id) === token;
+}
+
 /**
  * Supprime entièrement un tracker custom : config, identifiants, planning et
  * historique de snapshots. Cookie/TOTP (stockés dans la table settings sous forme
@@ -693,11 +712,14 @@ export function deleteTrackerConfig(trackerId: string): void {
   const db = getDb();
   db.exec('BEGIN');
   try {
+    db.prepare('DELETE FROM collection_metrics WHERE tracker_id = ?').run(trackerId);
+    db.prepare('DELETE FROM settings WHERE key = ?').run('collection_engine.' + trackerId);
     db.prepare('DELETE FROM tracker_configs WHERE tracker_id = ?').run(trackerId);
     db.prepare('DELETE FROM tracker_credentials WHERE tracker_id = ?').run(trackerId);
     db.prepare('DELETE FROM tracker_schedule WHERE tracker_id = ?').run(trackerId);
     db.prepare('DELETE FROM stat_snapshots WHERE tracker_id = ?').run(trackerId);
     db.exec('COMMIT');
+    trackerInstances.delete(trackerId);
   } catch (err) {
     db.exec('ROLLBACK');
     throw err;

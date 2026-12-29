@@ -20,11 +20,12 @@ import { getProxyConfig, ensureProxyReady } from './proxy.js';
 import { closeAllSshTunnels } from './sshTunnel.js';
 import { curlImpersonateGet, CurlSession, fastFetchEnabled } from './curlImpersonate.js';
 import { buildCookieHeader } from './cookies.js';
-import { effectiveStatSource, hasTrackerCookie, getTrackerApiKey, getTrackerApiUser, getTrackerTotpSecret, loadTrackerConfigsFromDb, saveTrackerConfig } from './db.js';
+import { effectiveStatSource, hasTrackerCookie, getTrackerApiKey, getTrackerApiUser, getTrackerTotpSecret, loadTrackerConfigsFromDb, saveTrackerConfig, trackerInstanceGuard } from './db.js';
 import { generateTotp } from './totp.js';
 import { selectUserAgent } from './userAgent.js';
 import { closeBrowserSession, closeBrowserSessions, fetchWithBrowser } from './browserBackend.js';
-import { fetchWithFlareSolverr, isFlareSolverrCandidate } from './flareSolverr.js';
+import { fetchWithSolver, isFlareSolverrCandidate } from './flareSolverr.js';
+import { type CollectionOptions, getCollectionEngine, measureEngine } from './collectionEngines.js';
 
 // ─── Transforms ──────────────────────────────────────────────────────────────
 
@@ -1321,13 +1322,13 @@ export async function fetchApiStats(tracker: TrackerConfig, apiKey: string, apiU
 }
 
 /** Fusionne le résultat du scrap et celui de l'API (voir TrackerStats.loginError). */
-function mergeApiStats(tracker: TrackerConfig, scraped: TrackerStats, api: ApiReadResult): TrackerStats {
+function mergeApiStats(tracker: TrackerConfig, scraped: TrackerStats, api: ApiReadResult, options: CollectionOptions): TrackerStats {
   if (!api.ok) {
     console.log(`  [${tracker.name}] API : ${api.error} - stats du scrap conservées`);
     return { ...scraped, apiStatus: 'error', apiError: api.error };
   }
   const binary = hasBinaryByteValue(api.fields, tracker.api?.fields ?? {});
-  if (binary) maybePersistByteUnit(tracker, 'binary');
+  if (binary && options.isCurrent?.()) maybePersistByteUnit(tracker, 'binary');
   if (scraped.status === 'ok') {
     console.log(`  [${tracker.name}] API OK (${Object.keys(api.fields).join(', ')})`);
     return { ...scraped, ...(binary ? { byteUnit: 'binary' as const } : {}), fields: { ...scraped.fields, ...api.fields }, apiStatus: 'ok' };
@@ -1375,11 +1376,13 @@ export function resolveSeedpoolLogin(
 export async function fetchTracker(
   tracker: TrackerConfig,
   creds: { username: string; password: string },
+  options: CollectionOptions = {},
 ): Promise<TrackerStats> {
   tracker = resolveSeedpoolLogin(tracker, creds);
+  if (!options.preview) options = { ...options, isCurrent: trackerInstanceGuard(tracker.id) };
   // Source effective : API seulement si le tracker la gère, qu'une clé existe et que
   // le choix du tracker (ou le réglage global en 'auto') est l'API. Sinon scrap seul.
-  if (effectiveStatSource(tracker) !== 'api') return fetchTrackerScrape(tracker, creds);
+  if (effectiveStatSource(tracker) !== 'api') return fetchTrackerScrape(tracker, creds, options);
   const apiKey = getTrackerApiKey(tracker.id).trim();
   const apiUser = getTrackerApiUser(tracker.id).trim();
   // Tunnel SSH établi une seule fois avant les deux requêtes : ensureSshSocks n'est pas
@@ -1387,17 +1390,20 @@ export async function fetchTracker(
   await ensureProxyReady(tracker.id);
   // Scrap (login = activité) et API en parallèle : le temps total reste celui du scrap.
   const [scraped, api] = await Promise.all([
-    fetchTrackerScrape(tracker, creds),
+    fetchTrackerScrape(tracker, creds, options),
     fetchApiStats(tracker, apiKey, apiUser)
       .catch((err): ApiReadResult => ({ ok: false, error: friendlyError(err) })),
   ]);
-  return mergeApiStats(tracker, scraped, api);
+  options.signal?.throwIfAborted();
+  return mergeApiStats(tracker, scraped, api, options);
 }
 
 async function fetchTrackerScrape(
   tracker: TrackerConfig,
   creds: { username: string; password: string },
+  options: CollectionOptions,
 ): Promise<TrackerStats> {
+  const engine = options.preview ? 'auto' : getCollectionEngine(tracker.id);
   // Proxy SSH : établir le tunnel SSH + SOCKS5 local avant tout (HTTP comme navigateur).
   await ensureProxyReady(tracker.id);
   let session = getSession(tracker.id);
@@ -1407,10 +1413,12 @@ async function fetchTrackerScrape(
   };
 
   const buildStatsFromHtml = async (
-    url: string,
+    pageUrl: string,
     html: string,
     loadExtra?: () => Promise<ExtraFieldResult | null>,
   ): Promise<TrackerStats> => {
+    // Une redirection peut inclure un jeton de session dans le chemin ou la requête.
+    const url = new URL(pageUrl).origin;
     if (isAntiBotPage(html)) {
       const dumpPath = writeDebugDump(tracker, url, html, {}, 'antibot');
       const suffix = dumpPath ? ` - dump: ${dumpPath}` : '';
@@ -1461,7 +1469,8 @@ async function fetchTrackerScrape(
     // « GiB » -> binaire). Repli sur le réglage du tracker
     // puis 'binary' si la chaîne ne portait pas d'unité reconnaissable.
     const resolvedByteUnit = detectedByteUnit ?? tracker.dashboard?.byteUnit ?? 'binary';
-    maybePersistByteUnit(tracker, resolvedByteUnit);
+    options.signal?.throwIfAborted();
+    if (options.isCurrent?.()) maybePersistByteUnit(tracker, resolvedByteUnit);
 
     return {
       id:          tracker.id,
@@ -1481,20 +1490,37 @@ async function fetchTrackerScrape(
     return ef && extraHtml ? extractAuthenticatedExtraFieldResponse(tracker, ef, extraHtml) : null;
   };
 
-  const attemptFlareSolverr = async (): Promise<TrackerStats | null> => {
+  // Un service peut renvoyer HTTP 200 avec un formulaire de connexion.
+  // Une tentative ne réussit qu'après validation de la page et des statistiques.
+  const readSolver = async (provider: 'flaresolverr' | 'trawl'): Promise<TrackerStats> => {
+    let receivedPage = false;
     try {
-      const solved = await fetchWithFlareSolverr(tracker, creds);
-      const provider = solved.provider === 'trawl' ? 'TRAWL' : 'FlareSolverr';
-      const failed = hasBrowserAuthFailure(tracker, solved.url, solved.html);
-      if (failed) {
-        console.log(`  [${tracker.name}] ${provider}: page non authentifiée (${failed}), repli navigateur`);
-        return null;
-      }
-      const stats = await buildStatsFromHtml(solved.url, solved.html, () => browserExtra(solved.extraHtml));
-      console.log(`  [${tracker.name}] Lecture via ${provider} OK`);
-      return stats;
+      return await measureEngine(tracker.id, provider, options, async () => {
+        const solved = await fetchWithSolver(provider, tracker, creds);
+        options.signal?.throwIfAborted();
+        receivedPage = true;
+        if (hasBrowserAuthFailure(tracker, solved.url, solved.html)) {
+          throw new Error('Session non authentifiée. Vérifiez le cookie du tracker.');
+        }
+        const stats = await buildStatsFromHtml(solved.url, solved.html, () => browserExtra(solved.extraHtml));
+        console.log(`  [${tracker.name}] Lecture via ${provider} OK`);
+        return stats;
+      });
     } catch (error) {
-      console.log(`  [${tracker.name}] Repli anti-bot indisponible/échec, repli navigateur - ${error instanceof Error ? error.message : String(error)}`);
+      // Comme auparavant, une erreur de lecture HTML ou de compte ne sollicite
+      // pas un second service. Seul un échec du premier service ouvre ce repli.
+      if (engine === 'auto' && provider === 'flaresolverr' && !receivedPage && !options.signal?.aborted) {
+        return readSolver('trawl');
+      }
+      throw error;
+    }
+  };
+
+  const automaticSolver = async (): Promise<TrackerStats | null> => {
+    try {
+      return await readSolver('flaresolverr');
+    } catch {
+      console.log(`  [${tracker.name}] Échec de la collecte par les services externes`);
       return null;
     }
   };
@@ -1761,47 +1787,49 @@ async function fetchTrackerScrape(
   };
 
   const attempt = async (isRetry = false): Promise<TrackerStats> => {
-    if (tracker.fetch.mode === 'browser') {
-      if (!isRetry) {
+    options.signal?.throwIfAborted();
+    if (engine === 'flaresolverr' || engine === 'trawl') return readSolver(engine);
+
+    if (engine === 'browser' || tracker.fetch.mode === 'browser') {
+      const auto = engine === 'auto';
+      const solverFirst = tracker.fetch.antiBotFallback === 'flaresolverr';
+      if (auto && !isRetry) {
         const fast = await tryCurlFastPath();
         if (fast) return fast;
-        // Si pas de cookie sauvegardé, tenter le login complet via curl-impersonate
-        // avant de lancer le navigateur (plus léger, contourne Cloudflare passif)
         const viaCurlFull = await attemptHttpViaCurl();
         if (viaCurlFull) return viaCurlFull;
-        if (tracker.fetch.antiBotFallback === 'flaresolverr') {
-          const viaFlareSolverr = await attemptFlareSolverr();
-          if (viaFlareSolverr) return viaFlareSolverr;
+        if (solverFirst) {
+          const viaSolver = await automaticSolver();
+          if (viaSolver) return viaSolver;
         }
       }
+      let expired = false;
       try {
-        const browserResult = await fetchWithBrowser(tracker, creds);
-        // Si on a confirme la session via un indicateur DOM spécifique (TR4KER : RATIO/UPLOAD/DOWNLOAD
-        // visibles après hydratation SPA), on ignore les failurePatterns qui peuvent matcher
-        // la coquille initiale "non connectée".
-        const failed = browserResult.authConfirmed
-          ? null
-          : hasBrowserAuthFailure(tracker, browserResult.url, browserResult.html);
-        if (failed) {
-          if (!isRetry) {
-            console.log(`  [${tracker.name}] Session navigateur expirée, re-login...`);
-            // Reset complet du contexte navigateur (cookies en mémoire) avant retry —
-            // pour les sites où la session persistante est devenue invalide
-            await closeBrowserSession(tracker.id).catch(() => {});
-            await new Promise(resolve => setTimeout(resolve, 3000));
-            return attempt(true);
+        return await measureEngine(tracker.id, 'browser', options, async () => {
+          const result = await fetchWithBrowser(tracker, creds);
+          options.signal?.throwIfAborted();
+          // La confirmation DOM après hydratation prime sur la coquille initiale.
+          if (!result.authConfirmed && hasBrowserAuthFailure(tracker, result.url, result.html)) {
+            expired = true;
+            const dump = isRetry && writeDebugDump(tracker, new URL(result.url).origin, result.html, {}, 'browser-auth');
+            const suffix = dump ? ` - dump: ${dump}` : '';
+            throw new Error(`Session navigateur non authentifiée - vérifier les credentials ou valider le challenge dans le profil navigateur${suffix}`);
           }
-          const dumpPath = writeDebugDump(tracker, browserResult.url, browserResult.html, {}, 'browser-auth');
-          const suffix = dumpPath ? ` - dump: ${dumpPath}` : '';
-          throw new Error(`Session navigateur non authentifiée - vérifier les credentials ou valider le challenge dans le profil navigateur${suffix}`);
-        }
-        return await buildStatsFromHtml(browserResult.url, browserResult.html, () => browserExtra(browserResult.extraHtml));
+          return buildStatsFromHtml(result.url, result.html, () => browserExtra(result.extraHtml));
+        });
       } catch (error) {
-        // Repli générique, uniquement pour une signature anti-bot explicite. Les
-        // erreurs de credentials, réseau ou extraction ne lancent pas un second navigateur.
-        if (tracker.fetch.antiBotFallback !== 'flaresolverr' && isFlareSolverrCandidate(error)) {
-          const viaFlareSolverr = await attemptFlareSolverr();
-          if (viaFlareSolverr) return viaFlareSolverr;
+        options.signal?.throwIfAborted();
+        if (expired && !isRetry) {
+          console.log(`  [${tracker.name}] Session navigateur expirée, re-login...`);
+          await closeBrowserSession(tracker.id).catch(() => {});
+          await new Promise(resolve => setTimeout(resolve, 3000));
+          return attempt(true);
+        }
+        // Après deux retours sur la page de connexion, conserver le dernier
+        // repli du mode automatique sans dépendre du texte de l'erreur.
+        if (auto && !solverFirst && (expired || isFlareSolverrCandidate(error))) {
+          const viaSolver = await automaticSolver();
+          if (viaSolver) return viaSolver;
         }
         throw error;
       }
@@ -1901,6 +1929,7 @@ async function fetchTrackerScrape(
   try {
     return await attempt();
   } catch (err: unknown) {
+    options.signal?.throwIfAborted();
     invalidateSession(tracker.id); // reset pour le prochain cycle
     const siteReachability = await pingTracker(tracker).catch((): SiteReachability => ({ reachable: false, reason: 'network' }));
     return {

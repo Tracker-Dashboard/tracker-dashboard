@@ -12,6 +12,7 @@
 - [Prometheus and Grafana](#prometheus-and-grafana)
 - [Proxies](#proxies)
 - [Browser runtime](#browser-runtime)
+- [Web collection engine](#web-collection-engine)
 - [Fast fetching (curl-impersonate)](#fast-fetching-curl-impersonate)
 - [Random User-Agent](#random-user-agent)
 - [Add a tracker](#add-a-tracker)
@@ -177,9 +178,23 @@ If the runtime is missing, trackers using `mode: browser` show a clear error and
 
 Browser-mode fetches use **Chromium** (Playwright) by default. An option under **Proxies → Browser engine** switches to **[CloakBrowser](https://github.com/CloakHQ/CloakBrowser)**, a modified Chromium that presents a real-browser fingerprint (TLS and browser fingerprinting) to handle more anti-bot protections. If unavailable, the application falls back to Chromium automatically.
 
+### Web collection engine
+
+Under **My trackers**, open the account settings, then **Advanced options > Web collection engine**. Changes apply on the next refresh, independently of the API statistics source. Each duplicate account has its own setting.
+
+- **Automatic** is the default for new and existing accounts. It preserves fast HTTP requests, the tracker definition and the fallback order below. Metrics do not change this order.
+- **Built-in browser** uses the `tracker-dashboard-browser` service with the global Chromium or CloakBrowser setting. It can submit login forms.
+- **FlareSolverr** or **TRAWL** uses only the selected service to read pages with the saved cookie and tracker proxy. Neither service submits login forms. Most trackers require a valid session cookie and some HTTP definitions rely on a specific login flow. When in doubt, keep **Automatic**.
+
+Manual selection skips fast requests and other web engines. Configured API calls remain active. The API can still supply statistics when web login fails.
+
+**Engine results** shows account totals under advanced options and combined totals under **Proxies > Browser engine**. Each attempt by the three engines counts separately, including retries and fallbacks. Login pages and pages without usable statistics count as failures even with HTTP 200. Average duration includes failures. Direct HTTP requests, API calls, definition tests and availability checks are excluded. SQLite stores counts and durations by category without raw messages. Deleting an account also deletes its metrics.
+
+**Check** verifies the browser runtime name and protocol version. For the other two services, it validates the initial response and the read-only `sessions.list` command on `/v1`. Redirects and HTML pages no longer pass. This check creates no sessions and does not validate the cookie or access to the tracker.
+
 ### Cloudflare fallback (FlareSolverr, then TRAWL)
 
-Tracker Dashboard can use **[FlareSolverr](https://github.com/FlareSolverr/FlareSolverr)** as a last resort when a tracker explicitly returns a Cloudflare or anti-bot challenge. If FlareSolverr fails or cannot be reached, the application then tries **[TRAWL](https://github.com/germondai/trawl)** through its FlareSolverr-compatible API. These sidecars receive only the relevant tracker's URL, cookies and proxy, solve the challenge in a temporary session, return the HTML and destroy the session. Credential, network and extraction errors do not trigger these additional browsers. A tracker known to need this fallback, such as YGGReborn, can prioritize it after lightweight HTTP fetches.
+Tracker Dashboard can use **[FlareSolverr](https://github.com/FlareSolverr/FlareSolverr)** as a last resort when a tracker explicitly returns a Cloudflare or anti-bot challenge. If FlareSolverr fails or cannot be reached, the application then tries **[TRAWL](https://github.com/germondai/trawl)** through its FlareSolverr-compatible API. These sidecars receive only the relevant tracker's URL, cookies and proxy, solve the challenge in a temporary session, return the HTML and destroy the session. Automatic mode also tries this fallback if the browser returns to the login page twice despite renewing its session. Explicit credential, network and extraction errors do not trigger it. A tracker known to need this fallback, such as YGGReborn, can prioritize it after lightweight HTTP fetches.
 
 The default image comes from [smeinecke/FlareSolverr](https://github.com/smeinecke/FlareSolverr). Its weekly rebuilds pick up available security updates. The [official image](https://github.com/FlareSolverr/FlareSolverr) remains supported.
 

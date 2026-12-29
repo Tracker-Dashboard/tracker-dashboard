@@ -164,7 +164,7 @@ try {
     }, root);
     for (const id of ['wizard', 'seedcore']) {
       await page.evaluate(id => openTrackerConfig(id), id);
-      await page.locator('#tracker-def-' + id + ' .definition-advanced summary').click({ timeout: 5000 });
+      await page.locator('#tracker-def-' + id + ' .definition-advanced > summary').click({ timeout: 5000 });
       await page.locator('#credential-apikey-' + id).waitFor({ timeout: 5000 });
     }
     assert.equal(db.loadRawTrackerConfigsFromDb().find(t => t.id === 'wizard').engine, 'unit3d');

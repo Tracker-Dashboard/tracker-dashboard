@@ -41,6 +41,7 @@ export interface FlareSolverrStatus {
   version?: string;
   userAgent?: string;
   error?: string;
+  compatible?: boolean;
 }
 
 export interface FlareSolverrOverrides {
@@ -113,9 +114,16 @@ async function callFlareSolverr(
       body: JSON.stringify(payload),
       signal: controller.signal,
     });
-    const data = await response.json().catch(() => ({})) as FlareResponse;
-    if (!response.ok || data.status !== 'ok') {
-      throw new Error(data.message || `HTTP ${response.status}`);
+    const data = await response.json().catch(() => null) as FlareResponse | null;
+    // Les messages des services peuvent contenir une URL privée ou des cookies.
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    if (data?.status !== 'ok') {
+      const message = typeof data?.message === 'string' ? data.message : '';
+      const http = /\bHTTP ([45]\d{2})\b/.exec(message);
+      if (http) throw new Error(`HTTP ${http[1]}`);
+      if (/timeout|timed out/i.test(message)) throw new Error('Délai dépassé');
+      if (isFlareSolverrCandidate(message)) throw new Error('Vérification anti-bot');
+      throw new Error('Réponse invalide du moteur de collecte');
     }
     return data;
   } finally {
@@ -140,36 +148,19 @@ async function solve(
   }, timeoutMs);
   const solution = result.solution;
   if (!solution || typeof solution.response !== 'string' || (solution.status ?? 500) >= 400) {
-    throw new Error(`réponse invalide pour ${url}`);
+    if (typeof solution?.status === 'number' && solution.status >= 400) throw new Error(`HTTP ${solution.status}`);
+    throw new Error('Réponse invalide du moteur de collecte');
   }
   return solution;
 }
 
-export async function fetchWithFlareSolverr(
-  tracker: TrackerConfig,
-  credentials: { username: string; password: string },
-  overrides: FlareSolverrOverrides = {},
-): Promise<FlareSolverrFetchResult> {
-  return fetchWithSolver(serviceUrl(overrides.baseUrl), 'flaresolverr', tracker, credentials, overrides)
-    .catch(async (primaryError) => {
-      if (overrides.baseUrl) throw primaryError;
-      try {
-        return await fetchWithSolver(trawlUrl(), 'trawl', tracker, credentials, overrides);
-      } catch (secondaryError) {
-        const primaryMessage = primaryError instanceof Error ? primaryError.message : String(primaryError);
-        const secondaryMessage = secondaryError instanceof Error ? secondaryError.message : String(secondaryError);
-        throw new Error(`FlareSolverr indisponible/échec (${primaryMessage}); TRAWL indisponible/échec (${secondaryMessage})`);
-      }
-    });
-}
-
-async function fetchWithSolver(
-  baseUrl: string,
+export async function fetchWithSolver(
   provider: 'flaresolverr' | 'trawl',
   tracker: TrackerConfig,
   credentials: { username: string; password: string },
   overrides: FlareSolverrOverrides = {},
 ): Promise<FlareSolverrFetchResult> {
+  const baseUrl = provider === 'trawl' ? trawlUrl(overrides.baseUrl) : serviceUrl(overrides.baseUrl);
   const requestedTimeout = overrides.timeoutMs ?? Number.parseInt(process.env.FLARESOLVERR_TIMEOUT_MS || '90000', 10);
   const timeoutMs = Number.isFinite(requestedTimeout)
     ? Math.max(5_000, Math.min(180_000, requestedTimeout))
@@ -232,26 +223,43 @@ async function fetchWithSolver(
   }
 }
 
-async function getSolverStatus(url: string, provider: 'flaresolverr' | 'trawl'): Promise<FlareSolverrStatus> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5_000);
+async function getSolverStatus(baseUrl: string, provider: 'flaresolverr' | 'trawl'): Promise<FlareSolverrStatus> {
+  const signal = AbortSignal.timeout(5_000);
+  const status: FlareSolverrStatus = { available: false, provider, url: '' };
+  const invalid = (error: string) => ({ ...status, compatible: false, error });
   try {
-    const response = provider === 'trawl'
-      ? await fetch(`${url}/health`, { signal: controller.signal })
-      : await fetch(`${url}/`, { signal: controller.signal });
-    const data = await response.json().catch(() => ({})) as Record<string, unknown>;
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    status.url = new URL(baseUrl).origin;
+    const response = await fetch(baseUrl + (provider === 'trawl' ? '/health' : '/'), {
+      signal, redirect: 'manual',
+    });
+    if (response.status >= 400) return { ...status, error: `HTTP ${response.status}` };
+    const data = await response.json().catch(() => null);
+    signal.throwIfAborted();
+    if (!response.ok || !data || typeof data !== 'object' ||
+        (provider === 'trawl' ? data.status !== 'ok' :
+          typeof data.msg !== 'string' || !/^FlareSolverr is ready/i.test(data.msg))) {
+      return invalid('Format de réponse inattendu');
+    }
+
+    // Lecture seule. Ne jamais exposer les identifiants de session dans le statut.
+    const probe = await fetch(baseUrl + '/v1', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cmd: 'sessions.list' }), signal, redirect: 'manual',
+    });
+    if (probe.status >= 500) return { ...status, error: `HTTP ${probe.status}` };
+    const result = await probe.json().catch(() => null);
+    signal.throwIfAborted();
+    if (!probe.ok || result?.status !== 'ok' || !Array.isArray(result.sessions)
+        || !result.sessions.every((item: unknown) => typeof item === 'string')) {
+      return invalid('API de sessions incompatible');
+    }
     return {
-      available: true,
-      url,
-      provider,
+      ...status, available: true, compatible: true,
       version: typeof data.version === 'string' ? data.version : undefined,
       userAgent: typeof data.userAgent === 'string' ? data.userAgent : undefined,
     };
-  } catch (error) {
-    return { available: false, url, error: error instanceof Error ? error.message : String(error) };
-  } finally {
-    clearTimeout(timer);
+  } catch {
+    return { ...status, error: signal.aborted ? 'Délai dépassé' : 'Service injoignable' };
   }
 }
 

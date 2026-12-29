@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { equal, rejects } from 'node:assert/strict';
 import http from 'node:http';
-import { fetchWithFlareSolverr, getFlareSolverrStatus, getTrawlStatus, isFlareSolverrCandidate } from '../dist/flareSolverr.js';
+import { fetchWithSolver, getFlareSolverrStatus, getTrawlStatus, isFlareSolverrCandidate } from '../dist/flareSolverr.js';
 
 const calls = [];
 const assignedSession = 'local.v1.0123456789abcdef0123456789abcdef';
@@ -11,7 +11,8 @@ let omitSession = false;
 const server = http.createServer(async (request, response) => {
   if (request.method === 'GET') {
     response.setHeader('Content-Type', 'application/json');
-    response.end(JSON.stringify({ msg: 'FlareSolverr is ready!', version: 'test', userAgent: 'Mock Browser' }));
+    response.end(JSON.stringify(request.url === '/health' ? { status: 'ok' }
+      : { msg: 'FlareSolverr is ready!', version: 'test', userAgent: 'Mock Browser' }));
     return;
   }
 
@@ -21,6 +22,10 @@ const server = http.createServer(async (request, response) => {
   calls.push(payload);
   response.setHeader('Content-Type', 'application/json');
 
+  if (payload.cmd === 'sessions.list') {
+    response.end(JSON.stringify({ status: 'ok', sessions: ['private-session'] }));
+    return;
+  }
   if (payload.cmd === 'sessions.create') {
     response.end(JSON.stringify({ status: 'ok', session: omitSession ? undefined : assignedSession }));
     return;
@@ -72,7 +77,7 @@ try {
       extraFetch: catalog.fetch.extraFetch,
     },
   };
-  const result = await fetchWithFlareSolverr(tracker, { username: 'user', password: 'unused' }, {
+  const result = await fetchWithSolver('flaresolverr', tracker, { username: 'user', password: 'unused' }, {
     baseUrl,
     cookieRaw: 'remember_token=session; __ygg_sess=token',
     proxy: { enabled: true, type: 'http', host: 'proxy.local', port: '8887', username: '', password: '' },
@@ -96,7 +101,7 @@ try {
     throw new Error('Stored tracker cookies were not forwarded to FlareSolverr');
   }
 
-  const bestEffortResult = await fetchWithFlareSolverr({
+  const bestEffortResult = await fetchWithSolver('flaresolverr', {
     ...tracker,
     id: 'yggreborn-extra-failure-test',
     fetch: { ...tracker.fetch, extraFetch: { ...tracker.fetch.extraFetch, url: 'extra-fail' } },
@@ -113,7 +118,7 @@ try {
   omitSession = true;
   const before = calls.length;
   await rejects(
-    fetchWithFlareSolverr(tracker, { username: '', password: '' }, {
+    fetchWithSolver('flaresolverr', tracker, { username: '', password: '' }, {
       baseUrl, cookieRaw: '', proxy: { enabled: false },
     }), /identifiant de session manquant/
   );
@@ -128,70 +133,8 @@ try {
     throw new Error('TRAWL health endpoint was not detected');
   }
 
-  const failingFlare = http.createServer(async (request, response) => {
-    response.setHeader('Content-Type', 'application/json');
-    if (request.method === 'GET') {
-      response.end(JSON.stringify({ version: 'failing-flare' }));
-      return;
-    }
-    response.end(JSON.stringify({ status: 'error', message: 'primary solver failed' }));
-  });
-  const trawlCalls = [];
-  const trawlServer = http.createServer(async (request, response) => {
-    if (request.method === 'GET') {
-      response.setHeader('Content-Type', 'application/json');
-      response.end(JSON.stringify({ ok: true, version: 'trawl-test' }));
-      return;
-    }
-    let raw = '';
-    for await (const chunk of request) raw += chunk;
-    const payload = JSON.parse(raw);
-    trawlCalls.push(payload);
-    response.setHeader('Content-Type', 'application/json');
-    if (payload.cmd === 'sessions.create') {
-      response.end(JSON.stringify({ status: 'ok', session: payload.session }));
-      return;
-    }
-    if (payload.cmd === 'sessions.destroy') {
-      response.end(JSON.stringify({ status: 'ok' }));
-      return;
-    }
-    response.end(JSON.stringify({
-      status: 'ok',
-      solution: {
-        status: 200,
-        url: payload.url,
-        response: '<div>TRAWL fallback</div><span>Upload</span>',
-        cookies: [],
-      },
-    }));
-  });
-  await new Promise(resolve => failingFlare.listen(0, '127.0.0.1', resolve));
-  await new Promise(resolve => trawlServer.listen(0, '127.0.0.1', resolve));
-  try {
-    const failingAddress = failingFlare.address();
-    const trawlAddress = trawlServer.address();
-    process.env.FLARESOLVERR_URL = `http://127.0.0.1:${failingAddress.port}`;
-    process.env.TRAWL_URL = `http://127.0.0.1:${trawlAddress.port}`;
-    const fallbackResult = await fetchWithFlareSolverr(tracker, { username: 'user', password: 'unused' }, {
-      cookieRaw: 'remember_token=session',
-      timeoutMs: 5_000,
-    });
-    if (fallbackResult.provider !== 'trawl' || !fallbackResult.html.includes('TRAWL fallback')) {
-      throw new Error('TRAWL must be tried when FlareSolverr fails');
-    }
-    if (!trawlCalls[0]?.session || trawlCalls.at(-1)?.session !== trawlCalls[0].session) {
-      throw new Error('TRAWL must keep its client-generated session');
-    }
-    if (!trawlCalls.some(call => call.cmd === 'request.get')) {
-      throw new Error('TRAWL fallback did not receive the tracker request');
-    }
-  } finally {
-    delete process.env.FLARESOLVERR_URL;
-    delete process.env.TRAWL_URL;
-    await new Promise(resolve => failingFlare.close(resolve));
-    await new Promise(resolve => trawlServer.close(resolve));
-  }
+  equal(JSON.stringify([status, trawlStatus]).includes('private-session'), false);
+  equal(calls.at(-1).cmd, 'sessions.list');
 
   if (!isFlareSolverrCandidate(new Error('Challenge anti-bot/Cloudflare affiché'))
     || isFlareSolverrCandidate(new Error('Identifiants invalides'))
