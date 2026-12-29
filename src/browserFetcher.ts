@@ -949,7 +949,11 @@ export async function fetchWithBrowser(
     if (tracker.id === 'v3x' && authConfirmed) {
       await waitForV3xActivityValues(page);
     }
-    const html = await safeContent(page);
+    // Chromium enveloppe le JSON dans une page HTML. Comme pour la page
+    // secondaire, ne lire que le texte du corps dans ce cas.
+    const html = tracker.fetch.responseType === 'json'
+      ? await page.locator('body').innerText()
+      : await safeContent(page);
     const primaryUrl = page.url();
 
     let extraHtml: string | undefined;

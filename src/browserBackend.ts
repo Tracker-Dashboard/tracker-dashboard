@@ -118,10 +118,14 @@ async function remotePost<T>(path: string, body: unknown, timeoutMs = 120_000): 
       signal: controller.signal,
     });
     const data = await response.json().catch(() => ({}));
+    controller.signal.throwIfAborted();
     if (!response.ok || (data && data.ok === false)) {
       throw new Error((data && data.error) || `runtime HTTP ${response.status}`);
     }
     return data as T;
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error('Délai dépassé pour le moteur navigateur');
+    throw error;
   } finally {
     clearTimeout(timer);
   }
@@ -148,7 +152,7 @@ export async function fetchWithBrowser(
       // Erreur de connexion au runtime (absent/injoignable) -> message clair ;
       // une erreur applicative renvoyée par le runtime est propagée telle quelle.
       const msg = err instanceof Error ? err.message : String(err);
-      if (/fetch failed|aborted|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|network/i.test(msg)) {
+      if (/fetch failed|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|network/i.test(msg)) {
         throw new Error(BROWSER_RUNTIME_UNAVAILABLE);
       }
       throw err;

@@ -1,4 +1,4 @@
-import { getDb, getJsonSetting, setJsonSetting } from './db.js';
+import { getDb, getJsonSetting, setJsonSetting, trackerInstanceGuard } from './db.js';
 
 export const engines = ['browser', 'flaresolverr', 'trawl'] as const;
 export type CollectionEngine = typeof engines[number];
@@ -34,6 +34,7 @@ function failureReason(error: unknown): string {
 export interface CollectionOptions {
   signal?: AbortSignal;
   preview?: boolean;
+  isCurrent?: () => boolean;
 }
 
 // Le délai global peut expirer avant la réponse du service. Compter une seule
@@ -44,8 +45,10 @@ export async function measureEngine<T>(
   const { signal, preview } = options;
   signal?.throwIfAborted();
   if (preview) return request();
+  const isCurrent = options.isCurrent ?? trackerInstanceGuard(id);
   const start = performance.now();
   function record(outcome: string): void {
+    if (!isCurrent()) return;
     const ms = Math.round(performance.now() - start);
     try {
       getDb().prepare(`

@@ -9,13 +9,19 @@ import { chromium } from 'playwright';
 const cwd = process.cwd();
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'td-engines-'));
 const listen = express.application.listen;
-let app, db, browser;
+let app, db, browser, deadline;
 const calls = [];
 const mode = { browser: 'ok', flaresolverr: 'ok', trawl: 'ok' };
 const html = '<span>Ratio 42</span>';
 const server = http.createServer(async (req, res) => {
   const [, engine, endpoint] = req.url.split('/');
-  if (engine === 'fixture') return res.end(html);
+  if (engine === 'fixture') {
+    if (endpoint === 'json') {
+      res.setHeader('content-type', 'application/json');
+      return res.end(JSON.stringify({ ratio: 43 }));
+    }
+    return res.end(html);
+  }
   if (!Object.hasOwn(mode, engine)) return app(req, res);
   const state = mode[engine];
   const send = data => {
@@ -40,9 +46,18 @@ const server = http.createServer(async (req, res) => {
     return send(state === 'invalid' ? { status: 'ok' } : { status: 'ok', sessions: ['private-session'] });
   }
   if (engine === 'browser' && endpoint !== 'fetch') return send({ ok: true });
-  const url = origin + (state === 'login' ? '/login' : '/fixture');
+  const url = origin + (state === 'login' ? '/login' : '/fixture?token=test-secret');
   if (engine === 'browser') {
     calls.push({ engine });
+    if (state === 'native') {
+      const { fetchWithBrowser } = await import('../dist/browserFetcher.js');
+      try {
+        return send({ ok: true, ...await fetchWithBrowser(payload.tracker, payload.credentials, payload.overrides) });
+      } catch (error) {
+        return send({ ok: false, error: error.message });
+      }
+    }
+    if (state === 'slow') await new Promise(resolve => setTimeout(resolve, 100));
     if (state === 'challenge') return send({ ok: false, error: 'Cloudflare challenge' });
     return send({ ok: true, url, html: state === 'empty' ? 'unknown' : html });
   }
@@ -50,7 +65,8 @@ const server = http.createServer(async (req, res) => {
   if (state === 'broken') return send({ status: 'error', message: 'HTTP 503 sid=test-secret' });
   if (payload.cmd === 'sessions.create') return send({ status: 'ok', session: payload.session || 'local-session' });
   if (payload.cmd === 'sessions.destroy') return send({ status: 'ok' });
-  return send({ status: 'ok', solution: { status: 200, url, response: html } });
+  deadline?.abort();
+  return send({ status: 'ok', solution: { status: 200, url, response: state === 'empty' ? 'unknown' : html } });
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const origin = 'http://127.0.0.1:' + server.address().port;
@@ -171,16 +187,45 @@ try {
   assert.deepEqual((await metrics(duplicate))[0].failures, { timeout: 1 });
   assert.equal((await metrics())[0].attempts, 4);
   await select('trawl', duplicate);
+  let finish;
+  const late = measureEngine(duplicate, 'trawl', {}, () => new Promise(resolve => { finish = resolve; }));
   assert.equal((await api('trackers/' + duplicate, undefined, 'DELETE')).status, 200);
   assert.equal(getCollectionEngine(duplicate), 'auto');
+  const replacement = (await (await api('trackers/demo/duplicate', {})).json()).tracker.id;
+  assert.equal(replacement, duplicate);
+  finish('late');
+  await late;
+  assert.ok((await metrics(replacement)).every(row => !row.attempts));
   assert.deepEqual(await metrics(), rows);
+  assert.equal((await api('trackers/' + replacement, undefined, 'DELETE')).status, 200);
 
   await select('auto');
   mode.browser = 'empty';
-  assert.equal((await refresh()).status, 'error');
+  const emptyPage = await refresh();
+  assert.equal(emptyPage.status, 'error');
+  assert.doesNotMatch(JSON.stringify(emptyPage), /test-secret/);
   assert.deepEqual(pathTaken(), ['browser']);
   assert.equal((await metrics('demo'))[0].failures.extraction, 1);
+  // Deux retours sur le formulaire déclenchent le repli en mode automatique.
+  mode.browser = 'login';
+  assert.equal((await refresh()).status, 'ok');
+  assert.deepEqual(pathTaken(), ['browser', 'browser', 'flaresolverr']);
+  await select('browser');
+  assert.equal((await refresh()).status, 'error');
+  assert.deepEqual(pathTaken(), ['browser', 'browser']);
+
+  // Le délai du runtime peut expirer avant celui du rafraîchissement.
+  mode.browser = 'slow';
+  const timer = globalThis.setTimeout;
+  try {
+    globalThis.setTimeout = (fn, ms, ...args) => timer(fn, ms === 120_000 ? 10 : ms, ...args);
+    assert.equal((await refresh()).status, 'error');
+    assert.equal((await metrics('demo'))[0].failures.timeout, 1);
+  } finally {
+    globalThis.setTimeout = timer;
+  }
   mode.browser = 'ok';
+  await select('auto');
   db.saveTrackerConfig({ ...tracker, fetch: { ...tracker.fetch, antiBotFallback: 'flaresolverr' } });
   assert.equal((await refresh()).status, 'ok');
   assert.deepEqual(pathTaken(), ['flaresolverr']);
@@ -188,6 +233,23 @@ try {
   assert.equal((await refresh()).status, 'ok');
   assert.deepEqual(pathTaken(), ['flaresolverr', 'browser']);
   mode.flaresolverr = 'ok';
+
+  await select('flaresolverr');
+  mode.flaresolverr = 'empty';
+  const noStats = await refresh();
+  assert.equal(noStats.status, 'error');
+  assert.doesNotMatch(JSON.stringify(noStats), /test-secret/);
+  mode.flaresolverr = 'ok';
+
+  // Une réponse hors délai ne doit plus modifier la configuration du compte.
+  const clean = { ...tracker, dashboard: {} };
+  db.saveTrackerConfig(clean);
+  deadline = new AbortController();
+  await assert.rejects(fetchTracker(clean, { username: '', password: '' }, { signal: deadline.signal }), { name: 'AbortError' });
+  assert.equal(db.loadTrackerConfigsFromDb().find(t => t.id === 'demo').dashboard?.byteUnit, undefined);
+  assert.equal((await metrics('demo'))[1].failures.timeout, 1);
+  deadline = undefined;
+  await select('auto');
 
   // Les définitions HTTP continuent d'utiliser leur chemin habituel en automatique.
   db.saveTrackerConfig({ ...tracker, fetch: { ...tracker.fetch, mode: 'http' } });
@@ -206,6 +268,24 @@ try {
 
   const executablePath = [chromium.executablePath(), '/usr/bin/google-chrome', '/usr/bin/chromium'].find(p => fs.existsSync(p));
   if (executablePath) {
+    // Envoyer une définition HTTP/JSON au véritable backend Chromium local.
+    const launch = chromium.launchPersistentContext;
+    try {
+      chromium.launchPersistentContext = (dir, options) => launch.call(chromium, dir, { ...options, executablePath });
+      mode.browser = 'native';
+      db.saveTrackerConfig({ ...tracker, fetch: {
+        mode: 'http', url: 'json', responseType: 'json', fields: { ratio: { path: 'ratio', transform: 'number' } },
+      } });
+      await select('browser');
+      const json = await refresh();
+      assert.equal(json.fields.ratio, 43, json.error);
+      assert.deepEqual(pathTaken(), ['browser']);
+    } finally {
+      chromium.launchPersistentContext = launch;
+      mode.browser = 'ok';
+      db.saveTrackerConfig(tracker);
+      await select('auto');
+    }
     browser = await chromium.launch({ executablePath });
     for (const [locale, width] of [['fr-FR', 1280], ['en-GB', 390]]) {
       const page = await browser.newPage({ locale, viewport: { width, height: 900 } });

@@ -20,7 +20,7 @@ import { getProxyConfig, ensureProxyReady } from './proxy.js';
 import { closeAllSshTunnels } from './sshTunnel.js';
 import { curlImpersonateGet, CurlSession, fastFetchEnabled } from './curlImpersonate.js';
 import { buildCookieHeader } from './cookies.js';
-import { effectiveStatSource, hasTrackerCookie, getTrackerApiKey, getTrackerApiUser, getTrackerTotpSecret, loadTrackerConfigsFromDb, saveTrackerConfig } from './db.js';
+import { effectiveStatSource, hasTrackerCookie, getTrackerApiKey, getTrackerApiUser, getTrackerTotpSecret, loadTrackerConfigsFromDb, saveTrackerConfig, trackerInstanceGuard } from './db.js';
 import { generateTotp } from './totp.js';
 import { selectUserAgent } from './userAgent.js';
 import { closeBrowserSession, closeBrowserSessions, fetchWithBrowser } from './browserBackend.js';
@@ -1322,13 +1322,13 @@ export async function fetchApiStats(tracker: TrackerConfig, apiKey: string, apiU
 }
 
 /** Fusionne le résultat du scrap et celui de l'API (voir TrackerStats.loginError). */
-function mergeApiStats(tracker: TrackerConfig, scraped: TrackerStats, api: ApiReadResult): TrackerStats {
+function mergeApiStats(tracker: TrackerConfig, scraped: TrackerStats, api: ApiReadResult, options: CollectionOptions): TrackerStats {
   if (!api.ok) {
     console.log(`  [${tracker.name}] API : ${api.error} - stats du scrap conservées`);
     return { ...scraped, apiStatus: 'error', apiError: api.error };
   }
   const binary = hasBinaryByteValue(api.fields, tracker.api?.fields ?? {});
-  if (binary) maybePersistByteUnit(tracker, 'binary');
+  if (binary && options.isCurrent?.()) maybePersistByteUnit(tracker, 'binary');
   if (scraped.status === 'ok') {
     console.log(`  [${tracker.name}] API OK (${Object.keys(api.fields).join(', ')})`);
     return { ...scraped, ...(binary ? { byteUnit: 'binary' as const } : {}), fields: { ...scraped.fields, ...api.fields }, apiStatus: 'ok' };
@@ -1379,6 +1379,7 @@ export async function fetchTracker(
   options: CollectionOptions = {},
 ): Promise<TrackerStats> {
   tracker = resolveSeedpoolLogin(tracker, creds);
+  if (!options.preview) options = { ...options, isCurrent: trackerInstanceGuard(tracker.id) };
   // Source effective : API seulement si le tracker la gère, qu'une clé existe et que
   // le choix du tracker (ou le réglage global en 'auto') est l'API. Sinon scrap seul.
   if (effectiveStatSource(tracker) !== 'api') return fetchTrackerScrape(tracker, creds, options);
@@ -1393,7 +1394,8 @@ export async function fetchTracker(
     fetchApiStats(tracker, apiKey, apiUser)
       .catch((err): ApiReadResult => ({ ok: false, error: friendlyError(err) })),
   ]);
-  return mergeApiStats(tracker, scraped, api);
+  options.signal?.throwIfAborted();
+  return mergeApiStats(tracker, scraped, api, options);
 }
 
 async function fetchTrackerScrape(
@@ -1411,10 +1413,12 @@ async function fetchTrackerScrape(
   };
 
   const buildStatsFromHtml = async (
-    url: string,
+    pageUrl: string,
     html: string,
     loadExtra?: () => Promise<ExtraFieldResult | null>,
   ): Promise<TrackerStats> => {
+    // Une redirection peut inclure un jeton de session dans le chemin ou la requête.
+    const url = new URL(pageUrl).origin;
     if (isAntiBotPage(html)) {
       const dumpPath = writeDebugDump(tracker, url, html, {}, 'antibot');
       const suffix = dumpPath ? ` - dump: ${dumpPath}` : '';
@@ -1465,7 +1469,8 @@ async function fetchTrackerScrape(
     // « GiB » -> binaire). Repli sur le réglage du tracker
     // puis 'binary' si la chaîne ne portait pas d'unité reconnaissable.
     const resolvedByteUnit = detectedByteUnit ?? tracker.dashboard?.byteUnit ?? 'binary';
-    maybePersistByteUnit(tracker, resolvedByteUnit);
+    options.signal?.throwIfAborted();
+    if (options.isCurrent?.()) maybePersistByteUnit(tracker, resolvedByteUnit);
 
     return {
       id:          tracker.id,
@@ -1492,6 +1497,7 @@ async function fetchTrackerScrape(
     try {
       return await measureEngine(tracker.id, provider, options, async () => {
         const solved = await fetchWithSolver(provider, tracker, creds);
+        options.signal?.throwIfAborted();
         receivedPage = true;
         if (hasBrowserAuthFailure(tracker, solved.url, solved.html)) {
           throw new Error('Session non authentifiée. Vérifiez le cookie du tracker.');
@@ -1801,10 +1807,11 @@ async function fetchTrackerScrape(
       try {
         return await measureEngine(tracker.id, 'browser', options, async () => {
           const result = await fetchWithBrowser(tracker, creds);
+          options.signal?.throwIfAborted();
           // La confirmation DOM après hydratation prime sur la coquille initiale.
           if (!result.authConfirmed && hasBrowserAuthFailure(tracker, result.url, result.html)) {
             expired = true;
-            const dump = isRetry && writeDebugDump(tracker, result.url, result.html, {}, 'browser-auth');
+            const dump = isRetry && writeDebugDump(tracker, new URL(result.url).origin, result.html, {}, 'browser-auth');
             const suffix = dump ? ` - dump: ${dump}` : '';
             throw new Error(`Session navigateur non authentifiée - vérifier les credentials ou valider le challenge dans le profil navigateur${suffix}`);
           }
@@ -1818,7 +1825,9 @@ async function fetchTrackerScrape(
           await new Promise(resolve => setTimeout(resolve, 3000));
           return attempt(true);
         }
-        if (auto && !expired && !solverFirst && isFlareSolverrCandidate(error)) {
+        // Après deux retours sur la page de connexion, conserver le dernier
+        // repli du mode automatique sans dépendre du texte de l'erreur.
+        if (auto && !solverFirst && (expired || isFlareSolverrCandidate(error))) {
           const viaSolver = await automaticSolver();
           if (viaSolver) return viaSolver;
         }

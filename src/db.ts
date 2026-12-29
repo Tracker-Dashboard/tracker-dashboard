@@ -691,6 +691,16 @@ export function deleteTrackerCredentials(trackerId: string): void {
     .run(trackerId);
 }
 
+// Un identifiant de copie peut être réutilisé après suppression. Les collectes
+// en cours gardent leur jeton, même si une autre copie reprend le même nom.
+const trackerInstances = new Map<string, symbol>();
+
+export function trackerInstanceGuard(id: string): () => boolean {
+  const token = trackerInstances.get(id) ?? Symbol();
+  trackerInstances.set(id, token);
+  return () => trackerInstances.get(id) === token;
+}
+
 /**
  * Supprime entièrement un tracker custom : config, identifiants, planning et
  * historique de snapshots. Cookie/TOTP (stockés dans la table settings sous forme
@@ -709,6 +719,7 @@ export function deleteTrackerConfig(trackerId: string): void {
     db.prepare('DELETE FROM tracker_schedule WHERE tracker_id = ?').run(trackerId);
     db.prepare('DELETE FROM stat_snapshots WHERE tracker_id = ?').run(trackerId);
     db.exec('COMMIT');
+    trackerInstances.delete(trackerId);
   } catch (err) {
     db.exec('ROLLBACK');
     throw err;

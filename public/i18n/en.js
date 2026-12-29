@@ -14,6 +14,7 @@
     "Navigateur intégré": "Built-in browser",
     "Automatique conserve les lectures rapides et les replis du tracker. Un choix manuel utilise uniquement ce moteur. FlareSolverr et TRAWL lisent les pages avec le cookie enregistré, sans remplir le formulaire de connexion.": "Automatic preserves fast requests and tracker fallbacks. A manual selection uses only that engine. FlareSolverr and TRAWL use the saved cookie to read pages and cannot fill in login forms.",
     "Délai dépassé": "Timed out",
+    "Délai dépassé pour le moteur navigateur": "Browser runtime timed out",
     "Vérification anti-bot": "Anti-bot challenge",
     "Connexion au compte": "Account login",
     "Extraction des données": "Data extraction",
