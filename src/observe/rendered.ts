@@ -16,7 +16,7 @@ export type RenderRequest = {
   host: string;
   layout: Layout;
   value: string;
-  proxy: { server: string; username?: string; password?: string };
+  proxy: import('../browserRuntimeApi.js').BrowserProxy;
 };
 function valid(x: unknown): asserts x {
   if (!x) throw Error('Invalid reading');

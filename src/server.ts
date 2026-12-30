@@ -32,9 +32,12 @@ import {
 } from './trackerTemplates.js';
 import {
   loadProxySettings, saveProxySettings, buildProxyConfig, logProxyStatus, resolveProxyForTracker, ensureProxyReady,
-  loadProxyOverrides, saveProxyOverrides, toSshConfig,
+  loadProxyOverrides, saveProxyOverrides, toSshConfig, publicProxy, usesWireGuard,
   type ProxySettings, type ProxyOverride,
 } from './proxy.js';
+import { isIP } from 'node:net';
+import { importWireGuard, parseWireGuard, readWireGuard, WireGuardError } from './wireguard.js';
+import { installationError, testWireproxy } from './wireproxy.js';
 import { ensureSshSocks } from './sshTunnel.js';
 import { serverLanguage, setServerLanguage, t } from './i18n.js';
 import crypto from 'crypto';
@@ -2775,7 +2778,7 @@ export async function start(): Promise<void> {
   installNewznab(app, isAuthConfigured);
   app.use(express.json());
   // Ne jamais laisser le parseur JSON refléter le contenu d'un formulaire de connexion.
-  app.use('/api/observe', ((_err, _req, res, _next) => {
+  app.use(['/api/observe', '/api/settings/proxy', '/api/settings/proxy-overrides', '/api/proxy/test'], ((_err, _req, res, _next) => {
     res.status(400).json({ ok: false, error: 'invalid' });
   }) as express.ErrorRequestHandler);
 
@@ -3128,10 +3131,11 @@ export async function start(): Promise<void> {
       ?? loadEffectiveTrackerDefinition(req.params.trackerId);
     if (!tracker) return res.status(404).json({ ok: false, error: 'Tracker introuvable' });
     try {
+      const proxy = resolveProxyForTracker(tracker.id);
       await ensureProxyReady(tracker.id);
       const started = Date.now();
       const response = await axios.get(tracker.baseUrl, {
-        ...buildProxyConfig(resolveProxyForTracker(tracker.id)),
+        ...buildProxyConfig(proxy),
         timeout: 10000,
         validateStatus: () => true,
       });
@@ -3400,13 +3404,23 @@ export async function start(): Promise<void> {
     const exists = loadTrackerConfigsFromDb().some(t => t.id === trackerId);
     if (!exists) return res.status(404).json({ ok: false, error: 'Tracker introuvable' });
 
+    const overrides = loadProxyOverrides();
+    const affected = overrides.filter(o => o.type === 'wireguard' && !o.direct && o.trackers.includes(trackerId));
+    for (const override of affected) override.trackers = override.trackers.filter(id => id !== trackerId);
+    try {
+      deleteTrackerConfig(trackerId, () => {
+        setTrackerCookie(trackerId, '');
+        setTrackerTotpSecret(trackerId, '');
+        setTrackerApiKey(trackerId, '');
+        setTrackerApiUser(trackerId, '');
+        setTrackerStatSource(trackerId, 'auto');
+        if (affected.length) saveProxyOverrides(overrides);
+      });
+    } catch (error) {
+      if (error instanceof WireGuardError) return res.status(400).json({ ok: false, error: error.message });
+      throw error;
+    }
     invalidateSession(trackerId);
-    deleteTrackerConfig(trackerId);
-    setTrackerCookie(trackerId, '');
-    setTrackerTotpSecret(trackerId, '');
-    setTrackerApiKey(trackerId, '');
-    setTrackerApiUser(trackerId, '');
-    setTrackerStatSource(trackerId, 'auto');
     trackers = normalizeTrackerConfigs();
     res.json({ ok: true });
   });
@@ -3427,11 +3441,38 @@ export async function start(): Promise<void> {
   // en repli si le HTTP échoue ou ne suffit pas (JS/Cloudflare). Fallback déclaratif
   // côté client si on ne détecte rien. Best-effort, ne persiste rien.
   app.post('/api/tracker-engines/detect', async (req, res) => {
-    let baseUrl = String(req.body?.baseUrl ?? '').trim();
-    if (!/^https?:\/\//i.test(baseUrl)) {
+    const baseUrl = String(req.body?.baseUrl ?? '').trim().replace(/\/+$/, '');
+    const site = (value: string) => {
+      const url = URL.parse(value);
+      return url && url.origin + url.pathname.replace(/\/+$/, '');
+    };
+    const target = site(baseUrl);
+    if (!target || !/^https?:\/\//i.test(baseUrl)) {
       return res.status(400).json({ ok: false, error: 'URL invalide : commence par http:// ou https://' });
     }
-    baseUrl = baseUrl.replace(/\/+$/, '');
+
+    const matches = loadRawTrackerConfigsFromDb().filter(t => site(t.baseUrl) === target);
+    const trackerId = matches[0]?.id ?? '__detect__';
+    const proxy = resolveProxyForTracker(trackerId);
+    let route;
+    try {
+      // L'assistant ne connaît que l'URL. Ne jamais choisir une sortie WireGuard
+      // selon l'ordre des comptes. Un même profil peut être chiffré plusieurs fois.
+      if (matches.length > 1) {
+        const routes = new Set(matches.map(({ id }) => {
+          const accountProxy = resolveProxyForTracker(id);
+          return usesWireGuard(accountProxy) ? readWireGuard(accountProxy.encryptedWireguard).id : null;
+        }));
+        if (routes.size > 1) return res.json({
+          ok: false, manualOnly: true,
+          error: 'Les comptes de ce site utilisent des connexions différentes. Le site n’a pas été contacté. Choisis le moteur manuellement et vérifie le proxy global avant de tester ce nouveau compte.',
+        });
+      }
+      await ensureProxyReady(trackerId);
+      route = buildProxyConfig(proxy);
+    } catch (error) {
+      return res.json({ ok: false, error: error instanceof WireGuardError ? error.message : 'Proxy indisponible' });
+    }
 
     // On tente quelques pages probables de login (là où les marqueurs sont les plus nets).
     const candidates = [`${baseUrl}/login`, `${baseUrl}/login.php`, baseUrl];
@@ -3443,7 +3484,7 @@ export async function start(): Promise<void> {
     for (const url of candidates) {
       try {
         const r = await axios.get(url, {
-          timeout: 12_000,
+          ...route, timeout: 12_000,
           maxRedirects: 5,
           validateStatus: () => true,
           responseType: 'text',
@@ -3465,7 +3506,16 @@ export async function start(): Promise<void> {
     // 2) Repli navigateur si le HTTP n'a rien donné de concluant (JS/anti-bot).
     if (!engine) {
       for (const url of candidates) {
-        const rendered = await fetchRawHtmlWithBrowser(url).catch(() => '');
+        let rendered = '';
+        try {
+          const current = resolveProxyForTracker(trackerId);
+          if (usesWireGuard(proxy) && (!usesWireGuard(current) || proxy.encryptedWireguard !== current.encryptedWireguard)) {
+            throw new WireGuardError('WireGuard · configuration modifiée, relancez la collecte');
+          }
+          rendered = await fetchRawHtmlWithBrowser(url, trackerId);
+        } catch (error) {
+          if (error instanceof WireGuardError) return res.json({ ok: false, error: error.message });
+        }
         if (rendered && rendered.length > 0) {
           reachable = true;
           html = rendered;
@@ -3582,14 +3632,7 @@ export async function start(): Promise<void> {
   });
 
   app.get('/api/settings/proxy', (_req, res) => {
-    const proxy = loadProxySettings();
-    // Ne jamais renvoyer les secrets en clair — juste indiquer s'ils sont définis
-    res.json({
-      ...proxy,
-      password: proxy.password ? '••••••••' : '',
-      privateKey: proxy.privateKey ? '••••••••' : '',
-      passphrase: proxy.passphrase ? '••••••••' : '',
-    });
+    res.json({ ...publicProxy(loadProxySettings()), wireproxyError: installationError() });
   });
 
   app.post('/api/settings/proxy', (req, res) => {
@@ -3616,13 +3659,20 @@ export async function start(): Promise<void> {
         privateKey: privateKey === '••••••••' ? current.privateKey : (privateKey ?? current.privateKey),
         passphrase: passphrase === '••••••••' ? current.passphrase : (passphrase ?? current.passphrase),
       };
+      if (updated.type === 'wireguard') {
+        if (enabled === undefined) updated.enabled = current.enabled;
+        updated.encryptedWireguard = importWireGuard(req.body.wireguardConfig, current.encryptedWireguard);
+        updated.host = updated.port = updated.username = updated.password = '';
+        updated.privateKey = updated.passphrase = '';
+      }
       saveProxySettings(updated);
       // Invalider toutes les sessions — elles reprendront avec le nouveau proxy
       invalidateAllSessions();
-      console.log(`[Proxy] Config mise à jour — ${updated.enabled ? `${updated.type}://${updated.host}:${updated.port}` : 'désactivé'}`);
+      console.log(`[Proxy] Config mise à jour - ${usesWireGuard(updated) ? 'WireGuard' : updated.enabled ? `${updated.type}://${updated.host}:${updated.port}` : 'désactivé'}`);
       res.json({ ok: true });
     } catch (err: unknown) {
       const error = err instanceof Error ? err.message : String(err);
+      if (err instanceof WireGuardError) return res.status(400).json({ ok: false, error });
       console.error('[Proxy] Impossible de sauvegarder la config :', error);
       res.status(500).json({ ok: false, error });
     }
@@ -3669,15 +3719,7 @@ export async function start(): Promise<void> {
 
   // ── Proxies par tracker (overrides) ───────────────────────────────────────
   app.get('/api/settings/proxy-overrides', (_req, res) => {
-    // On masque les passwords par des bullets (côté front on différencie ainsi
-    // "rien" de "déjà défini, ne pas réécrire")
-    const sanitized = loadProxyOverrides().map(o => ({
-      ...o,
-      password: o.password ? '••••••••' : '',
-      privateKey: o.privateKey ? '••••••••' : '',
-      passphrase: o.passphrase ? '••••••••' : '',
-    }));
-    res.json({ ok: true, overrides: sanitized });
+    res.json({ ok: true, overrides: loadProxyOverrides().map(publicProxy) });
   });
 
   app.post('/api/settings/proxy-overrides', (req, res) => {
@@ -3696,6 +3738,7 @@ export async function start(): Promise<void> {
       for (const raw of incoming) {
         if (!raw || typeof raw !== 'object') continue;
         const id = typeof raw.id === 'string' && raw.id ? raw.id : crypto.randomUUID();
+        if (cleaned.some(o => o.id === id)) return res.status(400).json({ ok: false, error: 'Identifiant du proxy en double' });
         const prev = previousById.get(id);
         const passwordIn = typeof raw.password === 'string' ? raw.password : '';
         const isDirect = Boolean(raw.direct) || raw.type === 'direct';
@@ -3720,6 +3763,11 @@ export async function start(): Promise<void> {
           privateKey: !isSsh ? '' : (privateKeyIn === '••••••••' ? (prev?.privateKey ?? '') : privateKeyIn),
           passphrase: !isSsh ? '' : (passphraseIn === '••••••••' ? (prev?.passphrase ?? '') : passphraseIn),
         };
+
+        if (override.type === 'wireguard') {
+          override.encryptedWireguard = importWireGuard(raw.wireguardConfig, prev?.encryptedWireguard);
+          override.host = override.port = override.username = override.password = '';
+        }
 
         if (override.enabled) {
           for (const tid of override.trackers) {
@@ -3750,6 +3798,7 @@ export async function start(): Promise<void> {
       res.json({ ok: true, count: cleaned.length });
     } catch (err: unknown) {
       const error = err instanceof Error ? err.message : String(err);
+      if (err instanceof WireGuardError) return res.status(400).json({ ok: false, error });
       console.error('[Proxy] Sauvegarde overrides KO :', error);
       res.status(500).json({ ok: false, error });
     }
@@ -3941,7 +3990,28 @@ export async function start(): Promise<void> {
   });
 
   app.post('/api/proxy/test', async (req, res) => {
-    const { type = 'socks5', host, port, username, password, privateKey, passphrase } = req.body as ProxySettings;
+    const { type = 'socks5', host, port, username, password, privateKey, passphrase } = req.body ?? {};
+    if (type === 'wireguard') {
+      const { overrideId, wireguardConfig } = req.body;
+      const saved = overrideId === undefined ? loadProxySettings() : loadProxyOverrides().find(o => o.id === overrideId);
+      try {
+        const profile = wireguardConfig === undefined || wireguardConfig === ''
+          ? readWireGuard(saved?.encryptedWireguard) : parseWireGuard(wireguardConfig);
+        const ip = await testWireproxy(profile, async ({ agent }) => {
+          const endpoint = profile.ipv6Only ? 'https://api6.ipify.org?format=json' : 'https://api.ipify.org?format=json';
+          const result = await axios.get(endpoint, {
+            httpsAgent: agent, httpAgent: agent, proxy: false, timeout: 8000, signal: AbortSignal.timeout(9000),
+            maxRedirects: 0, maxContentLength: 1024,
+          });
+          if (typeof result.data?.ip !== 'string' || !isIP(result.data.ip)) throw Error();
+          return result.data.ip;
+        });
+        return res.json({ ok: true, ip });
+      } catch (error) {
+        return res.json({ ok: false, error: error instanceof WireGuardError ? error.message :
+          'Wireproxy · IP de sortie inaccessible, vérifiez le pair, le DNS et les routes' });
+      }
+    }
     if (!host || !port) return res.status(400).json({ ok: false, error: 'Hôte et port requis' });
 
     const current = loadProxySettings();

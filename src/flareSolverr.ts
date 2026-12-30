@@ -1,6 +1,6 @@
 import { getTrackerCookie } from './db.js';
 import { parseCookies, type ParsedCookie } from './cookies.js';
-import { resolveProxyForTracker, toSshConfig, type ProxySettings } from './proxy.js';
+import { resolveProxyForTracker, toSshConfig, usesWireGuard, type ProxySettings } from './proxy.js';
 import { getSshLocalEndpoint } from './sshTunnel.js';
 import { type TrackerConfig, extraFetchList } from './types.js';
 
@@ -76,6 +76,7 @@ function flareCookies(cookies: ParsedCookie[]): FlareCookie[] {
 }
 
 function flareProxy(proxy: ProxySettings): Record<string, string> | undefined {
+  if (usesWireGuard(proxy)) throw new Error('WireGuard · FlareSolverr et TRAWL incompatibles, utilisez Chromium');
   if (!proxy.enabled || !proxy.host || !proxy.port) return undefined;
 
   let url: string;

@@ -703,12 +703,12 @@ export function trackerInstanceGuard(id: string): () => boolean {
 
 /**
  * Supprime entièrement un tracker custom : config, identifiants, planning et
- * historique de snapshots. Cookie/TOTP (stockés dans la table settings sous forme
- * de map JSON) sont nettoyés par l'appelant via setTrackerCookie/setTrackerTotpSecret.
+ * historique de snapshots. L'appelant peut nettoyer les réglages associés
+ * dans la même transaction, sauf lors d'un test temporaire.
  * À réserver aux trackers ajoutes par l'utilisateur (absents de default-trackers/),
  * car syncDefaultTrackerDefinitions() reseederait un tracker embarque au prochain boot.
  */
-export function deleteTrackerConfig(trackerId: string): void {
+export function deleteTrackerConfig(trackerId: string, cleanupSettings?: () => void): void {
   const db = getDb();
   db.exec('BEGIN');
   try {
@@ -718,6 +718,7 @@ export function deleteTrackerConfig(trackerId: string): void {
     db.prepare('DELETE FROM tracker_credentials WHERE tracker_id = ?').run(trackerId);
     db.prepare('DELETE FROM tracker_schedule WHERE tracker_id = ?').run(trackerId);
     db.prepare('DELETE FROM stat_snapshots WHERE tracker_id = ?').run(trackerId);
+    cleanupSettings?.();
     db.exec('COMMIT');
     trackerInstances.delete(trackerId);
   } catch (err) {

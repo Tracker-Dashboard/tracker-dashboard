@@ -1,3 +1,6 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { readWireGuard, WireGuardError } from './wireguard.js';
+import { ensureWireproxy, retainWireproxies, wireproxyRelay } from './wireproxy.js';
 import { SocksProxyAgent } from 'socks-proxy-agent';
 import { HttpsProxyAgent } from 'https-proxy-agent';
 import { getJsonSetting, setJsonSetting } from './db.js';
@@ -7,7 +10,7 @@ import { ensureSshSocks, getSshLocalEndpoint, type SshProxyConfig } from './sshT
 
 export interface ProxySettings {
   enabled: boolean;
-  /** 'http' | 'https' | 'socks4' | 'socks5' | 'ssh' | 'direct' */
+  /** 'http' | 'https' | 'socks4' | 'socks5' | 'ssh' | 'wireguard' | 'direct' */
   type: string;
   host: string;
   port: string;
@@ -17,6 +20,7 @@ export interface ProxySettings {
   privateKey?: string;
   /** SSH uniquement : passphrase de la clé privée (optionnel) */
   passphrase?: string;
+  encryptedWireguard?: string;
 }
 
 /**
@@ -24,26 +28,15 @@ export interface ProxySettings {
  * proxy que le proxy global. Pratique pour des sites qui blacklistent l'IP
  * du proxy principal.
  */
-export interface ProxyOverride {
+export interface ProxyOverride extends ProxySettings {
   id: string;
   label: string;
-  enabled: boolean;
-  /** Si true, ce tracker sort sans proxy même si un proxy global est actif. */
   direct: boolean;
-  /** Liste des ids de trackers qui passent par ce proxy */
   trackers: string[];
-  type: string;
-  host: string;
-  port: string;
-  username: string;
-  password: string;
-  /** SSH uniquement : clé privée PEM (alternative au mot de passe) */
-  privateKey?: string;
-  /** SSH uniquement : passphrase de la clé privée (optionnel) */
-  passphrase?: string;
 }
 
 export interface ProxyAxiosConfig {
+  proxy?: false;
   httpAgent?: unknown;
   httpsAgent?: unknown;
 }
@@ -55,7 +48,9 @@ export function loadProxySettings(): ProxySettings {
 }
 
 export function saveProxySettings(proxy: ProxySettings): void {
+  const keep = activeProfiles(proxy, loadProxyOverrides());
   setJsonSetting('proxy', proxy);
+  retainWireproxies(keep);
 }
 
 export function loadProxyOverrides(): ProxyOverride[] {
@@ -64,7 +59,52 @@ export function loadProxyOverrides(): ProxyOverride[] {
 }
 
 export function saveProxyOverrides(overrides: ProxyOverride[]): void {
+  const keep = activeProfiles(loadProxySettings(), overrides);
   setJsonSetting('proxy_overrides', overrides);
+  retainWireproxies(keep);
+}
+
+export function usesWireGuard(proxy: ProxySettings) {
+  return proxy.enabled && proxy.type === 'wireguard';
+}
+
+function activeProfiles(global: ProxySettings, overrides: ProxyOverride[]) {
+  const peers = new Map<string, string>();
+  for (const proxy of [global, ...overrides.filter(o => !o.direct && o.trackers?.length)]) {
+    if (!usesWireGuard(proxy)) continue;
+    let profile;
+    try {
+      profile = readWireGuard(proxy.encryptedWireguard);
+    } catch (error) {
+      // Une clé perdue peut rendre plusieurs profils illisibles à la fois.
+      // Laisser réparer les autres sans maintenir le tunnel de celui-ci.
+      // Les accès réseau passent toujours par readWireGuard et restent bloqués.
+      if (!(error instanceof WireGuardError)) throw error;
+      const saved = proxy === global ? loadProxySettings()
+        : loadProxyOverrides().find(o => o.id === (proxy as ProxyOverride).id);
+      if (saved && usesWireGuard(saved) && saved.encryptedWireguard === proxy.encryptedWireguard) continue;
+      throw error;
+    }
+    const { id, peer } = profile;
+    if (peers.has(peer) && peers.get(peer) !== id) {
+      throw new WireGuardError('WireGuard · cette clé est déjà utilisée par un autre profil actif');
+    }
+    peers.set(peer, id);
+  }
+  return new Set(peers.values());
+}
+
+export function publicProxy(proxy: ProxySettings) {
+  const { encryptedWireguard, host, port, username, enabled, type } = proxy;
+  const override = proxy as Partial<ProxyOverride>;
+  return {
+    enabled, type, host, port, username,
+    id: override.id, label: override.label, direct: override.direct, trackers: override.trackers,
+    hasWireguard: Boolean(encryptedWireguard),
+    password: proxy.password ? '••••••••' : '',
+    privateKey: proxy.privateKey ? '••••••••' : '',
+    passphrase: proxy.passphrase ? '••••••••' : '',
+  };
 }
 
 function defaultProxy(): ProxySettings {
@@ -88,7 +128,7 @@ function defaultProxy(): ProxySettings {
  * Le retour est un ProxySettings (même forme) pour que les callers s'en
  * fichent : ils ne savent pas si c'est l'override ou le global.
  */
-export function resolveProxyForTracker(trackerId?: string): ProxySettings {
+function currentProxy(trackerId?: string): ProxySettings {
   if (trackerId) {
     const override = loadProxyOverrides().find(
       o => o.enabled && Array.isArray(o.trackers) && o.trackers.includes(trackerId),
@@ -103,6 +143,7 @@ export function resolveProxyForTracker(trackerId?: string): ProxySettings {
         password: '',
       };
     }
+    if (override?.type === 'wireguard') return override;
     if (override && override.host && override.port) {
       return {
         enabled: true,
@@ -117,6 +158,25 @@ export function resolveProxyForTracker(trackerId?: string): ProxySettings {
     }
   }
   return loadProxySettings();
+}
+
+// Une collecte et ses replis restent sur la même route, y compris si les
+// paramètres sont modifiés entre deux attentes (login, API, nouvelle tentative).
+const operation = new AsyncLocalStorage<{ trackerId: string; proxy: ProxySettings }>();
+
+export function withTrackerProxy<T>(trackerId: string, fn: () => T): T {
+  return operation.run({ trackerId, proxy: currentProxy(trackerId) }, fn);
+}
+
+export function resolveProxyForTracker(trackerId?: string): ProxySettings {
+  const initial = operation.getStore();
+  const proxy = currentProxy(trackerId);
+  if (initial && initial.trackerId === trackerId && (usesWireGuard(proxy) || usesWireGuard(initial.proxy))
+    && (usesWireGuard(proxy) !== usesWireGuard(initial.proxy) ||
+      proxy.encryptedWireguard !== initial.proxy.encryptedWireguard)) {
+    throw new WireGuardError('WireGuard · configuration modifiée, relancez la collecte');
+  }
+  return proxy;
 }
 
 // ─── Config axios ─────────────────────────────────────────────────────────────
@@ -137,12 +197,15 @@ export function toSshConfig(proxy: ProxySettings): SshProxyConfig | null {
 }
 
 /**
- * Prépare le proxy d'un tracker avant fetch : pour un proxy SSH, établit (ou
- * réutilise) le tunnel SSH + SOCKS5 local. À appeler AVANT getProxyConfig, qui
- * est synchrone et lit l'endpoint local en cache.
+ * Prépare le tunnel SSH ou WireGuard avant getProxyConfig, synchrone.
+ * Une route WireGuard sans relais doit toujours lever une erreur.
  */
 export async function ensureProxyReady(trackerId?: string): Promise<void> {
   const proxy = resolveProxyForTracker(trackerId);
+  if (usesWireGuard(proxy)) {
+    await ensureWireproxy(readWireGuard(proxy.encryptedWireguard));
+    return;
+  }
   const ssh = toSshConfig(proxy);
   if (!ssh) return;
   try {
@@ -153,6 +216,10 @@ export async function ensureProxyReady(trackerId?: string): Promise<void> {
 }
 
 export function buildProxyConfig(proxy: ProxySettings): ProxyAxiosConfig {
+  if (usesWireGuard(proxy)) {
+    const { agent } = wireproxyRelay(readWireGuard(proxy.encryptedWireguard));
+    return { proxy: false, httpAgent: agent, httpsAgent: agent };
+  }
   if (!proxy.enabled || !proxy.host || !proxy.port) return {};
 
   // Proxy SSH : on relaie via le SOCKS5 local adossé au tunnel SSH (déjà établi
@@ -192,7 +259,9 @@ export function getProxyConfig(trackerId?: string): ProxyAxiosConfig {
 
 export function logProxyStatus(): void {
   const p = loadProxySettings();
-  if (p.enabled && p.host && p.port) {
+  if (usesWireGuard(p)) {
+    console.log('Proxy global · WireGuard (Wireproxy)');
+  } else if (p.enabled && p.host && p.port) {
     console.log(`Proxy global : ${p.type}://${p.host}:${p.port}`);
   } else {
     console.log('Proxy global désactivé, connexion directe');
@@ -201,7 +270,7 @@ export function logProxyStatus(): void {
   if (overrides.length > 0) {
     for (const o of overrides) {
       const target = o.trackers.join(', ') || '(aucun tracker)';
-      const route = o.direct ? 'connexion directe' : `${o.type}://${o.host}:${o.port}`;
+      const route = o.direct ? 'connexion directe' : usesWireGuard(o) ? 'WireGuard' : `${o.type}://${o.host}:${o.port}`;
       console.log(`  Override [${o.label || o.id}] -> ${route} pour ${target}`);
     }
   }

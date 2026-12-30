@@ -1644,7 +1644,8 @@
       background: color-mix(in srgb, var(--bg-elev) 60%, transparent);
     }
     .proxy-override-card .row { display: grid; grid-template-columns: auto 1fr 110px 1fr 130px 1fr auto; gap: 8px; align-items: end; margin-bottom: 8px; }
-    .proxy-override-card .row + .row { grid-template-columns: 1fr 1fr; }
+    .proxy-override-card .row + .row, .proxy-override-card .override-fields { grid-template-columns: 1fr 1fr; }
+    @media (max-width: 600px) { .proxy-override-card .override-fields { grid-template-columns: 1fr; } }
     .proxy-override-card label { display: block; font-size: 11px; margin-bottom: 2px; color: var(--muted); }
     .proxy-override-card input[type="text"], .proxy-override-card input[type="password"], .proxy-override-card select {
       width: 100%;
@@ -1665,6 +1666,30 @@
     }
     .proxy-override-delete:hover { background: color-mix(in srgb, var(--red) 14%, transparent); }
 
+    .wg-editor:not([hidden]) {
+      display: grid; gap: 10px; margin: 12px 0; max-width: 760px;
+      padding: 14px; border-radius: 8px; border: 1px solid var(--border);
+      font-size: 13px; overflow-wrap: anywhere;
+    }
+    .wg-editor .wg-inputs { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+    .wg-editor label { flex: 1 1 220px; min-width: 0; color: var(--muted); font-size: 12px; }
+    .wg-editor input { display: block; width: 100%; margin-top: 5px; font-size: 13px; }
+    .wg-editor .wg-file { flex: 0 1 auto; position: relative; cursor: pointer; margin: 0; color: var(--text); }
+    .wg-editor .wg-file input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+    .wg-editor .wg-file:focus-within { outline: 2px solid var(--blue); }
+    .wg-card .row input[type="text"], .wg-card .row select, .wg-editor input[type="password"] {
+      background: var(--bg); color: var(--text); padding: 8px; border: 1px solid var(--border); border-radius: 6px;
+    }
+    .wg-editor small { color: var(--muted); line-height: 1.5; }
+    .wg-editor .wg-warning { color: var(--red); }
+    .wg-editor .proxy-actions { margin: 0; flex-wrap: wrap; }
+    .proxy-override-card.wg-card .row:first-child { grid-template-columns: auto 1fr 1fr auto; }
+    .wg-card [data-trackers-panel] { grid-column: 1 / -1; }
+    @media (max-width: 700px) {
+      .proxy-override-card.wg-card .row:first-child { grid-template-columns: 1fr; }
+    }
+    .proxy-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
+    .proxy-fields:disabled { opacity: .7; }
     .proxy-form {
       display: grid;
       grid-template-columns: auto 1fr 1fr 1fr 1fr;
@@ -1697,7 +1722,7 @@
       text-transform: uppercase;
       letter-spacing: .5px;
     }
-    .proxy-actions { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
+    .proxy-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
     .btn-save {
       background: var(--blue); color: var(--on-accent, #fff); border: none;
       border-radius: 8px; padding: 7px 16px; font-size: 13px; cursor: pointer;
@@ -2391,6 +2416,7 @@
 <div id="proxy-panel">
   <div class="proxy-panel-inner">
     <h2>🔀 Proxy</h2>
+    <fieldset id="proxy-global-fields" class="proxy-fields" aria-label="Proxy">
     <div class="proxy-form">
       <label class="toggle-switch" title="Activer le proxy">
         <input type="checkbox" id="proxy-enabled" onchange="syncProxyToggle()">
@@ -2398,12 +2424,13 @@
       </label>
       <div>
         <label style="display:block;margin-bottom:4px;font-size:11px">Type</label>
-        <select id="proxy-type" onchange="syncProxySshRow()">
+        <select aria-label="Type de proxy" id="proxy-type" onchange="syncProxySshRow()">
           <option value="socks5">SOCKS5</option>
           <option value="socks4">SOCKS4</option>
           <option value="http">HTTP</option>
           <option value="https">HTTPS</option>
           <option value="ssh">SSH</option>
+          <option value="wireguard">WireGuard (Wireproxy)</option>
         </select>
       </div>
       <div>
@@ -2436,11 +2463,26 @@
         <p style="font-size:11px; color:var(--muted); margin:6px 0 0">SSH : renseigne hôte/port/utilisateur ci-dessus, puis un mot de passe OU une clé privée. Le dashboard ouvre un tunnel SSH et route le trafic via un SOCKS5 local.</p>
       </div>
     </div>
+    <template id="wg-template">
+      <strong>Profil client WireGuard</strong>
+      <small>Un seul pair, DNS et routes par défaut requis. Les clés restent masquées. Un nouvel import remplace le profil à l’enregistrement.</small>
+      <div class="wg-inputs">
+        <label class="btn-test wg-file">Importer un fichier .conf<input type="file" accept=".conf" /></label>
+        <label>Ou coller le profil<input type="password" placeholder="Coller ici" autocomplete="off" spellcheck="false" /></label>
+      </div>
+      <div class="proxy-actions">
+        <span class="wg-status" role="status"></span>
+        <button type="button" class="btn-test wg-reset" hidden>Annuler le remplacement</button>
+      </div>
+      <span class="wg-warning" hidden></span>
+    </template>
+    <div id="wg-global" class="wg-editor" hidden></div>
     <div class="proxy-actions">
       <button class="btn-save" onclick="saveSettings()">Enregistrer</button>
       <button class="btn-test" onclick="testProxy()">Tester</button>
-      <span id="proxy-test-result"></span>
+      <span id="proxy-test-result" role="status"></span>
     </div>
+    </fieldset>
 
     <!-- ── Moteur navigateur ────────────────────────────────────────────── -->
     <h2 style="margin-top:24px">Moteur navigateur</h2>
@@ -2501,7 +2543,7 @@
     </p>
 
     <!-- ── Overrides par tracker ────────────────────────────────────────── -->
-    <h2 style="margin-top:24px">Proxys spécifiques par tracker</h2>
+    <h2 id="proxy-overrides-title" style="margin-top:24px">Proxys spécifiques par tracker</h2>
     <p style="font-size:12px; color:var(--muted); margin-bottom:12px">
       Surcharge le proxy global pour les trackers cochés. Choisir Direct sans proxy permet à un tracker de sortir hors proxy global. Un tracker ne peut être couvert que par un seul override actif à la fois.
     </p>
@@ -2513,13 +2555,15 @@
       ou encore
       <a href="https://github.com/alpkeskin/rota" target="_blank" rel="noreferrer noopener">Rota</a>.
     </div>
+    <fieldset id="proxy-overrides-fields" class="proxy-fields" aria-labelledby="proxy-overrides-title">
     <div id="proxy-overrides-list"></div>
     <div class="proxy-actions" style="margin-top:12px">
       <button class="btn-test" onclick="addProxyOverride()">+ Ajouter un proxy</button>
       <button class="btn-test" onclick="addDirectOverride()">+ Ajouter une sortie directe</button>
       <button class="btn-save" onclick="saveProxyOverrides()">Enregistrer les overrides</button>
-      <span id="proxy-overrides-result"></span>
+      <span id="proxy-overrides-result" role="status"></span>
     </div>
+    </fieldset>
   </div>
 </div>
 
@@ -4501,10 +4545,15 @@
         body: JSON.stringify({ baseUrl }),
       });
       const d = await r.json();
+      if (d.error && !d.manualOnly) throw new Error(tdT(d.error));
       gdSuggestedEngine = d.engine || null;
       // pré-remplit le nom à partir du domaine
       try { const host = new URL(baseUrl).hostname.replace(/^www\./, ''); const base = host.split('.')[0]; document.getElementById('gd-name').value = base.charAt(0).toUpperCase() + base.slice(1); } catch {}
-      if (d.engine) {
+      if (d.manualOnly) {
+        gdSelectedEngine = gdPreset = null;
+        gdFlash('gd-engine-result', '');
+        document.getElementById('gd-engine-intro').textContent = tdT(d.error);
+      } else if (d.engine) {
         const lbl = (gdEngines.find(e => e.id === d.engine) || {}).label || d.engine;
         gdFlash('gd-detect-result', `Détecté : ${lbl}`, 'var(--green)');
         document.getElementById('gd-engine-intro').textContent = `On a reconnu « ${lbl} » (mis en avant ci-dessous). Confirme, ou choisis-en un autre si ce n'est pas ça.`;
@@ -8250,14 +8299,85 @@
       document.getElementById('proxy-password').value   = d.password|| '';
       document.getElementById('proxy-private-key').value = d.privateKey || '';
       document.getElementById('proxy-passphrase').value  = d.passphrase || '';
+      wireproxyError = d.wireproxyError;
+      initWireGuard(document.getElementById('wg-global'), d);
       syncProxySshRow();
       // Refléter l'état sur l'entrée Proxies de la barre latérale
       document.querySelector('.sidebar [data-nav="proxies"]')?.classList.toggle('proxy-on', d.enabled);
     } catch(e) { console.warn('Proxy settings unavailable', e); }
   }
 
+  let wireproxyError = '';
+  const wgDrafts = new WeakMap();
+  const proxyTests = new WeakMap();
+  const wgReading = 'Lecture du profil en cours...';
+
+  // Le fichier et le presse-papiers restent en mémoire, hors HTML et stockage du navigateur.
+  function initWireGuard(editor, settings) {
+    editor.replaceChildren(document.getElementById('wg-template').content.cloneNode(true));
+    const status = editor.querySelector('.wg-status');
+    const reset = editor.querySelector('.wg-reset');
+    const warning = editor.querySelector('.wg-warning');
+    warning.hidden = !wireproxyError;
+    warning.textContent = wireproxyError || '';
+    const card = editor.closest('.proxy-override-card');
+    const result = card?.querySelector('.wg-result') || document.getElementById('proxy-test-result');
+    const update = (value, error = '', pending = null) => {
+      const draft = { value, error, pending };
+      wgDrafts.set(editor, draft);
+      proxyTests.delete(result);
+      result.textContent = '';
+      reset.hidden = !value && !error && !pending;
+      status.style.color = error ? 'var(--red)' : '';
+      status.textContent = pending ? tdT(wgReading) : error || (value ? 'Nouveau profil à tester ou enregistrer'
+        : settings.hasWireguard ? 'Profil enregistré · clés masquées' : 'Aucun profil sélectionné');
+      if (pending) {
+        // Seul le dernier choix de cet éditeur peut remplacer le profil.
+        const current = () => editor.isConnected && wgDrafts.get(editor) === draft;
+        pending.then(text => { if (current()) select(text); }, () => { if (current()) update('', invalid); });
+      }
+    };
+    const invalid = 'WireGuard · importez un profil client .conf (16 Kio maximum)';
+    const select = text => {
+      if (!text.trim() || new Blob([text]).size > 16384) update('', invalid);
+      else update(text);
+    };
+    const file = editor.querySelector('input[type=file]');
+    file.onchange = () => {
+      const chosen = file.files[0];
+      if (!chosen) return;
+      file.value = '';
+      if (chosen.size > 16384) return update('', invalid);
+      update('', '', chosen.text());
+    };
+    const paste = editor.querySelector('input[type=password]');
+    paste.onpaste = event => {
+      event.preventDefault();
+      select(event.clipboardData.getData('text/plain'));
+    };
+    paste.oninput = () => { paste.value = ''; update('', invalid); };
+    reset.onclick = () => update('');
+    const savedDraft = settings.wireguardDraft;
+    delete settings.wireguardDraft;
+    update(savedDraft?.value || '', savedDraft?.error, savedDraft?.pending);
+  }
+
+  function wireGuardInput(editor) {
+    const draft = wgDrafts.get(editor);
+    if (draft?.pending) throw new Error(tdT(wgReading));
+    if (draft?.error) throw new Error(tdT(draft.error));
+    return draft?.value || undefined;
+  }
+
   function syncProxySshRow() {
     const isSsh = document.getElementById('proxy-type').value === 'ssh';
+    const wg = document.getElementById('proxy-type').value === 'wireguard';
+    document.getElementById('wg-global').hidden = !wg;
+    for (const id of ['proxy-host', 'proxy-port', 'proxy-username']) document.getElementById(id).parentElement.hidden = wg;
+    document.getElementById('proxy-password').closest('.proxy-form').style.display = wg ? 'none' : '';
+    const result = document.getElementById('proxy-test-result');
+    proxyTests.delete(result);
+    result.textContent = '';
     document.getElementById('proxy-ssh-row').style.display = isSsh ? '' : 'none';
   }
 
@@ -8545,7 +8665,11 @@
   }
 
   async function saveSettings() {
+    const fields = document.getElementById('proxy-global-fields');
+    if (fields.disabled) return;
+    fields.disabled = true;
     const result = document.getElementById('proxy-test-result');
+    proxyTests.delete(result);
     result.textContent = 'Enregistrement...';
     try {
       const r = await fetch('/api/settings/proxy', {
@@ -8553,6 +8677,8 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           enabled:  document.getElementById('proxy-enabled').checked,
+          wireguardConfig: document.getElementById('proxy-type').value === 'wireguard'
+            ? wireGuardInput(document.getElementById('wg-global')) : undefined,
           type:     document.getElementById('proxy-type').value,
           host:     document.getElementById('proxy-host').value.trim(),
           port:     document.getElementById('proxy-port').value.trim(),
@@ -8565,13 +8691,16 @@
       const d = await r.json();
       if (!d.ok) throw new Error(d.error || 'Erreur inconnue');
       result.style.color = 'var(--green)';
+      initWireGuard(document.getElementById('wg-global'), { hasWireguard: document.getElementById('proxy-type').value === 'wireguard' });
       result.textContent = '✅ Enregistré — les sessions seront renouvelées au prochain refresh';
       document.querySelector('.sidebar [data-nav="proxies"]')?.classList.toggle(
         'proxy-on', document.getElementById('proxy-enabled').checked
       );
     } catch(e) {
       result.style.color = 'var(--red)';
-      result.textContent = '❌ Erreur : ' + e.message;
+      result.textContent = '❌ Erreur : ' + tdT(e.message);
+    } finally {
+      fields.disabled = false;
     }
   }
 
@@ -8610,6 +8739,7 @@
       password: o.password || '',
       privateKey: o.privateKey || '',
       passphrase: o.passphrase || '',
+      hasWireguard: Boolean(o.hasWireguard),
     };
   }
 
@@ -8621,17 +8751,24 @@
       return;
     }
     container.innerHTML = proxyOverridesState.map(renderOverrideCard).join('');
+    container.querySelectorAll('.proxy-override-card').forEach((card, index) => {
+      const settings = proxyOverridesState[index];
+      const editor = card.querySelector('.wg-editor');
+      initWireGuard(editor, settings);
+      card.querySelector('.wg-test').onclick = () => testProxy(card);
+    });
   }
 
   function renderOverrideCard(o) {
     const trackers = trackerConfig.length > 0 ? trackerConfig : [];
     const isDirect = o.type === 'direct';
     const isSsh = o.type === 'ssh';
+    const wg = o.type === 'wireguard';
     const checks = trackers.map(t => `
       <label><input type="checkbox" data-tid="${escapeHtml(t.id)}" ${o.trackers.includes(t.id) ? 'checked' : ''}/> ${escapeHtml(t.name)}</label>
     `).join('');
     return `
-      <div class="proxy-override-card" data-oid="${escapeHtml(o.id)}">
+      <div class="proxy-override-card${wg ? ' wg-card' : ''}" data-oid="${escapeHtml(o.id)}">
         <div class="row">
           <label class="toggle-switch" title="Activer cet override" style="margin-bottom:0">
             <input type="checkbox" data-field="enabled" ${o.enabled ? 'checked' : ''}>
@@ -8639,11 +8776,12 @@
           </label>
           <div>
             <label>Nom</label>
-            <input type="text" data-field="label" value="${escapeHtml(o.label)}" placeholder="ex: Proxy résidentiel" />
+            <input type="text" aria-label="Nom" data-field="label" value="${escapeHtml(o.label)}" placeholder="ex: Proxy résidentiel" />
           </div>
           <div>
             <label>Type</label>
-            <select data-field="type" onchange="proxyOverridesState = collectOverridesFromDom(); renderProxyOverrides();">
+            <select aria-label="Type de proxy" data-field="type" onchange="proxyOverridesState = collectOverridesFromDom(); renderProxyOverrides();">
+              <option value="wireguard" ${wg ? 'selected' : ''}>WireGuard (Wireproxy)</option>
               <option value="direct" ${isDirect ? 'selected' : ''}>Direct sans proxy</option>
               <option value="socks5" ${o.type === 'socks5' ? 'selected' : ''}>SOCKS5</option>
               <option value="socks4" ${o.type === 'socks4' ? 'selected' : ''}>SOCKS4</option>
@@ -8652,26 +8790,31 @@
               <option value="ssh"    ${o.type === 'ssh'    ? 'selected' : ''}>SSH</option>
             </select>
           </div>
-          <div>
+          <div ${wg ? 'hidden' : ''}>
             <label>Hôte</label>
             <input type="text" data-field="host" value="${escapeHtml(o.host)}" placeholder="${isDirect ? 'non utilisé' : '127.0.0.1'}" ${isDirect ? 'disabled' : ''} />
           </div>
-          <div>
+          <div ${wg ? 'hidden' : ''}>
             <label>Port</label>
             <input type="text" data-field="port" value="${escapeHtml(o.port)}" placeholder="${isDirect ? 'non utilisé' : '1080'}" ${isDirect ? 'disabled' : ''} />
           </div>
-          <div>
+          <div ${wg ? 'hidden' : ''}>
             <label>Utilisateur</label>
             <input type="text" data-field="username" value="${escapeHtml(o.username)}" placeholder="—" ${isDirect ? 'disabled' : ''} />
           </div>
           <button class="proxy-override-delete" onclick="deleteProxyOverride('${escapeHtml(o.id)}')">Supprimer</button>
         </div>
-        <div class="row">
-          <div>
+        <div class="wg-editor" ${wg ? '' : 'hidden'}></div>
+        <div class="proxy-actions" style="${wg ? 'margin-bottom:12px' : 'display:none'}">
+          <button type="button" class="btn-test wg-test">Tester</button>
+          <span class="wg-result" role="status"></span>
+        </div>
+        <div class="row override-fields">
+          <div ${wg ? 'hidden' : ''}>
             <label>Mot de passe</label>
             <input type="password" data-field="password" value="${escapeHtml(o.password)}" placeholder="—" ${isDirect ? 'disabled' : ''} />
           </div>
-          <div>
+          <div data-trackers-panel>
             <label>Trackers couverts par ce proxy</label>
             <div class="proxy-override-trackers" data-trackers>${checks || '<span style="font-size:12px;color:var(--muted)">Chargement des trackers…</span>'}</div>
           </div>
@@ -8690,17 +8833,21 @@
     `;
   }
 
-  function collectOverridesFromDom() {
+  function collectOverridesFromDom(validate = false) {
     const cards = document.querySelectorAll('.proxy-override-card');
     return Array.from(cards).map(card => {
       const id = card.getAttribute('data-oid');
       const field = (name) => card.querySelector(`[data-field="${name}"]`);
+      const editor = field('type').value === 'wireguard' ? card.querySelector('.wg-editor') : null;
       const trackers = Array.from(card.querySelectorAll('[data-trackers] input[type="checkbox"]:checked')).map(el => el.getAttribute('data-tid'));
       return {
         id,
         label:    field('label').value.trim(),
         enabled:  field('enabled').checked,
         direct:   field('type').value === 'direct',
+        hasWireguard: proxyOverridesState.find(o => o.id === id)?.hasWireguard,
+        wireguardConfig: editor && validate ? wireGuardInput(editor) : undefined,
+        wireguardDraft: editor && !validate ? wgDrafts.get(editor) : undefined,
         type:     field('type').value,
         host:     field('type').value === 'direct' ? '' : field('host').value.trim(),
         port:     field('type').value === 'direct' ? '' : field('port').value.trim(),
@@ -8737,11 +8884,14 @@
   }
 
   async function saveProxyOverrides() {
+    const fields = document.getElementById('proxy-overrides-fields');
+    if (fields.disabled) return;
+    fields.disabled = true;
     const result = document.getElementById('proxy-overrides-result');
     result.style.color = 'var(--muted)';
     result.textContent = 'Enregistrement...';
     try {
-      const overrides = collectOverridesFromDom();
+      const overrides = collectOverridesFromDom(true);
       const r = await fetch('/api/settings/proxy-overrides', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -8754,19 +8904,26 @@
       await loadProxyOverrides();
     } catch(e) {
       result.style.color = 'var(--red)';
-      result.textContent = '❌ ' + e.message;
+      result.textContent = '❌ ' + tdT(e.message);
+    } finally {
+      fields.disabled = false;
     }
   }
 
-  async function testProxy() {
-    const result = document.getElementById('proxy-test-result');
+  async function testProxy(card) {
+    const result = card?.querySelector('.wg-result') || document.getElementById('proxy-test-result');
+    const editor = card?.querySelector('.wg-editor') || document.getElementById('wg-global');
+    const test = Symbol();
+    proxyTests.set(result, test);
     result.style.color = 'var(--muted)';
     result.textContent = 'Test en cours...';
     try {
       const r = await fetch('/api/proxy/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        body: JSON.stringify(card || document.getElementById('proxy-type').value === 'wireguard' ? {
+          type: 'wireguard', overrideId: card?.dataset.oid, wireguardConfig: wireGuardInput(editor),
+        } : {
           type:     document.getElementById('proxy-type').value,
           host:     document.getElementById('proxy-host').value.trim(),
           port:     document.getElementById('proxy-port').value.trim(),
@@ -8775,16 +8932,18 @@
         }),
       });
       const d = await r.json();
+      if (proxyTests.get(result) !== test) return;
       if (d.ok) {
         result.style.color = 'var(--green)';
         result.textContent = `✅ Connecté — IP sortante : ${d.ip}`;
       } else {
         result.style.color = 'var(--red)';
-        result.textContent = `❌ ${d.error}`;
+        result.textContent = `❌ ${tdT(d.error)}`;
       }
     } catch(e) {
+      if (proxyTests.get(result) !== test) return;
       result.style.color = 'var(--red)';
-      result.textContent = '❌ ' + e.message;
+      result.textContent = '❌ ' + tdT(e.message);
     }
   }
 

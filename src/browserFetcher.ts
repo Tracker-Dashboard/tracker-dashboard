@@ -1,9 +1,10 @@
 import fs from 'fs';
 import path from 'path';
 import { chromium, errors, type BrowserContext, type Page } from 'playwright';
-import { BrowserChallengeError } from './browserRuntimeApi.js';
+import { BrowserChallengeError, type BrowserProxy, wireproxyArgs } from './browserRuntimeApi.js';
 import { observeTurnstile } from './turnstileDiagnostics.js';
-import { resolveProxyForTracker, toSshConfig } from './proxy.js';
+import { WireGuardError } from './wireguard.js';
+import { resolveProxyForTracker, toSshConfig, usesWireGuard } from './proxy.js';
 import { getSshLocalEndpoint } from './sshTunnel.js';
 import { selectUserAgent } from './userAgent.js';
 import { getTrackerCookie, getTrackerTotpSecret, getJsonSetting } from './db.js';
@@ -43,7 +44,7 @@ export interface BrowserFetchOverrides {
   cookie?: string;
   totpSecret?: string;
   engine?: string;
-  proxy?: { server: string; username?: string; password?: string } | null;
+  proxy?: BrowserProxy | null;
 }
 
 function cloakEnabled(overrides?: BrowserFetchOverrides): boolean {
@@ -83,10 +84,10 @@ async function injectStoredCookies(tracker: TrackerConfig, context: BrowserConte
 /**
  * Applique le cookie stocké à un contexte DÉJÀ ouvert (sans le fermer), pour une
  * prise en compte immédiate après enregistrement, sans casser un fetch en cours.
- * Si aucun contexte n'existe, le cookie sera injecté au prochain getContext.
+ * Si aucun contexte n'existe, le cookie sera injecté à la prochaine ouverture.
  */
 export async function applyStoredCookies(tracker: TrackerConfig): Promise<void> {
-  const context = contexts.get(tracker.id);
+  const context = await contexts.get(tracker.id)?.ready;
   if (context) await injectStoredCookies(tracker, context);
 }
 
@@ -104,7 +105,7 @@ function trace(tracker: TrackerConfig, page: Page, step: string): void {
   try { url = page.url(); } catch { /* page fermée */ }
   console.log(`[Trace ${tracker.id}] +${((Date.now() - start) / 1000).toFixed(1)}s ${step} (${url})`);
 }
-const contexts = new Map<string, BrowserContext>();
+const contexts = new Map<string, { ready: Promise<BrowserContext>; wireproxy: boolean }>();
 
 function resolveUrl(baseUrl: string, relativePath: string): string {
   const base = baseUrl.endsWith('/') ? baseUrl : baseUrl + '/';
@@ -132,11 +133,15 @@ function isAnubisChallenge(html: string): boolean {
     html.includes("Verification que vous n&#39;etes pas un robot");
 }
 
-function playwrightProxy(trackerId: string, overrides?: BrowserFetchOverrides): { server: string; username?: string; password?: string } | undefined {
+function playwrightProxy(trackerId: string, overrides?: BrowserFetchOverrides): BrowserProxy | undefined {
   // Runtime externe : le proxy est déjà résolu côté app principale (y compris le
   // socks du tunnel SSH), on l'utilise tel quel sans relire la DB ni le tunnel local.
-  if (overrides) return overrides.proxy ?? undefined;
+  if (overrides) {
+    if (overrides.proxy?.wireproxy && !overrides.proxy.password) throw new WireGuardError('WireGuard · relais non vérifié');
+    return overrides.proxy ?? undefined;
+  }
   const proxy = resolveProxyForTracker(trackerId);
+  if (usesWireGuard(proxy)) throw new WireGuardError('WireGuard · utilisez le runtime local avec Chromium');
   if (!proxy.enabled || !proxy.host || !proxy.port) return undefined;
   // Proxy SSH : on pointe vers le SOCKS5 local du tunnel (établi par ensureProxyReady
   // avant le fetch). Sans tunnel prêt, on sort sans proxy.
@@ -154,16 +159,29 @@ function playwrightProxy(trackerId: string, overrides?: BrowserFetchOverrides): 
   };
 }
 
-async function getContext(tracker: TrackerConfig, overrides?: BrowserFetchOverrides): Promise<BrowserContext> {
+function reserveContext(tracker: TrackerConfig, overrides?: BrowserFetchOverrides) {
+  const proxy = playwrightProxy(tracker.id, overrides);
+  if (proxy?.wireproxy && cloakEnabled(overrides)) throw new WireGuardError('WireGuard · utilisez le runtime local avec Chromium');
+  if (proxy?.wireproxy && !/^https:\/\//i.test(tracker.baseUrl)) throw new WireGuardError('WireGuard · Chromium nécessite HTTPS');
   const existing = contexts.get(tracker.id);
+  if (existing && (existing.wireproxy || proxy?.wireproxy)) throw new WireGuardError('WireGuard · navigateur déjà occupé');
   if (existing) return existing;
 
+  // Réserver dès le lancement. Une visite concurrente ne doit ni lancer
+  // un second Chromium ni réutiliser un contexte sur une autre route.
+  const slot = { ready: launchContext(tracker, proxy, overrides), wireproxy: Boolean(proxy?.wireproxy) };
+  contexts.set(tracker.id, slot);
+  return slot;
+}
+
+async function launchContext(tracker: TrackerConfig, proxy?: BrowserProxy, overrides?: BrowserFetchOverrides): Promise<BrowserContext> {
   fs.mkdirSync(PROFILE_DIR, { recursive: true });
-  const userDataDir = path.join(PROFILE_DIR, tracker.id);
+  const userDataDir = proxy?.wireproxy ? '' : path.join(PROFILE_DIR, tracker.id);
   const launchOptions = {
     headless: true,
     userAgent: selectUserAgent(),
-    proxy: playwrightProxy(tracker.id, overrides),
+    proxy,
+    ...(proxy?.wireproxy && { args: wireproxyArgs, executablePath: process.env.CHROMIUM_PATH || undefined }),
     viewport: { width: 1365, height: 900 },
     locale: 'fr-FR',
   };
@@ -184,9 +202,13 @@ async function getContext(tracker: TrackerConfig, overrides?: BrowserFetchOverri
   if (!context) {
     context = await chromium.launchPersistentContext(userDataDir, launchOptions);
   }
-  await injectStoredCookies(tracker, context, overrides);
-  contexts.set(tracker.id, context);
-  return context;
+  try {
+    await injectStoredCookies(tracker, context, overrides);
+    return context;
+  } catch (error) {
+    await context.close().catch(() => {});
+    throw error;
+  }
 }
 
 /**
@@ -904,14 +926,15 @@ export async function fetchWithBrowser(
   credentials: { username: string; password: string },
   overrides?: BrowserFetchOverrides,
 ): Promise<{ html: string; url: string; authConfirmed: boolean; extraHtml?: string }> {
-  const context = await getContext(tracker, overrides);
-  const page = await context.newPage();
-  const url = resolveUrl(tracker.baseUrl, interpolate(tracker.fetch.url, {
-    username: credentials.username,
-    password: credentials.password,
-  }));
-
+  const slot = reserveContext(tracker, overrides);
+  let page: Page | undefined;
   try {
+    const context = await slot.ready;
+    page = await context.newPage();
+    const url = resolveUrl(tracker.baseUrl, interpolate(tracker.fetch.url, {
+      username: credentials.username,
+      password: credentials.password,
+    }));
     trace(tracker, page, `start, opening ${url}`);
     await page.goto(url, { waitUntil: 'commit', timeout: 45_000 });
     await page.waitForLoadState('domcontentloaded', { timeout: 30_000 }).catch(() => {});
@@ -989,12 +1012,12 @@ export async function fetchWithBrowser(
 
     return { html, url: primaryUrl, authConfirmed, extraHtml };
   } finally {
-    await page.close().catch(() => {});
+    await page?.close().catch(() => {});
     // Fermer le contexte (= le process Chromium) après chaque fetch. Sinon, avec
     // beaucoup de trackers en mode navigateur, les contextes s'accumulent en mémoire
     // (1 Chromium par tracker) et l'app rame. Le profil persiste sur disque (cookies
     // conserves), on le relance juste au prochain cycle. Max simultané = REFRESH_CONCURRENCY.
-    await closeBrowserSession(tracker.id).catch(() => {});
+    if (contexts.get(tracker.id) === slot) await closeBrowserSession(tracker.id);
   }
 }
 
@@ -1012,7 +1035,12 @@ export async function fetchRawHtmlWithBrowser(url: string, trackerId = '__detect
   };
   let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;
   try {
-    browser = await chromium.launch({ headless: true, proxy: playwrightProxy(trackerId, overrides) });
+    const proxy = playwrightProxy(trackerId, overrides);
+    if (proxy?.wireproxy && !/^https:\/\//i.test(url)) throw new WireGuardError('WireGuard · Chromium nécessite HTTPS');
+    browser = await chromium.launch({
+      headless: true, proxy,
+      ...(proxy?.wireproxy && { args: wireproxyArgs, executablePath: process.env.CHROMIUM_PATH || undefined }),
+    });
     const context = await browser.newContext(contextOptions);
     const page = await context.newPage();
     await page.goto(url, { waitUntil: 'commit', timeout: 45_000 });
@@ -1020,7 +1048,8 @@ export async function fetchRawHtmlWithBrowser(url: string, trackerId = '__detect
     await waitForAnubis(page).catch(() => {});
     await page.waitForLoadState('networkidle', { timeout: 8_000 }).catch(() => {});
     return await safeContent(page);
-  } catch {
+  } catch (error) {
+    if (error instanceof WireGuardError || overrides?.proxy?.wireproxy) throw new WireGuardError('WireGuard · lecture Chromium impossible');
     return '';
   } finally {
     await browser?.close().catch(() => {});
@@ -1028,15 +1057,14 @@ export async function fetchRawHtmlWithBrowser(url: string, trackerId = '__detect
 }
 
 export async function closeBrowserSessions(): Promise<void> {
-  await Promise.all([...contexts.values()].map(context => context.close().catch(() => {})));
-  contexts.clear();
+  await Promise.all([...contexts.keys()].map(closeBrowserSession));
 }
 
 export async function closeBrowserSession(trackerId: string): Promise<void> {
-  const context = contexts.get(trackerId);
-  if (!context) return;
+  const slot = contexts.get(trackerId);
+  if (!slot) return;
   contexts.delete(trackerId);
-  await context.close().catch(() => {});
+  await slot.ready.then(context => context.close()).catch(() => {});
 }
 
 /**

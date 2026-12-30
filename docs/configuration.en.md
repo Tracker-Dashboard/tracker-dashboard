@@ -122,9 +122,61 @@ Set **`METRICS_TOKEN`** on the main service and use it as a Bearer token in Prom
 
 ## Proxies
 
-Using a proxy is **optional**. Without an active proxy, trackers are contacted directly using the container's outgoing IP (the server's, or a VPN's if the container already uses a Gluetun-style Docker network). Enable a global proxy under **Settings → Proxies** to route every connection through it, and add overrides so that a given tracker uses another proxy or a direct connection.
+Using a proxy is **optional**. Without an active proxy, trackers are contacted directly using the container's outgoing IP (the server's, or a VPN's if the container already uses a Gluetun-style Docker network). Enable a global proxy under **Settings → Proxies** to route tracker connections through it, and add overrides so that a given tracker uses another proxy or a direct connection.
 
-Supported types: **HTTP**, **HTTPS**, **SOCKS4**, **SOCKS5** and **SSH**, both globally and as per-tracker overrides.
+Supported types: **HTTP**, **HTTPS**, **SOCKS4**, **SOCKS5**, **SSH** and **WireGuard (Wireproxy)**, both globally and as per-tracker overrides.
+
+### WireGuard (Wireproxy) on Linux
+
+This optional client runs as the dashboard user. It needs no container, sudo, TUN device, kernel module, system route or separate VPN service. Use a dedicated peer. **Running another client with the same private key can move the VPN session between the two machines.**
+
+1. From [windtf/wireproxy v1.1.3](https://github.com/windtf/wireproxy/releases/tag/v1.1.3) (tested version), choose the Linux archive for your CPU (`uname -m`). Compare `sha256sum wireproxy_linux_amd64.tar.gz` with the published checksum before extracting it. Adapt the filename for other architectures.
+2. Install the verified executable under your account and start the app from the repository root with Node 22.
+
+```sh
+umask 077
+mkdir -p "$HOME/.local/bin"
+tar -xzf wireproxy_linux_amd64.tar.gz wireproxy
+install -m 700 wireproxy "$HOME/.local/bin/wireproxy"
+export WIREPROXY_BIN="$HOME/.local/bin/wireproxy"
+"$WIREPROXY_BIN" -v
+test -x /usr/bin/setpriv && test -r /proc/net/tcp
+npm ci
+npm run build
+npm start
+```
+
+Set `WIREPROXY_BIN` in the service environment or use a trusted PATH with absolute directories. The executable must belong to you or root and deny group and other writes. The app never downloads it. Linux must allow outbound UDP, reading the child’s `/proc/<pid>/fd`, and `/usr/bin/setpriv` (util-linux) for parent-death cleanup. On a shared account keep the project private, configure admin access and use HTTPS or a trusted SSH port forward.
+
+3. In **Settings → Proxies**, select **WireGuard (Wireproxy)** globally or in an override and tick the relevant trackers. Import a client `.conf` or paste it. **Test** uses the pending profile, otherwise the saved one, and reads the exit IP over HTTPS from `api.ipify.org` (`api6.ipify.org` for IPv6-only profiles). Compare it with the address your provider assigned. Enable the route and save. An explicit **Direct** override still bypasses the global route.
+4. An empty editor preserves the saved profile. A new import replaces it on save. A failed test leaves the saved settings intact. Identical profiles share one process. To test changed settings with the same private key, first pause the affected visits and disable every route using that key. Do not start a second client.
+
+Guided setup uses the global proxy to detect the engine for a new URL and the existing accounts’ connection for a known URL. If those accounts use different routes and at least one uses WireGuard, the wizard skips the request and lets you choose the engine manually. Check the global proxy before testing the new account.
+
+**Redacted example**
+
+```ini
+[Interface]
+Address = 10.64.0.2/32, fd00::2/128
+PrivateKey = <PRIVATE_KEY>
+DNS = 10.64.0.1
+MTU = 1380
+
+[Peer]
+PublicKey = <PUBLIC_KEY>
+PresharedKey = <OPTIONAL_PRESHARED_KEY>
+Endpoint = vpn.example.org:51820
+AllowedIPs = 0.0.0.0/0, ::/0
+PersistentKeepalive = 25
+```
+
+One `[Interface]` and one `[Peer]`, up to 16 KiB. Use one address per family and literal DNS addresses reachable inside the VPN. The three key fields take 32 bytes encoded in base64. Omit optional `PresharedKey`, `MTU` or `PersistentKeepalive` when unused. Use a public hostname, IPv4 address or bracketed IPv6 address with a UDP port. Only default routes for IPv4 and/or IPv6 are supported. Each configured family needs its route. Split routes, duplicate fields, hooks, file references and extra sections are rejected. Only the VPN endpoint uses host DNS and the validated result is pinned at startup. Tracker names pass through CONNECT to Wireproxy’s userspace DNS. Missing tunnel DNS fails validation.
+
+The dashboard encrypts the normalized profile in SQLite using `config/observe.key`. Protect this key separately from database backups. If you lose the key, reimport each profile in any order. Requests that use an unreadable profile remain blocked. Both local listeners use authentication on `127.0.0.1`. The app checks child socket ownership before each CONNECT. An unavailable tunnel stops the request. The next request can restart a failed child after a delay of up to 30 seconds.
+
+**Scope.** Tracker login, manual and scheduled reads, APIs, checks, logos, guided detection and Usenet operations that use the global proxy are covered. Node uses CONNECT even for HTTP. Chromium supports HTTPS through the local browser runtime only. Install Chromium with Playwright or set `CHROMIUM_PATH` to an installed browser. Run `npm run start:browser` with `BROWSER_RUNTIME_HOST=127.0.0.1` and the same strong random `BROWSER_RUNTIME_TOKEN` (at least 32 characters) as the app. Keep the default `http://127.0.0.1:3001` or specify another loopback port with `BROWSER_RUNTIME_URL` and `BROWSER_RUNTIME_PORT`. Both processes need the updated code and the same network namespace. A failed relay check, old runtime or incompatible engine blocks the browser operation. Chromium uses a fresh profile for each visit. Use a saved session cookie if necessary. Plain HTTP browser navigation, CloakBrowser, FlareSolverr and TRAWL are unsupported. The curl-impersonate shortcut is skipped. Local integrations, notifications, links opened on your own device and other apps keep their usual networking. This is application routing only.
+
+**Manual Whatbox check.** Use a controlled HTTPS site without tracker credentials. Record `curl -fsS https://api.ipify.org` in a separate shell, compare **Test** with the dedicated IP and confirm the source address in your site logs. Try a manual and scheduled visit and a Direct override. During a slow proxied visit, identify the dashboard child with `ps -o pid,ppid,comm -u "$USER"` and send `kill -TERM <child-pid>` only to that child. Check for an error and zero direct retries in the site logs. Repeat after the backoff, check the dedicated IP again, then disable the last route and confirm the child exits. Repeat the shell check while the tunnel is active. If startup works but Test fails, check UDP access, peer registration, DNS, MTU and routes with the provider.
 
 ### SSH proxy
 

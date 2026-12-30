@@ -16,7 +16,8 @@ import {
   type ExtraFetchConfig,
   extraFetchList,
 } from './types.js';
-import { getProxyConfig, ensureProxyReady } from './proxy.js';
+import { buildProxyConfig, getProxyConfig, ensureProxyReady, resolveProxyForTracker, usesWireGuard, withTrackerProxy } from './proxy.js';
+import { WireGuardError } from './wireguard.js';
 import { closeAllSshTunnels } from './sshTunnel.js';
 import { curlImpersonateGet, CurlSession, fastFetchEnabled } from './curlImpersonate.js';
 import { buildCookieHeader } from './cookies.js';
@@ -808,15 +809,17 @@ function createSession(trackerId?: string): Session {
 }
 
 function getSession(trackerId: string): Session {
-  if (!sessions.has(trackerId)) {
+  const saved = sessions.get(trackerId);
+  if (!saved || (usesWireGuard(resolveProxyForTracker(trackerId)) &&
+      saved.client.defaults.httpsAgent !== getProxyConfig(trackerId).httpsAgent)) {
     sessions.set(trackerId, createSession(trackerId));
   }
   return sessions.get(trackerId)!;
 }
 
 export function invalidateSession(trackerId: string): void {
-  // Recrée une session propre (nouveau jar = plus de vieux cookies)
-  sessions.set(trackerId, createSession(trackerId));
+  // La prochaine collecte établira son tunnel avant de recréer le client.
+  sessions.delete(trackerId);
   closeBrowserSession(trackerId).catch(() => {});
 }
 
@@ -1178,12 +1181,14 @@ export function isMaintenancePage(html: string): boolean {
  * s'ajoute alors au résultat.
  */
 export async function pingTracker(tracker: TrackerConfig): Promise<SiteReachability> {
+  const proxy = resolveProxyForTracker(tracker.id);
+  if (usesWireGuard(proxy)) await ensureProxyReady(tracker.id);
   const url = tracker.baseUrl;
   const config = {
     timeout: 10_000,
     maxRedirects: 5,
     validateStatus: () => true,
-    ...getProxyConfig(tracker.id),
+    ...buildProxyConfig(proxy),
     headers: {
       'User-Agent': selectUserAgent(),
       'Accept': 'text/html,*/*;q=0.8',
@@ -1244,6 +1249,8 @@ function apiFailure(status: number, body: string): string {
 export async function fetchApiStats(tracker: TrackerConfig, apiKey: string, apiUser = ''): Promise<ApiReadResult> {
   const api = tracker.api;
   if (!api) return { ok: false, error: 'Pas de configuration API pour ce tracker' };
+  const proxy = resolveProxyForTracker(tracker.id);
+  if (usesWireGuard(proxy)) await ensureProxyReady(tracker.id);
   const url = resolveUrl(tracker.baseUrl, api.url);
   const isHtml = api.responseType === 'html';
   const secrets = { apiKey, apiUser };
@@ -1264,7 +1271,7 @@ export async function fetchApiStats(tracker: TrackerConfig, apiKey: string, apiU
       validateStatus: () => true,
       responseType: 'text',
       transformResponse: [(d: unknown) => d],
-      ...getProxyConfig(tracker.id),
+      ...buildProxyConfig(proxy),
       headers: { 'User-Agent': selectUserAgent(), ...headers },
     });
     status = res.status;
@@ -1276,7 +1283,8 @@ export async function fetchApiStats(tracker: TrackerConfig, apiKey: string, apiU
   }
 
   // Empreinte TLS Node refusée (Cloudflare) : nouvel essai via curl-impersonate.
-  if (status === 0 || ((status === 403 || status === 503) && isAntiBotPage(body))) {
+  if (!usesWireGuard(proxy) &&
+      (status === 0 || ((status === 403 || status === 503) && isAntiBotPage(body)))) {
     const curl = new CurlSession(tracker.id, tracker.curlBinary);
     try {
       const res = await curl.request(url, { headers, timeoutMs: 20_000 });
@@ -1378,6 +1386,25 @@ export async function fetchTracker(
   tracker: TrackerConfig,
   creds: { username: string; password: string },
   options: CollectionOptions = {},
+): Promise<TrackerStats> {
+  try {
+    return await withTrackerProxy(tracker.id, () => collectTracker(tracker, creds, options));
+  } catch (error) {
+    // Un échec avant la création de la session ne doit pas faire échouer
+    // tout le lot planifié, ni provoquer une sonde sans tunnel.
+    if (!(error instanceof WireGuardError)) throw error;
+    return {
+      id: tracker.id, name: tracker.name, trackerUrl: tracker.baseUrl,
+      status: 'error', error: error.message, fields: {},
+      lastUpdated: new Date().toISOString(), byteUnit: tracker.dashboard?.byteUnit ?? 'binary',
+    };
+  }
+}
+
+async function collectTracker(
+  tracker: TrackerConfig,
+  creds: { username: string; password: string },
+  options: CollectionOptions,
 ): Promise<TrackerStats> {
   tracker = resolveSeedpoolLogin(tracker, creds);
   if (!options.preview) options = { ...options, isCurrent: trackerInstanceGuard(tracker.id) };
@@ -1531,6 +1558,7 @@ async function fetchTrackerScrape(
   // Si la page est rendue côté serveur et la session valide -> stats directes.
   // Sinon (SPA, session morte, binaire absent) -> on retombe sur le navigateur.
   const tryCurlFastPath = async (): Promise<TrackerStats | null> => {
+    if (usesWireGuard(resolveProxyForTracker(tracker.id))) return null;
     if (!fastFetchEnabled()) return null;
     const cookie = buildCookieHeader(tracker);
     if (!cookie) return null;
@@ -1568,6 +1596,7 @@ async function fetchTrackerScrape(
   // Rejoue tout le flux (page CSRF -> POST -> stats) avec un jar de cookies. En cas
   // d'échec/binaire absent -> null, et la voie axios prouvée prend le relais.
   const attemptHttpViaCurl = async (): Promise<TrackerStats | null> => {
+    if (usesWireGuard(resolveProxyForTracker(tracker.id))) return null;
     if (!fastFetchEnabled()) { console.log(`  [${tracker.name}] curl: fast-fetch désactivé`); return null; }
     const cfg = tracker.login;
     // V3X accepte le login via son API Next.js, mais /activity reste rendu côté

@@ -2,7 +2,7 @@ import { execFile } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { resolveProxyForTracker, toSshConfig } from './proxy.js';
+import { resolveProxyForTracker, toSshConfig, usesWireGuard } from './proxy.js';
 import { getSshLocalEndpoint } from './sshTunnel.js';
 import { getJsonSetting } from './db.js';
 
@@ -44,6 +44,7 @@ export function resetCurlAvailability(): void {
 
 function curlProxyArg(trackerId: string): string | null {
   const p = resolveProxyForTracker(trackerId);
+  if (usesWireGuard(p)) throw new Error('WireGuard · curl-impersonate incompatible');
   if (!p.enabled || !p.host || !p.port) return null; // direct / désactivé
   if (p.type === 'ssh') {
     const ssh = toSshConfig(p);

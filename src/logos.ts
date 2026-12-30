@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import axios from 'axios';
 import * as cheerio from 'cheerio';
-import { getProxyConfig } from './proxy.js';
+import { getProxyConfig, ensureProxyReady, resolveProxyForTracker, usesWireGuard, withTrackerProxy } from './proxy.js';
 import { selectUserAgent } from './userAgent.js';
 
 // Cible minimale pour la récupération d'un logo : on n'a besoin que de l'id et de l'URL.
@@ -110,6 +110,14 @@ export async function fetchTrackerLogo(tracker: LogoTarget, force = false): Prom
   if (findExisting(LOGO_DIR, tracker.id)) return true;                  // logo manuel : on ne touche pas
   if (!force && findExisting(AUTO_DIR, tracker.id)) return true;        // déjà en cache : on saute
 
+  return withTrackerProxy(tracker.id, () => downloadTrackerLogo(tracker));
+}
+
+async function downloadTrackerLogo(tracker: LogoTarget) {
+  if (usesWireGuard(resolveProxyForTracker(tracker.id))) {
+    try { await ensureProxyReady(tracker.id); }
+    catch { return resolveLogoPath(tracker.id) !== null; }
+  }
   const base = tracker.baseUrl.replace(/\/+$/, '');
 
   // 1) Tentatives directes sur les chemins favicon courants (souvent servis sans auth).
