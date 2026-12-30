@@ -479,6 +479,25 @@ try {
       input.dispatchEvent(new ClipboardEvent('paste', { clipboardData, cancelable: true }));
     }, config);
     await card.locator('.wg-reset').waitFor();
+    // Une réponse tardive ne peut pas écraser un profil saisi entre-temps.
+    // Seule la section en cours d'enregistrement est verrouillée.
+    for (const global of [true, false]) {
+      const locks = await page.evaluate(async global => {
+        const original = window.fetch;
+        const response = Promise.withResolvers();
+        const disabled = () => ['#wg-global', '#proxy-overrides-list'].map(selector =>
+          document.querySelector(selector + ' input[type=file]').matches(':disabled'));
+        try {
+          window.fetch = () => response.promise;
+          const saving = global ? saveSettings() : saveProxyOverrides();
+          const during = disabled();
+          response.resolve(Response.json({ ok: false, error: 'fixture' }));
+          await saving;
+          return [during, disabled()];
+        } finally { window.fetch = original; }
+      }, global);
+      assert.deepEqual(locks, [[global, !global], [false, false]]);
+    }
     await card.locator('.wg-test').click();
     await card.locator('.wg-result').filter({ hasText: '2001:db8::42' }).waitFor();
     assert.ok(!(await page.content()).includes(privateKey));

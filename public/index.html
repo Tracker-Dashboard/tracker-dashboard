@@ -1688,6 +1688,8 @@
     @media (max-width: 700px) {
       .proxy-override-card.wg-card .row:first-child { grid-template-columns: 1fr; }
     }
+    .proxy-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
+    .proxy-fields:disabled { opacity: .7; }
     .proxy-form {
       display: grid;
       grid-template-columns: auto 1fr 1fr 1fr 1fr;
@@ -2413,7 +2415,8 @@
 <div class="content-area">
 <div id="proxy-panel">
   <div class="proxy-panel-inner">
-    <h2>🔀 Proxy</h2>
+    <h2 id="proxy-global-title">🔀 Proxy</h2>
+    <fieldset id="proxy-global-fields" class="proxy-fields" aria-labelledby="proxy-global-title">
     <div class="proxy-form">
       <label class="toggle-switch" title="Activer le proxy">
         <input type="checkbox" id="proxy-enabled" onchange="syncProxyToggle()">
@@ -2479,6 +2482,7 @@
       <button class="btn-test" onclick="testProxy()">Tester</button>
       <span id="proxy-test-result" role="status"></span>
     </div>
+    </fieldset>
 
     <!-- ── Moteur navigateur ────────────────────────────────────────────── -->
     <h2 style="margin-top:24px">Moteur navigateur</h2>
@@ -2539,7 +2543,7 @@
     </p>
 
     <!-- ── Overrides par tracker ────────────────────────────────────────── -->
-    <h2 style="margin-top:24px">Proxys spécifiques par tracker</h2>
+    <h2 id="proxy-overrides-title" style="margin-top:24px">Proxys spécifiques par tracker</h2>
     <p style="font-size:12px; color:var(--muted); margin-bottom:12px">
       Surcharge le proxy global pour les trackers cochés. Choisir Direct sans proxy permet à un tracker de sortir hors proxy global. Un tracker ne peut être couvert que par un seul override actif à la fois.
     </p>
@@ -2551,6 +2555,7 @@
       ou encore
       <a href="https://github.com/alpkeskin/rota" target="_blank" rel="noreferrer noopener">Rota</a>.
     </div>
+    <fieldset id="proxy-overrides-fields" class="proxy-fields" aria-labelledby="proxy-overrides-title">
     <div id="proxy-overrides-list"></div>
     <div class="proxy-actions" style="margin-top:12px">
       <button class="btn-test" onclick="addProxyOverride()">+ Ajouter un proxy</button>
@@ -2558,6 +2563,7 @@
       <button class="btn-save" onclick="saveProxyOverrides()">Enregistrer les overrides</button>
       <span id="proxy-overrides-result" role="status"></span>
     </div>
+    </fieldset>
   </div>
 </div>
 
@@ -8659,6 +8665,9 @@
   }
 
   async function saveSettings() {
+    const fields = document.getElementById('proxy-global-fields');
+    if (fields.disabled) return;
+    fields.disabled = true;
     const result = document.getElementById('proxy-test-result');
     proxyTests.delete(result);
     result.textContent = 'Enregistrement...';
@@ -8690,6 +8699,8 @@
     } catch(e) {
       result.style.color = 'var(--red)';
       result.textContent = '❌ Erreur : ' + tdT(e.message);
+    } finally {
+      fields.disabled = false;
     }
   }
 
@@ -8873,6 +8884,9 @@
   }
 
   async function saveProxyOverrides() {
+    const fields = document.getElementById('proxy-overrides-fields');
+    if (fields.disabled) return;
+    fields.disabled = true;
     const result = document.getElementById('proxy-overrides-result');
     result.style.color = 'var(--muted)';
     result.textContent = 'Enregistrement...';
@@ -8891,6 +8905,8 @@
     } catch(e) {
       result.style.color = 'var(--red)';
       result.textContent = '❌ ' + tdT(e.message);
+    } finally {
+      fields.disabled = false;
     }
   }
 
