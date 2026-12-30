@@ -9,7 +9,7 @@ import fs from 'node:fs';
 export type Source = {
   id: string;
   name: string;
-  type: 'prowlarr' | 'jackett' | 'qbit' | 'sab' | 'qui' | 'cross-seed' | 'enhanced';
+  type: 'prowlarr' | 'jackett' | 'qbit' | 'sab' | 'qui' | 'cross-seed' | 'enhanced' | 'autobrr';
   crossMarkers?: string;
   quiMarkers?: string;
   instanceIds?: number[];
@@ -90,6 +90,7 @@ export async function connect(s: Source, signal?: AbortSignal) {
       Referer: url + '/',
     };
     if (s.type === 'prowlarr' || s.type === 'qui') headers['X-Api-Key'] = secret;
+    if (s.type === 'autobrr') headers['X-API-Token'] = secret;
     if (s.type === 'cross-seed' && path.startsWith('/api/trpc/') && secret) {
       requireValid(/^[A-Za-z0-9._%~-]+$/.test(secret));
       headers.Cookie = 'cross-seed-session=' + secret;

@@ -326,6 +326,36 @@
 .obs .mappings {
   container-type: inline-size;
 }
+.obs .autobrr {
+  container-type: inline-size;
+}
+.obs .autobrr h4 {
+  font-size: 15px;
+  margin: 20px 0 10px;
+}
+.obs .autobrr .scroll + small {
+  display: block;
+  margin-top: 12px;
+}
+.obs .autobrr .metrics {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.obs .irc-channels :is(td, th):nth-child(-n+2) {
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 120px;
+}
+@container (max-width: 960px) {
+  .obs .autobrr .metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (max-width: 520px) {
+  .obs .autobrr .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .obs .mapping {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 175px 115px;

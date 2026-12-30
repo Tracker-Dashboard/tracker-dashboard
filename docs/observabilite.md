@@ -17,6 +17,7 @@ Ouvrir **Observabilité → Collecteurs** dans la session administrateur. Choisi
 | cross-seed | `http://cross-seed:2468` | session v7 facultative | 15 min |
 | Cross-Seed-Enhanced | `http://enhanced:2469` | service privé facultatif | 15 min |
 | qui | `http://qui:7476` | `crossSeed` · `read` | 15 min |
+| [autobrr](#autobrr) | `http://autobrr:7474` | clé API en lecture | 5 min |
 | SABnzbd | `http://sabnzbd:8080` | clé complète autorisant l’historique | 5 min |
 
 Si votre version de qBittorrent propose les clés API, sélectionnez **Clé API** et collez la clé seule, sans préfixe `Bearer`. Utilisez l’adresse de la WebUI. Le proxy doit transmettre l’en-tête `Authorization`. Les deux modules chiffrent la clé sur disque. Sauvegardez `config/observe.key` avec la base et protégez ces fichiers. L’import reprend le mode et les identifiants enregistrés. Testez le collecteur avant de l’activer.
@@ -82,6 +83,22 @@ Les alertes sont facultatives. Erreurs et latence nécessitent 20 appels sur la 
 [API Prowlarr](https://prowlarr.com/docs/api/) · [Historique Prowlarr](https://github.com/Prowlarr/Prowlarr/blob/develop/src/NzbDrone.Core/History/HistoryService.cs) · [Jackett](https://github.com/Jackett/Jackett/blob/master/src/Jackett.Server/Controllers/ResultsController.cs) · [WebUI qBittorrent](https://github.com/qbittorrent/qBittorrent/wiki/WebUI-API-%285.0%29) · [SABnzbd](https://sabnzbd.org/wiki/advanced/api).
 
 Le [comparateur de TrackerTools](https://github.com/MrDDream/TrackerTools/blob/main/js/compare.js) a inspiré cette fonctionnalité. Son README indique MIT. Ce module a été écrit indépendamment, sans reprise de code ni de ressources.
+
+## autobrr
+
+En HTTP, la clé `X-API-Token` circule en clair, même sur une adresse privée. Réservez HTTP à un réseau Docker ou local de confiance. Si le trafic en sort, utilisez HTTPS ou un tunnel chiffré. Cette précaution vaut aussi pour les autres collecteurs qui transmettent des identifiants.
+
+1. Dans **Settings > API keys** d’[autobrr](https://github.com/autobrr/autobrr/releases/tag/v1.94.0), créez une clé dédiée. Accordez `irc:read` pour les réseaux et canaux. Ajoutez `releases:read` pour les statistiques et `feeds:read` pour les flux. Laissez les droits d’écriture et d’exécution désactivés.
+2. Dans **Observabilité > Collecteurs**, choisissez **autobrr**. Saisissez l’URL interne de l’interface avec son éventuel préfixe, sans `/api`, puis collez la clé seule. Enregistrez, testez, puis activez la collecte. Un relevé partiel peut indiquer que la clé autorise uniquement l’IRC.
+3. Ouvrez **Observabilité > autobrr**. Pour suivre les appels qui passent par Prowlarr, configurez aussi son collecteur. L’ouverture de l’onglet ne déclenche aucune requête auprès des indexeurs.
+
+**Au dernier relevé**, `GET /api/irc` distingue la connexion au réseau et la surveillance de chaque canal. Les compteurs excluent les éléments désactivés. Une dernière annonce absente ou ancienne ne déclenche aucune alerte. Si les alertes locales sont activées, un réseau déconnecté ou dégradé, un canal actif sans surveillance ou une erreur IRC sont signalés. Le nombre d’erreurs d’une ligne inclut celles du réseau et du canal. Les erreurs du réseau figurent donc sur chaque canal.
+
+`GET /api/feeds` indique les derniers et prochains passages des flux RSS, Torznab et Newznab. Un passage peut entraîner plusieurs requêtes HTTP. `GET /api/release/stats` reprend les totaux de l’historique encore présent dans autobrr, toutes sources confondues. Une release peut déclencher plusieurs envois. Une acceptation ne garantit pas la fin du téléchargement.
+
+**Sur la période sélectionnée**, les requêtes proviennent des lignes d’historique que Prowlarr attribue à `autobrr`, toutes instances confondues. Elles sont déjà incluses dans Applications. Les accès directs et les annonces IRC en sont exclus. Sans Prowlarr, les relevés d’autobrr restent disponibles.
+
+Le journal présente les 100 derniers changements détectés entre deux relevés réussis. L’heure UTC indique le moment de la détection. Une interruption entre deux relevés peut passer inaperçue. Une déconnexion du réseau produit une seule entrée pour l’ensemble de ses canaux. La conservation suit celle des événements bruts. La clé passe par l’en-tête `X-API-Token`. Les noms des réseaux, canaux et flux sont conservés. Le collecteur ne lit pas les conversations et écarte les identifiants IRC, commandes d’invitation, URL des flux et textes des erreurs.
 
 ## Cross-seeding
 

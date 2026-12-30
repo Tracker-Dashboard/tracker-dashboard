@@ -17,6 +17,7 @@ Open **Observability → Collectors** as administrator. Enter a label, service t
 | cross-seed | `http://cross-seed:2468` | optional v7 session | 15 min |
 | Cross-Seed-Enhanced | `http://enhanced:2469` | optional private service | 15 min |
 | qui | `http://qui:7476` | `crossSeed` · `read` | 15 min |
+| [autobrr](#autobrr) | `http://autobrr:7474` | read-only API key | 5 min |
 | SABnzbd | `http://sabnzbd:8080` | full API key | 5 minutes |
 
 If your version of qBittorrent supports API keys, select **API key** and paste the key without the `Bearer` prefix. Use the WebUI address. Your proxy must forward the `Authorization` header. Both modules encrypt the key on disk. Back up `config/observe.key` with the database and protect both files. Import keeps the saved authentication method and credentials. Test the collector before enabling it.
@@ -78,6 +79,22 @@ An hourly purge defaults to 365 days for both windows. Compact event identities 
 Alerts are optional. Latency and errors require 20 calls over the past day. Other signals include blocks, stale collectors, repeated failures, traffic bursts, rare usage, 80% of comparison budget and redundancy across three samples of at least ten entries. Existing notification channels can receive a count when alerts change, at most hourly. Apprise can relay notifications to other destinations.
 
 [TrackerTools](https://github.com/MrDDream/TrackerTools/blob/main/js/compare.js) inspired the comparison view. Its README lists MIT. This implementation was written independently, with no copied code or assets. See the [API references](observabilite.md#références).
+
+## autobrr
+
+HTTP sends the `X-API-Token` key in cleartext even on a private address. Use HTTP only on a trusted Docker network or LAN. If traffic leaves that network, use HTTPS or an encrypted tunnel. This precaution also applies to other collectors that send credentials.
+
+1. In [autobrr](https://github.com/autobrr/autobrr/releases/tag/v1.94.0), open **Settings > API keys** and create a dedicated key. Grant `irc:read` for networks and channels. Add `releases:read` for statistics and `feeds:read` for feeds. Leave write and invoke permissions disabled.
+2. In **Observability > Collectors**, select **autobrr**. Enter the internal UI URL with any path prefix, without `/api`, and paste the key alone. Save, test, then enable collection. An IRC-only key can produce a partial snapshot.
+3. Open **Observability > autobrr**. To track calls through Prowlarr, also configure its collector. Opening this tab never queries your indexers.
+
+**At the last snapshot**, `GET /api/irc` reports network connectivity and monitoring for each channel separately. The counts exclude disabled networks and channels. An old or missing last announce never triggers an alert. When enabled, local alerts flag disconnected or degraded networks, enabled channels without monitoring, and IRC errors. Each row includes both network and channel errors, so network errors appear on every channel.
+
+`GET /api/feeds` shows the last and next runs for RSS, Torznab and Newznab feeds. One run may involve multiple HTTP requests. `GET /api/release/stats` shows totals from the history autobrr still retains across all sources. A single release may trigger several pushes. An approved push does not guarantee a completed download.
+
+**For the selected period**, the requests come from Prowlarr history entries attributed to `autobrr` across all instances. These calls already appear in Applications. Direct access and IRC announces are excluded. The autobrr snapshots work independently of Prowlarr.
+
+The log shows the latest 100 changes detected between successful snapshots. UTC timestamps indicate detection time. An interruption between polls can go unnoticed. A network disconnection produces a single entry for all of its channels. Raw event retention applies. The key travels in the `X-API-Token` header. The collector stores network, channel and feed names. It never requests conversations and discards IRC credentials, invite commands, feed URLs and error text.
 
 ## Cross-seeding
 

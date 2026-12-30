@@ -322,7 +322,7 @@ export function maskLocal<T>(data: T): T {
   const re = new RegExp('(?<![a-z0-9])(?:' + words.join('|') + ')(?![a-z0-9])', 'gi');
   // The client submits keys, targets and comparison entries verbatim. Only redact display text.
   const text = (value: string) => value.replace(re, (k) => labels.get(k.toLowerCase()) || k);
-  const fields = new Set(['name', 'host', 'label', 'tracker', 'title', 'collector', 'query', 'app', 'category']);
+  const fields = new Set(['name', 'channel', 'host', 'label', 'tracker', 'title', 'collector', 'query', 'app', 'category']);
   const lists = new Set(['alerts', 'aliases', 'tags', 'pausedIndexers']);
   return JSON.parse(JSON.stringify(data, (key, value) => {
     if (typeof value === 'string' && (!key || fields.has(key))) return text(value);
