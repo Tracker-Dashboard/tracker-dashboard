@@ -1,3 +1,4 @@
+import { wireproxyArgs } from './browserRuntimeApi.js';
 import { chromium } from 'playwright';
 import { readings, validateLayout, type RenderRequest } from './observe/rendered.js';
 export async function renderReadings({ host, layout, value, proxy }: RenderRequest) {
@@ -15,7 +16,7 @@ export async function renderReadings({ host, layout, value, proxy }: RenderReque
     headless: true,
     proxy: { server: proxy.server, username: proxy.username, password: proxy.password },
     executablePath: process.env.CHROMIUM_PATH || undefined,
-    args: ['--disable-background-networking', '--disable-quic', '--proxy-bypass-list=<-loopback>'],
+    args: proxy.wireproxy ? wireproxyArgs : ['--disable-background-networking', '--disable-quic', '--proxy-bypass-list=<-loopback>'],
   });
   try {
     const ctx = await browser.newContext({

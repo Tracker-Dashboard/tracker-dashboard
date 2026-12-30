@@ -26,7 +26,7 @@ import {
   closeBrowserSessions,
   type BrowserFetchOverrides,
 } from './browserFetcher.js';
-import { BROWSER_RUNTIME_API_VERSION, BrowserChallengeError } from './browserRuntimeApi.js';
+import { relayPassword, relayProof, BROWSER_RUNTIME_API_VERSION, BrowserChallengeError } from './browserRuntimeApi.js';
 
 const require = createRequire(import.meta.url);
 const PORT = Number(process.env.BROWSER_RUNTIME_PORT || 3001);
@@ -100,12 +100,31 @@ app.get('/version', async (_req, res) => {
   });
 });
 
-app.post('/readings',async(req,res)=>{
+// Cette vérification sans identifiants échoue aussi si le service tourne
+// dans un autre espace réseau, même avec un port identique sur son loopback.
+app.use('/wireproxy', async (req, res, next) => {
+  const proxy = req.path === '/fetch' ? req.body?.overrides?.proxy : req.body?.proxy;
+  try {
+    if (TOKEN.length < 32 || proxy?.wireproxy !== true || !/^http:\/\/127\.0\.0\.1:\d+$/.test(proxy.server)
+      || !/^[a-f0-9]{32}$/.test(proxy.username)) throw Error();
+    const password = relayPassword(TOKEN, proxy.username);
+    const check = await fetch(proxy.server, {
+      method: 'HEAD', redirect: 'error', signal: AbortSignal.timeout(2000),
+    });
+    if (check.status !== 204 || check.headers.get('x-wireproxy') !== relayProof(password)) throw Error();
+    proxy.password = password;
+    next();
+  } catch {
+    res.status(503).json({ ok: false });
+  }
+});
+
+app.post(['/readings', '/wireproxy/readings'],async(req,res)=>{
  try{res.json({ok:true,fields:await renderReadings(req.body)})}
  catch{res.status(422).json({ok:false,error:'Unavailable'})}
 });
 
-app.post('/fetch', async (req, res) => {
+app.post(['/fetch', '/wireproxy/fetch'], async (req, res) => {
   try {
     const { tracker, credentials, overrides } = req.body ?? {};
     if (!tracker || !credentials) return res.status(400).json({ ok: false, error: 'payload incomplet (tracker/credentials requis)' });
@@ -119,7 +138,7 @@ app.post('/fetch', async (req, res) => {
   }
 });
 
-app.post('/fetch-raw', async (req, res) => {
+app.post(['/fetch-raw', '/wireproxy/fetch-raw'], async (req, res) => {
   try {
     const { url, trackerId, proxy } = req.body ?? {};
     if (!url) return res.status(400).json({ ok: false, error: 'url requise' });
@@ -149,6 +168,6 @@ app.post('/close-all', async (_req, res) => {
   res.json({ ok: true });
 });
 
-app.listen(PORT, () => {
+app.listen({ port: PORT, host: process.env.BROWSER_RUNTIME_HOST }, () => {
   console.log(`[tracker-dashboard-browser] runtime navigateur en écoute sur le port ${PORT}${TOKEN ? ' (token actif)' : ''}`);
 });

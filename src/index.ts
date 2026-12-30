@@ -1,3 +1,4 @@
+import { closeWireproxies } from './wireproxy.js';
 import { start } from './server.js';
 import { migrateV3xCatalogAvailability } from './catalogMigrations.js';
 import { getJsonSetting } from './db.js';
@@ -38,4 +39,8 @@ function timestampLogs(): void {
 setServerLanguage(getJsonSetting<string>('ui_language', 'fr'));
 timestampLogs();
 migrateV3xCatalogAvailability();
+process.once('exit', closeWireproxies);
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.once(signal, () => process.exit(signal === 'SIGINT' ? 130 : 143));
+}
 start().catch(console.error);

@@ -4,7 +4,7 @@ import { collectKing } from './nzbking.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { jsonReadings, type JsonProfile } from './usenetJson.js';
 import type { Layout, Reading } from './rendered.js';
-import { collectReadings } from '../browserBackend.js';
+import { browserProxy, collectReadings } from '../browserBackend.js';
 import { webValues, type ProfileStats as Values } from './usenetProfile.js';
 export { webValues } from './usenetProfile.js';
 import axios from 'axios';
@@ -424,16 +424,12 @@ export async function collectAccount(site: Site, login: Login, client = axios) {
         result.readings = jsonReadings(site.json, response.data);
         return result;
       }
-      requireValid(site.layout && ['http', 'https'].includes(settings.type));
+      requireValid(site.layout && ['http', 'https', 'wireguard'].includes(settings.type));
       const fields = await collectReadings({
         host: site.host,
         layout: site.layout,
         value,
-        proxy: {
-          server: settings.type + '://' + settings.host + ':' + settings.port,
-          username: settings.username || undefined,
-          password: settings.password || undefined,
-        },
+        proxy: browserProxy(settings)!,
       });
       requireValid(
         Array.isArray(fields) &&

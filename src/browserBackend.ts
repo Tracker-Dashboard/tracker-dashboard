@@ -13,11 +13,13 @@
 // - L'image principale reste allégée : Playwright/Chromium/CloakBrowser vivent
 //   dans l'image tracker-dashboard-browser.
 
-import { resolveProxyForTracker, toSshConfig } from './proxy.js';
+import { wireproxyRelay } from './wireproxy.js';
+import { readWireGuard, WireGuardError } from './wireguard.js';
+import { resolveProxyForTracker, toSshConfig, usesWireGuard, type ProxySettings } from './proxy.js';
 import { getSshLocalEndpoint } from './sshTunnel.js';
 import { getTrackerCookie, getTrackerTotpSecret, getJsonSetting } from './db.js';
 import { type TrackerConfig } from './types.js';
-import { BROWSER_RUNTIME_API_VERSION, BrowserChallengeError, isLegacyBrowserChallenge } from './browserRuntimeApi.js';
+import { type BrowserProxy, BROWSER_RUNTIME_API_VERSION, BrowserChallengeError, isLegacyBrowserChallenge } from './browserRuntimeApi.js';
 
 export interface BrowserFetchResult {
   html: string;
@@ -45,7 +47,7 @@ export interface BrowserRuntimeStatus {
   cloakbrowser?: { available: boolean; version?: string };
 }
 
-type ProxyPayload = { server: string; username?: string; password?: string } | null;
+type ProxyPayload = BrowserProxy | null;
 
 const DEFAULT_RUNTIME_URL = 'http://127.0.0.1:3001';
 const RUNTIME_URL = (process.env.BROWSER_RUNTIME_URL || DEFAULT_RUNTIME_URL).replace(/\/+$/, '');
@@ -71,8 +73,13 @@ function runtimeHeaders(): Record<string, string> {
 // Résout le proxy au format Playwright pour le payload distant. Pour SSH, on pointe
 // vers le SOCKS local du tunnel établi par l'app principale ; son hôte doit être
 // joignable par le runtime (SSH_TUNNEL_ADVERTISE_HOST), sinon le proxy est omis.
-function resolveProxyPayload(trackerId: string): ProxyPayload {
-  const proxy = resolveProxyForTracker(trackerId);
+export function browserProxy(proxy: ProxySettings): ProxyPayload {
+  if (usesWireGuard(proxy)) {
+    if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(RUNTIME_URL) || RUNTIME_TOKEN.length < 32) {
+      throw new WireGuardError('WireGuard · runtime sur 127.0.0.1 et BROWSER_RUNTIME_TOKEN partagé (32 caractères minimum) requis');
+    }
+    return wireproxyRelay(readWireGuard(proxy.encryptedWireguard)).browser;
+  }
   if (!proxy.enabled || !proxy.host || !proxy.port) return null;
   if (proxy.type === 'ssh') {
     const ssh = toSshConfig(proxy);
@@ -93,7 +100,7 @@ function buildOverrides(tracker: TrackerConfig) {
     cookie: getTrackerCookie(tracker.id) || '',
     totpSecret: getTrackerTotpSecret(tracker.id) || '',
     engine: getJsonSetting('browser_engine', 'chromium' as string),
-    proxy: resolveProxyPayload(tracker.id),
+    proxy: browserProxy(resolveProxyForTracker(tracker.id)),
   };
 }
 
@@ -109,9 +116,15 @@ async function loadLocalBackend(): Promise<typeof import('./browserFetcher.js')>
 
 async function remotePost<T>(path: string, body: unknown, timeoutMs = 120_000): Promise<T> {
   const controller = new AbortController();
+  const payload = body as { overrides?: { proxy?: ProxyPayload }; proxy?: ProxyPayload };
+  const managed = payload?.overrides?.proxy?.wireproxy || payload?.proxy?.wireproxy;
+  // Une ancienne version du runtime doit répondre 404, jamais lancer son
+  // navigateur sans les contrôles du relais et de la résolution DNS.
+  const endpoint = managed ? '/wireproxy' + path : path;
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(`${RUNTIME_URL}${path}`, {
+    const response = await fetch(`${RUNTIME_URL}${endpoint}`, {
+      ...(managed && { redirect: 'error' as const }),
       method: 'POST',
       headers: runtimeHeaders(),
       body: JSON.stringify(body ?? {}),
@@ -119,8 +132,12 @@ async function remotePost<T>(path: string, body: unknown, timeoutMs = 120_000): 
     });
     const data = await response.json().catch(() => ({}));
     controller.signal.throwIfAborted();
+    if (managed && (!response.ok || typeof data?.ok !== 'boolean')) {
+      throw new WireGuardError('WireGuard · mettez à jour le runtime local et vérifiez le jeton et le réseau partagé');
+    }
     if (!response.ok || (data && data.ok === false)) {
       const message = data?.error || `runtime HTTP ${response.status}`;
+      if (managed && path === '/fetch-raw') throw new WireGuardError('WireGuard · lecture Chromium impossible');
       // Les versions précédentes du runtime n'envoyaient que le message.
       if (path === '/fetch' && (data?.challenge === true ||
           (data?.challenge === undefined && isLegacyBrowserChallenge(message)))) {
@@ -130,6 +147,7 @@ async function remotePost<T>(path: string, body: unknown, timeoutMs = 120_000): 
     }
     return data as T;
   } catch (error) {
+    if (managed && error instanceof TypeError) throw new WireGuardError('WireGuard · runtime local inaccessible');
     if (controller.signal.aborted) throw new Error('Délai dépassé pour le moteur navigateur');
     throw error;
   } finally {
@@ -175,10 +193,11 @@ export async function fetchRawHtmlWithBrowser(url: string, trackerId = '__detect
       const data = await remotePost<{ html: string }>('/fetch-raw', {
         url,
         trackerId,
-        proxy: resolveProxyPayload(trackerId),
+        proxy: browserProxy(resolveProxyForTracker(trackerId)),
       });
       return data.html || '';
-    } catch {
+    } catch (error) {
+      if (error instanceof WireGuardError) throw error;
       return '';
     }
   }

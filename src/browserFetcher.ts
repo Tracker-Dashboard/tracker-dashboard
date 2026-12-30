@@ -1,9 +1,10 @@
 import fs from 'fs';
 import path from 'path';
 import { chromium, errors, type BrowserContext, type Page } from 'playwright';
-import { BrowserChallengeError } from './browserRuntimeApi.js';
+import { BrowserChallengeError, type BrowserProxy, wireproxyArgs } from './browserRuntimeApi.js';
 import { observeTurnstile } from './turnstileDiagnostics.js';
-import { resolveProxyForTracker, toSshConfig } from './proxy.js';
+import { WireGuardError } from './wireguard.js';
+import { resolveProxyForTracker, toSshConfig, usesWireGuard } from './proxy.js';
 import { getSshLocalEndpoint } from './sshTunnel.js';
 import { selectUserAgent } from './userAgent.js';
 import { getTrackerCookie, getTrackerTotpSecret, getJsonSetting } from './db.js';
@@ -43,7 +44,7 @@ export interface BrowserFetchOverrides {
   cookie?: string;
   totpSecret?: string;
   engine?: string;
-  proxy?: { server: string; username?: string; password?: string } | null;
+  proxy?: BrowserProxy | null;
 }
 
 function cloakEnabled(overrides?: BrowserFetchOverrides): boolean {
@@ -132,11 +133,15 @@ function isAnubisChallenge(html: string): boolean {
     html.includes("Verification que vous n&#39;etes pas un robot");
 }
 
-function playwrightProxy(trackerId: string, overrides?: BrowserFetchOverrides): { server: string; username?: string; password?: string } | undefined {
+function playwrightProxy(trackerId: string, overrides?: BrowserFetchOverrides): BrowserProxy | undefined {
   // Runtime externe : le proxy est déjà résolu côté app principale (y compris le
   // socks du tunnel SSH), on l'utilise tel quel sans relire la DB ni le tunnel local.
-  if (overrides) return overrides.proxy ?? undefined;
+  if (overrides) {
+    if (overrides.proxy?.wireproxy && !overrides.proxy.password) throw new WireGuardError('WireGuard · relais non vérifié');
+    return overrides.proxy ?? undefined;
+  }
   const proxy = resolveProxyForTracker(trackerId);
+  if (usesWireGuard(proxy)) throw new WireGuardError('WireGuard · utilisez le runtime local avec Chromium');
   if (!proxy.enabled || !proxy.host || !proxy.port) return undefined;
   // Proxy SSH : on pointe vers le SOCKS5 local du tunnel (établi par ensureProxyReady
   // avant le fetch). Sans tunnel prêt, on sort sans proxy.
@@ -155,15 +160,20 @@ function playwrightProxy(trackerId: string, overrides?: BrowserFetchOverrides): 
 }
 
 async function getContext(tracker: TrackerConfig, overrides?: BrowserFetchOverrides): Promise<BrowserContext> {
+  const proxy = playwrightProxy(tracker.id, overrides);
+  if (proxy?.wireproxy && cloakEnabled(overrides)) throw new WireGuardError('WireGuard · utilisez le runtime local avec Chromium');
+  if (proxy?.wireproxy && !/^https:\/\//i.test(tracker.baseUrl)) throw new WireGuardError('WireGuard · Chromium nécessite HTTPS');
   const existing = contexts.get(tracker.id);
+  if (existing && proxy?.wireproxy) throw new WireGuardError('WireGuard · navigateur déjà occupé');
   if (existing) return existing;
 
   fs.mkdirSync(PROFILE_DIR, { recursive: true });
-  const userDataDir = path.join(PROFILE_DIR, tracker.id);
+  const userDataDir = proxy?.wireproxy ? '' : path.join(PROFILE_DIR, tracker.id);
   const launchOptions = {
     headless: true,
     userAgent: selectUserAgent(),
-    proxy: playwrightProxy(tracker.id, overrides),
+    proxy,
+    ...(proxy?.wireproxy && { args: wireproxyArgs, executablePath: process.env.CHROMIUM_PATH || undefined }),
     viewport: { width: 1365, height: 900 },
     locale: 'fr-FR',
   };
@@ -1012,7 +1022,12 @@ export async function fetchRawHtmlWithBrowser(url: string, trackerId = '__detect
   };
   let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;
   try {
-    browser = await chromium.launch({ headless: true, proxy: playwrightProxy(trackerId, overrides) });
+    const proxy = playwrightProxy(trackerId, overrides);
+    if (proxy?.wireproxy && !/^https:\/\//i.test(url)) throw new WireGuardError('WireGuard · Chromium nécessite HTTPS');
+    browser = await chromium.launch({
+      headless: true, proxy,
+      ...(proxy?.wireproxy && { args: wireproxyArgs, executablePath: process.env.CHROMIUM_PATH || undefined }),
+    });
     const context = await browser.newContext(contextOptions);
     const page = await context.newPage();
     await page.goto(url, { waitUntil: 'commit', timeout: 45_000 });
@@ -1020,7 +1035,8 @@ export async function fetchRawHtmlWithBrowser(url: string, trackerId = '__detect
     await waitForAnubis(page).catch(() => {});
     await page.waitForLoadState('networkidle', { timeout: 8_000 }).catch(() => {});
     return await safeContent(page);
-  } catch {
+  } catch (error) {
+    if (error instanceof WireGuardError || overrides?.proxy?.wireproxy) throw new WireGuardError('WireGuard · lecture Chromium impossible');
     return '';
   } finally {
     await browser?.close().catch(() => {});

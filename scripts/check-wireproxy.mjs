@@ -1,0 +1,359 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import fs from 'node:fs';
+import http from 'node:http';
+import https from 'node:https';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import tls from 'node:tls';
+import { setTimeout as delay } from 'node:timers/promises';
+import axios from 'axios';
+import express from 'express';
+import { chromium } from 'playwright';
+import { parseWireGuard, WireGuardError } from '../dist/wireguard.js';
+import { closeWireproxies } from '../dist/wireproxy.js';
+
+const key = () => randomBytes(32).toString('base64');
+const privateKey = key(), psk = key();
+const profile = [
+  '[Interface]', 'PrivateKey = ' + privateKey, 'Address = 10.1.1.2/32, fd00::2/128',
+  'DNS = 10.1.1.1, fd00::1', 'MTU = 1370 # comment', '[Peer]', 'PublicKey = ' + key(),
+  'PresharedKey = ' + psk, 'Endpoint = vpn.example.org:51820', 'AllowedIPs = 0.0.0.0/0, ::/0',
+  'PersistentKeepalive = 25',
+].join('\r\n');
+const parsed = parseWireGuard(profile);
+assert.ok(!parsed.canonical.includes('#') && parsed.canonical.includes('PresharedKey = ' + psk));
+assert.equal(parsed.id, parseWireGuard(parsed.canonical).id);
+for (const invalid of [
+  ...['[Peer]', '[http]', '[Socks5]', 'PostUp = id', 'PreDown = x', 'Include = file', 'WGConfig = file',
+    'AllowedIPs = 0.0.0.0/0', 'ListenPort = 1234', 'Unknown = x'].map(s => profile + '\n' + s),
+  ...['$KEY', '/private/key', 'broken', Buffer.alloc(32).toString('base64')].map(s => profile.replace(privateKey, s)),
+  ...['localhost', '127.0.0.1', '10.0.0.1', '[::1]', '[fc00::1]', '[::ffff:7f00:1]', '169.254.169.254',
+    'x@vpn.example.org', 'bad/a', '0x7f000001'].map(host => profile.replace('vpn.example.org', host)),
+  profile.replace('51820', '0'), profile.replace('51820', '65536'), profile.replace('1370', '8'),
+  profile.replace('= 25', '= -1'), profile.replace('/32', '/33'), profile.replace('DNS', 'Table'),
+  profile.replace('10.1.1.1, fd00::1', 'x.invalid'), profile.replace('10.1.1.2/32', '0.0.0.0/32'),
+  profile.replace('10.1.1.2/32', '::ffff:7f00:1/128'), profile.replace('0.0.0.0/0', '10.0.0.0/8'),
+  profile.replace('AllowedIPs', 'Other'), profile.replace('::/0', '::/129'), profile + '#'.repeat(16384),
+]) assert.throws(() => parseWireGuard(invalid), e => e instanceof WireGuardError && !e.message.includes(privateKey));
+
+if (process.platform !== 'linux') {
+  console.log('WireGuard parser OK · Linux runtime tests skipped');
+  process.exit(0);
+}
+
+const cwd = process.cwd();
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-wireguard-'));
+const servers = [];
+async function listen(server, port = 0) {
+  servers.push(server);
+  server.listen(port, '127.0.0.1');
+  await once(server, 'listening');
+  return server.address().port;
+}
+async function until(condition, message = 'timeout') {
+  for (let i = 0; i < 150; i++) {
+    if (await condition()) return;
+    await delay(25);
+  }
+  assert.fail(message);
+}
+const read = file => fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+const starts = () => read('starts').trim().split('\n').filter(Boolean).map(line => line.split(' ').map(Number));
+const stopped = pid => !fs.existsSync('/proc/' + pid);
+const mode = value => fs.writeFileSync('mode', value);
+const binary = path.join(dir, 'fake.mjs');
+const config = profile.replace('vpn.example.org', '[2606:4700:4700::1111]');
+const wg = { enabled: true, type: 'wireguard', wireguardConfig: config };
+const previousListen = express.application.listen;
+let db, runtime, browser;
+process.chdir(dir);
+try {
+  fs.writeFileSync(binary, '#!' + process.execPath + '\n' + fs.readFileSync(
+    path.join(cwd, 'scripts/fixtures/wireproxy.mjs'), 'utf8'), { mode: 0o700 });
+  const reserved = net.createServer();
+  const runtimePort = await listen(reserved);
+  await new Promise(resolve => reserved.close(resolve));
+  process.env.BROWSER_RUNTIME_URL = 'http://127.0.0.1:' + runtimePort;
+  process.env.BROWSER_RUNTIME_TOKEN = randomBytes(32).toString('hex');
+  process.env.WIREPROXY_BIN = 'relative/path';
+  process.env.TMPDIR = dir;
+  let direct = 0, forwarded = 0, logins = 0;
+  const target = await listen(net.createServer(socket => { direct++; socket.destroy(); }));
+  const baseUrl = 'http://127.0.0.1:' + target;
+  const fixture = (req, res) => {
+    forwarded++;
+    assert.equal(req.headers['proxy-authorization'], undefined);
+    if (req.url === '/login' && req.method === 'POST') logins++;
+    if (req.url === '/redirect') {
+      res.writeHead(302, { Location: baseUrl + '/done' });
+      return res.end();
+    }
+    res.setHeader('content-type', 'application/json');
+    res.end(JSON.stringify({ ip: '2001:db8::42', ratio: 42 }));
+  };
+  // Le test d'IP utilise son véritable chemin TLS sans sortir du poste.
+  execFileSync('openssl', ['req', '-new', '-x509', '-newkey', 'rsa:2048', '-nodes',
+    '-keyout', 'key.pem', '-out', 'cert.pem', '-days', '1', '-subj', '/CN=api.ipify.org',
+    '-addext', 'subjectAltName=DNS:api.ipify.org,DNS:api6.ipify.org,DNS:tracker.invalid'], { stdio: 'ignore' });
+  tls.setDefaultCACertificates([read('cert.pem')]);
+  const plain = await listen(http.createServer(fixture));
+  const secure = await listen(https.createServer({ cert: read('cert.pem'), key: read('key.pem') }, fixture));
+  fs.writeFileSync('ports', JSON.stringify({ plain, secure }));
+  axios.interceptors.request.use(request => {
+    if (request.url.includes('ipify.org')) {
+      assert.equal(request.proxy, false);
+      assert.ok(request.httpsAgent);
+    }
+    return request;
+  });
+  db = await import('../dist/db.js');
+  const proxy = await import('../dist/proxy.js');
+  const { fetchTracker, pingTracker, fetchApiStats } = await import('../dist/fetcher.js');
+  const backend = await import('../dist/browserBackend.js');
+  const { start } = await import('../dist/server.js');
+  let app;
+  const stop = Error('fixture');
+  express.application.listen = function () { app = this; throw stop; };
+  await assert.rejects(start(), error => error === stop);
+  express.application.listen = previousListen;
+  const origin = 'http://127.0.0.1:' + await listen(http.createServer(app));
+  const setup = await fetch(origin + '/api/auth/setup', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'test', password: 'fixture-only' }),
+  });
+  const cookie = setup.headers.get('set-cookie').split(';')[0];
+  const api = async (route, body) => {
+    const response = await fetch(origin + '/api/' + route, {
+      method: body ? 'POST' : 'GET', headers: { cookie, 'Content-Type': 'application/json' },
+      body: body && JSON.stringify(body),
+    });
+    const text = await response.text();
+    assert.ok(![privateKey, psk, '[Interface]', 'encryptedWireguard'].some(secret => text.includes(secret)));
+    return JSON.parse(text);
+  };
+  const save = payload => api('settings/proxy', payload);
+  const overrides = list => api('settings/proxy-overrides', { overrides: list });
+  const test = payload => api('proxy/test', { type: 'wireguard', ...payload });
+  const tracker = {
+    id: 'demo', name: 'Demo', enabled: true, baseUrl,
+    login: { url: '/login', method: 'POST', cookieOnly: true, body: {}, failurePatterns: [] },
+    fetch: { mode: 'http', url: '/redirect', responseType: 'json', fields: { ratio: { path: 'ratio', transform: 'number' } } },
+  };
+  db.saveTrackerConfig(tracker);
+  db.setTrackerCookie(tracker.id, 'sid=fixture');
+  assert.equal((await fetch(origin + '/api/settings/proxy')).status, 401);
+  for (const type of ['http', 'https', 'socks4', 'socks5']) {
+    assert.ok(proxy.buildProxyConfig({ type, enabled: true, host: 'proxy.invalid', port: '80' }).httpsAgent);
+  }
+  assert.equal(proxy.toSshConfig({ type: 'ssh', host: 'ssh.invalid', port: '22' }).port, 22);
+  assert.equal((await save(wg)).ok, true);
+  assert.ok((await api('settings/proxy')).hasWireguard);
+  const saved = proxy.loadProxySettings().encryptedWireguard;
+  assert.ok(saved && !JSON.stringify(proxy.loadProxySettings()).includes(privateKey));
+  assert.equal(fs.statSync('config/observe.key').mode & 0o777, 0o600);
+  assert.ok((await save({ enabled: true })).ok);
+  assert.equal((await save({ ...wg, wireguardConfig: config + '\nPostUp = something' })).ok, false);
+  assert.equal(proxy.loadProxySettings().encryptedWireguard, saved);
+  assert.throws(() => proxy.getProxyConfig('demo'), WireGuardError);
+  await assert.rejects(proxy.ensureProxyReady('demo'), /WIREPROXY_BIN/);
+  const manual = await api('refresh/demo', {});
+  assert.equal(manual.stat.status, 'error');
+  assert.match(manual.stat.error, /WIREPROXY_BIN/);
+  const preview = await api('trackers/test', { config: tracker, cookie: 'sid=fixture' });
+  assert.equal(preview.ok, false);
+  assert.match(preview.error, /WIREPROXY_BIN/);
+  assert.equal((await api('beta/trackers/demo/proxy-check')).ok, false);
+  assert.equal((await api('tracker-engines/detect', { baseUrl })).ok, false);
+  await assert.rejects(backend.fetchWithBrowser(tracker, {}), WireGuardError);
+  await assert.rejects(backend.fetchRawHtmlWithBrowser(baseUrl, 'demo'), WireGuardError);
+  assert.equal(direct, 0);
+
+  process.env.WIREPROXY_BIN = binary;
+  const change = () => ({ ...wg, wireguardConfig: config.replace(privateKey, key()) });
+  mode('exit');
+  assert.equal((await test(change())).ok, false);
+  assert.equal(starts().length, 2);
+  mode('collision');
+  let stolen = 0;
+  const collision = test(change());
+  await until(() => starts().length === 3);
+  const unrelated = net.createServer(socket => socket.on('data', data => { stolen += data.length; }));
+  await listen(unrelated, starts().at(-1)[1]);
+  assert.equal((await collision).ok, false);
+  assert.equal(stolen, 0);
+  unrelated.close();
+  mode('healthy');
+  const mark = starts().length;
+  await Promise.all(Array.from({ length: 10 }, () => proxy.ensureProxyReady('demo')));
+  assert.equal(starts().length, mark + 1);
+  const pid = starts().at(-1)[0];
+  const options = proxy.getProxyConfig('demo');
+  assert.equal(options.proxy, false);
+  assert.deepEqual(await test(), { ok: true, ip: '2001:db8::42' });
+  assert.equal(starts().length, mark + 1);
+  assert.equal((await test({ wireguardConfig: config.replace('1370', '1400') })).ok, false);
+  assert.equal((await axios.get('https://tracker.invalid/', options)).data.ratio, 42);
+  await axios.get('http://[fd00::42]/', options);
+  assert.ok(read('connections').includes('[fd00::42]:80'));
+  assert.ok((await pingTracker(tracker)).reachable);
+  assert.equal((await fetchTracker(tracker, { username: '', password: '' })).fields.ratio, 42);
+  const login = { ...tracker.login, cookieOnly: false, body: { username: '{{username}}' } };
+  const signedIn = await fetchTracker({ ...tracker, login }, { username: 'test', password: 'synthetic' });
+  assert.equal(signedIn.fields.ratio, 42);
+  assert.equal(logins, 1);
+  const apiTracker = { ...tracker, api: { url: '/stats', fields: { ratio: { path: 'ratio', transform: 'number' } } } };
+  assert.ok((await fetchApiStats(apiTracker, 'synthetic')).ok);
+  assert.ok((await api('beta/trackers/demo/proxy-check')).ok);
+  const other = { ...change(), id: 'other', label: 'other', trackers: ['demo'] };
+  assert.ok((await overrides([other])).ok);
+  await proxy.ensureProxyReady('demo');
+  assert.notEqual(proxy.getProxyConfig('demo').httpAgent, options.httpAgent);
+  const otherPid = starts().at(-1)[0];
+  const masked = (await api('settings/proxy-overrides')).overrides[0];
+  assert.ok(masked.hasWireguard);
+  assert.ok((await overrides([{ ...masked, label: 'renamed' }])).ok);
+  assert.ok((await test({ overrideId: 'other' })).ok);
+  assert.equal(starts().at(-1)[0], otherPid);
+  assert.ok((await overrides([{ ...other, wireguardConfig: config }])).ok);
+  await until(() => stopped(otherPid));
+  assert.ok((await save({ enabled: false })).ok);
+  assert.equal(proxy.getProxyConfig('demo').httpAgent, options.httpAgent);
+  assert.deepEqual(proxy.getProxyConfig('global'), {});
+  assert.ok((await save({ enabled: true })).ok);
+  assert.ok((await overrides([{ id: 'direct', type: 'direct', enabled: true, trackers: ['demo'] }])).ok);
+  assert.equal(proxy.resolveProxyForTracker('demo').type, 'direct');
+  assert.deepEqual(proxy.getProxyConfig('demo'), {});
+  assert.ok((await overrides([])).ok);
+
+  const v6 = change().wireguardConfig.replace('10.1.1.2/32, ', '').replace('10.1.1.1, ', '').replace('0.0.0.0/0, ', '');
+  assert.ok((await test({ wireguardConfig: v6 })).ok);
+  assert.ok(read('connections').includes('api6.ipify.org:443'));
+  mode('broken');
+  const unsaved = change();
+  assert.equal((await test(unsaved)).ok, false);
+  await until(() => stopped(starts().at(-1)[0]));
+  assert.equal(proxy.loadProxySettings().encryptedWireguard, saved);
+  assert.ok((await test()).ok);
+  const hanging = axios.get('http://hang.invalid/', { ...options, timeout: 5000 }).then(() => false, () => true);
+  await until(() => read('connections').includes('hang.invalid:80'));
+  process.kill(pid, 'SIGKILL');
+  assert.ok(await hanging);
+  await until(() => stopped(pid));
+  await assert.rejects(axios.get(baseUrl, options));
+  await assert.rejects(proxy.ensureProxyReady('demo'), WireGuardError);
+  await delay(550);
+  await proxy.ensureProxyReady('demo');
+  const brokenPid = starts().at(-1)[0];
+  assert.equal((await pingTracker(tracker)).reachable, false);
+  assert.equal((await fetchTracker(tracker, { username: '', password: '' })).status, 'error');
+  assert.equal((await api('beta/trackers/demo/proxy-check')).ok, false);
+  const { fetchWithSolver } = await import('../dist/flareSolverr.js');
+  for (const provider of ['trawl', 'flaresolverr']) {
+    await assert.rejects(fetchWithSolver(provider, tracker, {}, { baseUrl }), /WireGuard/);
+  }
+  const { curlImpersonateGet, CurlSession } = await import('../dist/curlImpersonate.js');
+  process.env.CURL_IMPERSONATE_BIN = process.execPath;
+  await assert.rejects(curlImpersonateGet('demo', baseUrl), /WireGuard/);
+  await assert.rejects(new CurlSession('demo').request(baseUrl), /WireGuard/);
+
+  const executablePath = [chromium.executablePath(), '/usr/bin/google-chrome', '/usr/bin/chromium'].find(p => fs.existsSync(p));
+  if (executablePath) {
+    runtime = spawn(process.execPath, ['--experimental-sqlite', path.join(cwd, 'dist/browserRuntime.js')], {
+      env: { ...process.env, BROWSER_RUNTIME_PORT: String(runtimePort), BROWSER_RUNTIME_HOST: '127.0.0.1',
+        CHROMIUM_PATH: executablePath }, stdio: 'ignore',
+    });
+    await until(() => fetch(process.env.BROWSER_RUNTIME_URL + '/health').then(r => r.ok, () => false), 'browser runtime');
+    // La cible loopback est volontaire. Le bypass implicite de Chromium serait une fuite.
+    const secureUrl = 'https://127.0.0.1:' + target;
+    const before = read('connections').length;
+    await assert.rejects(backend.fetchWithBrowser({ ...tracker, baseUrl: secureUrl }, {}));
+    await assert.rejects(backend.fetchRawHtmlWithBrowser(secureUrl, tracker.id));
+    assert.ok(read('connections').slice(before).includes('127.0.0.1:' + target), 'authenticated Chromium CONNECT');
+    const bad = await fetch(process.env.BROWSER_RUNTIME_URL + '/wireproxy/fetch-raw', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Browser-Runtime-Token': process.env.BROWSER_RUNTIME_TOKEN },
+      body: JSON.stringify({ url: secureUrl, proxy: { ...backend.browserProxy(proxy.loadProxySettings()), username: '0'.repeat(32) } }),
+    });
+    assert.equal(bad.status, 503);
+    console.log('WireGuard · Chromium, runtime and failed CONNECT OK');
+  }
+  assert.equal(direct, 0);
+  assert.ok(forwarded > 6);
+  mode('healthy');
+  process.kill(brokenPid, 'SIGKILL');
+  await until(() => stopped(brokenPid));
+  await until(() => proxy.ensureProxyReady('demo').then(() => true, () => false), 'restart after backoff');
+  assert.ok((await test()).ok);
+  const recovered = starts().at(-1)[0];
+  assert.ok((await save(change())).ok);
+  await until(() => stopped(recovered));
+  await proxy.ensureProxyReady('demo');
+  assert.ok((await test()).ok);
+  const replacement = starts().at(-1)[0];
+  await proxy.withTrackerProxy('demo', async () => {
+    assert.ok((await save({ enabled: false })).ok);
+    assert.throws(() => proxy.getProxyConfig('demo'), WireGuardError);
+  });
+  await until(() => stopped(replacement));
+  assert.ok((await overrides([other])).ok);
+  await proxy.ensureProxyReady('demo');
+  const standalone = starts().at(-1)[0];
+  assert.ok((await overrides([])).ok);
+  await until(() => stopped(standalone));
+  if (executablePath) {
+    browser = await chromium.launch({ executablePath });
+    const page = await browser.newPage({ locale: 'fr-FR', viewport: { width: 1360, height: 900 } });
+    page.setDefaultTimeout(7500);
+    await page.context().addCookies([{ name: cookie.split('=')[0], value: cookie.slice(cookie.indexOf('=') + 1), url: origin }]);
+    await page.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
+    await page.goto(origin + '/#/proxies', { waitUntil: 'networkidle' });
+    const panel = page.locator('#wg-global');
+    await panel.waitFor();
+    assert.match(await panel.locator('.wg-status').textContent(), /enregistré/);
+    await panel.locator('input[type=file]').setInputFiles({
+      name: 'client.conf', mimeType: 'text/plain', buffer: Buffer.from(config),
+    });
+    await panel.locator('.wg-reset').waitFor();
+    await page.locator('#proxy-enabled + .toggle-track').click();
+    await page.locator('[onclick="testProxy()"]').click();
+    await page.locator('#proxy-test-result').filter({ hasText: '2001:db8::42' }).waitFor();
+    await page.locator('[onclick="saveSettings()"]').click();
+    await panel.locator('.wg-reset').waitFor({ state: 'hidden' });
+    await page.locator('[onclick="addProxyOverride()"]').click();
+    const card = page.locator('.proxy-override-card').last();
+    await card.locator('select').selectOption('wireguard');
+    await card.locator('[data-field=label]').fill('VPN dédié');
+    await card.locator('[data-tid=demo]').check();
+    await card.locator('[data-field=enabled] + .toggle-track').click();
+    await card.locator('.wg-editor input[type=password]').evaluate((input, text) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text/plain', text);
+      input.dispatchEvent(new ClipboardEvent('paste', { clipboardData, cancelable: true }));
+    }, config);
+    await card.locator('.wg-reset').waitFor();
+    await card.locator('.wg-test').click();
+    await card.locator('.wg-result').filter({ hasText: '2001:db8::42' }).waitFor();
+    assert.ok(!(await page.content()).includes(privateKey));
+    await page.locator('[onclick="saveProxyOverrides()"]').click();
+    await card.locator('.wg-status').filter({ hasText: 'enregistré' }).waitFor();
+    assert.ok((await api('settings/proxy-overrides')).overrides[0].hasWireguard);
+    await page.setViewportSize({ width: 390, height: 840 });
+    assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await browser.close();
+    browser = undefined;
+  }
+  assert.equal(fs.readdirSync(dir).filter(name => name.startsWith('td-wireproxy-')).length, 0);
+  console.log('WireGuard · import, settings, tunnel lifecycle and fail-closed routing OK');
+} finally {
+  express.application.listen = previousListen;
+  closeWireproxies();
+  runtime?.kill();
+  await browser?.close();
+  for (const server of servers) { server.close(); server.closeAllConnections?.(); }
+  db?.getDb().close();
+  process.chdir(cwd);
+  fs.rmSync(dir, { recursive: true, force: true });
+}
