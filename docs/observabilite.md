@@ -86,6 +86,8 @@ Le [comparateur de TrackerTools](https://github.com/MrDDream/TrackerTools/blob/m
 
 ## autobrr
 
+En HTTP, la clé `X-API-Token` circule en clair, même sur une adresse privée. Réservez HTTP à un réseau Docker ou local de confiance. Si le trafic en sort, utilisez HTTPS ou un tunnel chiffré. Cette précaution vaut aussi pour les autres collecteurs qui transmettent des identifiants.
+
 1. Dans **Settings > API keys** d’[autobrr](https://github.com/autobrr/autobrr/releases/tag/v1.94.0), créez une clé dédiée. Accordez `irc:read` pour les réseaux et canaux. Ajoutez `releases:read` pour les statistiques et `feeds:read` pour les flux. Laissez les droits d’écriture et d’exécution désactivés.
 2. Dans **Observabilité > Collecteurs**, choisissez **autobrr**. Saisissez l’URL interne de l’interface avec son éventuel préfixe, sans `/api`, puis collez la clé seule. Enregistrez, testez, puis activez la collecte. Un relevé partiel peut indiquer que la clé autorise uniquement l’IRC.
 3. Ouvrez **Observabilité > autobrr**. Pour suivre les appels qui passent par Prowlarr, configurez aussi son collecteur. L’ouverture de l’onglet ne déclenche aucune requête auprès des indexeurs.

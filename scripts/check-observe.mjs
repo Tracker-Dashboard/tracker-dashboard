@@ -21,6 +21,18 @@ const pack = (events, catalog = []) => ({ events, catalog, state: {} });
 // Render the real applications panel without a browser or a live collector.
 {
   const ui = fs.readFileSync(path.join(cwd, 'public/observe.js'), 'utf8');
+  // The account panel can open before the first visit to Observability.
+  const accountBox = { querySelector: () => null };
+  const window = {};
+  vm.runInNewContext(ui, {
+    window, localStorage: { getItem: () => null }, tdLocale: () => 'fr',
+    document: { querySelector: (id) => id === '#obs-account' ? accountBox : { addEventListener() {} } },
+    fetch: async () => ({ ok: true, json: async () => ({
+      from: 0, rows: [{ at: 1, link: 'tracker', calls: 2 }], clients: [],
+    }) }),
+  });
+  await window.tdObserve.account('tracker');
+  assert.match(accountBox.innerHTML, /id="obs-account-link">Indexeurs/);
   const fixture = {
     from: 0,
     to: hour,
@@ -599,10 +611,22 @@ try {
     assert.equal(result().irc.length, 3);
     assert.equal(sql('SELECT count(*) n FROM obs_hours WHERE source=?').get(id).n, 0);
     const ui = fs.readFileSync(path.join(cwd, 'public/observe.js'), 'utf8');
-    const fixture = result();
     const app = history({ ...record, data: { userAgent: 'autobrr/v1.94.0 (linux/amd64)' } }).app;
-    fixture.rows = [{ at: now, app, calls: 8, searches: 3, rss: 4, grabs: 1, errors: 0 },
-      { at: now, app: 'Other', calls: 999 }, { at: now - 7 * day, app, calls: 998 }];
+    // Both directions of aliasing must leave request attribution intact.
+    for (const [name, alias] of [['autobrr', 'Private Indexer'], ['Other', 'autobrr']])
+      fs.writeFileSync(dir + '/' + name + '.json', JSON.stringify({
+        ...profile, host: name.toLowerCase() + '.invalid', name, alias,
+      }));
+    const bucket = Math.floor(now / hour) * hour;
+    const addCalls = sql("INSERT INTO obs_hours(bucket,source,idx,app,calls,searches,rss,grabs,errors) VALUES(?,'p','3',?,?,3,4,1,0)");
+    addCalls.run(bucket, app, 8);
+    addCalls.run(bucket, 'Other', 999);
+    addCalls.run(bucket - day, app, 998);
+    const fixture = await api('report', { from: bucket - 23 * hour, to: bucket + hour });
+    assert.equal(fixture.rows.find((r) => r.calls === 8).app, 'Private Indexer');
+    assert.equal(fixture.rows.find((r) => r.calls === 999).app, 'autobrr');
+    for (const name of ['autobrr', 'Other']) fs.unlinkSync(dir + '/' + name + '.json');
+    sql("DELETE FROM obs_hours WHERE source='p' AND idx='3'").run();
     for (const locale of ['en', 'fr']) {
       const html = vm.runInNewContext(
         ui.slice(0, ui.indexOf('  root.addEventListener(')) + 'data = fixture; return autobrrPanel(); })()',
@@ -613,6 +637,23 @@ try {
       assert.ok(html.includes('<td>8</td><td>3</td><td>4</td><td>1</td><td>0</td>'));
       assert.doesNotMatch(html, /<td>99[89]<|<IRC>/);
     }
+    // Names may look identical after redaction, even with opposite monitoring states.
+    irc.channels.push({ name: '#' + 'x'.repeat(35), enabled: true, monitoring: true },
+      { name: '#' + 'y'.repeat(35), enabled: true, monitoring: false });
+    assert.ok((await poll()).ok);
+    const redacted = snap().autobrr.networks[0].channels.slice(-2);
+    assert.equal(redacted[0].name, redacted[1].name);
+    assert.ok(redacted.every((ch) => !('key' in ch)));
+    irc.channels.reverse();
+    assert.ok((await poll()).ok);
+    assert.equal(result().irc.length, 3);
+    irc.channels[0].monitoring = true;
+    assert.ok((await poll()).ok);
+    assert.equal(result().irc.length, 4);
+    assert.equal(result().irc[0].previous, 'idle');
+    assert.equal(result().irc[0].state, 'monitoring');
+    irc.channels.reverse();
+    irc.channels.length = 2;
     assert.ok((await api('remove', { id, confirm: true, erase: true })).ok);
     assert.equal(result().irc.length, 0);
     const archived = await api('source', { ...source, enabled: true, secret });

@@ -1,5 +1,5 @@
 import { safe } from './compare.js';
-import { requireValid, type Client } from './transport.js';
+import { digest, requireValid, type Client } from './transport.js';
 
 // Keep an explicit allowlist. The IRC and feed APIs also return connection settings.
 function row(value: unknown): asserts value is Record<string, unknown> {
@@ -24,10 +24,14 @@ function timestamp(value: unknown) {
 }
 function channel(c: unknown) {
   row(c);
+  requireValid(typeof c.name === 'string' && c.name.trim());
+  const name = c.name.trim().split(/\s/)[0];
   const enabled = flag(c.enabled), monitoring = flag(c.monitoring);
   const errors = Array.isArray(c.connection_errors) ? c.connection_errors.length : 0;
   return {
-    name: label(c.name).split(/\s/)[0],
+    // Display redaction can give distinct channels the same label.
+    key: digest(name),
+    name: safe(name),
     state: !enabled ? 'disabled' : monitoring ? 'monitoring' : errors ? 'error' : 'idle',
     since: enabled && monitoring ? timestamp(c.monitoring_since) : undefined,
     last: timestamp(c.last_announce),
@@ -111,9 +115,9 @@ export function ircChanges(before: Snapshot | undefined, after: Snapshot) {
     if (old.state !== n.state)
       changes.push({ name: n.name, channel: '', previous: old.state, state: n.state });
     if (old.state === 'offline' || n.state === 'offline') continue;
-    const channels = new Map(old.channels.map((c) => [c.name, c.state]));
+    const channels = new Map(old.channels.map((c) => [c.key, c.state]));
     for (const c of n.channels) {
-      const was = channels.get(c.name);
+      const was = channels.get(c.key);
       if (was && was !== c.state && was !== 'disabled' && c.state !== 'disabled')
         changes.push({ name: n.name, channel: c.name, previous: was, state: c.state });
     }

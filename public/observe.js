@@ -83,7 +83,7 @@
     tr('Événements', 'Events'),
     tr('Collecteurs', 'Collectors'),
     'Cross-seeding',
-    ...(data.clients.some((c) => c.type === 'autobrr') || data.archived?.some((c) => c.type === 'autobrr') || data.irc?.length ? ['autobrr'] : []),
+    ...(data?.clients?.some((c) => c.type === 'autobrr') || data?.archived?.some((c) => c.type === 'autobrr') || data?.irc?.length ? ['autobrr'] : []),
   ];
   const unknown = () => tr('Inconnu', 'Unknown'),
     empty = () =>
@@ -909,7 +909,7 @@
 
   function autobrrPanel() {
     // Prowlarr identifies the application but cannot reliably distinguish its instances.
-    const calls = data.rows.filter((r) => r.at >= data.from && r.at < data.to && r.calls && /^autobrr$/i.test(app(r)));
+    const calls = data.rows.filter((r) => r.at >= data.from && r.at < data.to && r.calls && r.autobrrCall);
     const columns = ['calls', 'searches', 'rss', 'grabs', 'errors', 'latency'];
     const requests = panel(tr('Requêtes autobrr via Prowlarr · période sélectionnée', 'autobrr requests via Prowlarr · selected period'),
       (calls.length ? table(
@@ -1414,7 +1414,7 @@
     const fields = $('#source-form').elements;
     const engine = type === 'hydranos';
     const hints = {
-      autobrr: tr('URL de base et clé API avec irc:read. Ajoutez releases:read et feeds:read pour les envois et les flux. Prowlarr fournit les requêtes.', 'Base URL and API key with irc:read. Add releases:read and feeds:read for pushes and feeds. Prowlarr supplies requests.'),
+      autobrr: tr('Clé en lecture seule avec irc:read. Ajoutez releases:read et feeds:read pour les envois et les flux. En HTTP, la clé circule en clair. Préférez HTTPS.', 'Read-only key with irc:read. Add releases:read and feeds:read for pushes and feeds. HTTP sends the key in cleartext. Prefer HTTPS.'),
       prowlarr: tr('Recherches, RSS et grabs par application. Inutile d’ajouter Sonarr, Radarr ou Lidarr séparément.', 'Searches, RSS and grabs by application. No need to add Sonarr, Radarr or Lidarr separately.'),
       jackett: tr('Liste des indexeurs configurés. Jackett ne fournit pas l’historique des applications.', 'Configured indexers. Jackett does not provide application history.'),
       hydranos: tr('Une fiche par moteur. Ajoutez /api/engines/ puis l’identifiant exact du moteur à l’URL du serveur. Utilisez vos identifiants Hydranos.', 'Add one collector per engine. Append /api/engines/ and the exact engine ID to the server URL. Use your Hydranos credentials.'),

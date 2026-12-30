@@ -384,7 +384,7 @@ export function report(from: number, to: number, offset: number, filter: string)
     offset,
   );
   const clients = list.map(({ secret, user, ...s }) => {
-    const { live, ...state } = status(s.id);
+    const { live, autobrr, ...state } = status(s.id);
     const groups = new Map<string, any>();
     for (const x of live || []) {
       const key = JSON.stringify([x.idx, x.category, x.tags, x.origin]),
@@ -408,6 +408,12 @@ export function report(from: number, to: number, offset: number, filter: string)
       hook: s.type === 'cross-seed' && !!getJsonSetting('observe.hook.' + s.id, ''),
       secured: !!secret,
       ...state,
+      autobrr: autobrr && {
+        ...autobrr,
+        networks: autobrr.networks.map((n) => ({
+          ...n, channels: n.channels.map(({ key, ...channel }) => channel),
+        })),
+      },
       live: [...groups.values()].map(decorate),
     };
   });
@@ -431,7 +437,12 @@ export function report(from: number, to: number, offset: number, filter: string)
     catalog,
     accounts,
     options: o,
-    rows: rows.map(decorate),
+    // Classify before maskLocal replaces display names with local profile aliases.
+    rows: rows.map((row) => {
+      const item = decorate(row);
+      if (row.calls && /^autobrr$/i.test(String(row.app).trim())) item.autobrrCall = true;
+      return item;
+    }),
     events: recent.map((r) => decorate({ ...r, details: JSON.parse(String(r.details)) })),
     blocks: sql('SELECT * FROM obs_blocks WHERE until>? AND seen<? ORDER BY seen DESC')
       .all(from, to)

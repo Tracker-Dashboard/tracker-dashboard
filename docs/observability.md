@@ -82,6 +82,8 @@ Alerts are optional. Latency and errors require 20 calls over the past day. Othe
 
 ## autobrr
 
+HTTP sends the `X-API-Token` key in cleartext even on a private address. Use HTTP only on a trusted Docker network or LAN. If traffic leaves that network, use HTTPS or an encrypted tunnel. This precaution also applies to other collectors that send credentials.
+
 1. In [autobrr](https://github.com/autobrr/autobrr/releases/tag/v1.94.0), open **Settings > API keys** and create a dedicated key. Grant `irc:read` for networks and channels. Add `releases:read` for statistics and `feeds:read` for feeds. Leave write and invoke permissions disabled.
 2. In **Observability > Collectors**, select **autobrr**. Enter the internal UI URL with any path prefix, without `/api`, and paste the key alone. Save, test, then enable collection. An IRC-only key can produce a partial snapshot.
 3. Open **Observability > autobrr**. To track calls through Prowlarr, also configure its collector. Opening this tab never queries your indexers.
