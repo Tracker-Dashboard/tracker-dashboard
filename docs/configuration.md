@@ -150,6 +150,8 @@ Définissez `WIREPROXY_BIN` dans l’environnement du service ou utilisez un PAT
 3. Dans **Paramètres → Proxies**, choisissez **WireGuard (Wireproxy)** comme proxy global ou dans un override et cochez les trackers concernés. Importez ou collez le fichier client `.conf`. **Tester** utilise le nouveau profil, sinon le profil enregistré, et lit l’IP de sortie via HTTPS sur `api.ipify.org` (`api6.ipify.org` pour un profil IPv6 seul). Comparez-la à l’IP attribuée par le fournisseur. Activez la route et enregistrez. Un override **Direct sans proxy** conserve la priorité sur la route globale.
 4. Laisser le champ vide conserve le profil. Un nouvel import le remplace à l’enregistrement. Un test en échec laisse les réglages intacts. Les profils identiques partagent un processus. Pour tester une modification avec la même clé privée, suspendez d’abord les visites concernées et désactivez toutes les routes utilisant cette clé. Ne démarrez pas un second client.
 
+Pour détecter le moteur, l’assistant utilise le proxy global pour une nouvelle adresse et la connexion des comptes existants pour une adresse connue. Si les comptes utilisent des sorties différentes dont au moins une via WireGuard, l’assistant vous laisse choisir le moteur sans contacter le site. Vérifiez le proxy global avant de tester le nouveau compte.
+
 **Exemple anonymisé**
 
 ```ini

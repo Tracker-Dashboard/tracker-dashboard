@@ -4539,11 +4539,15 @@
         body: JSON.stringify({ baseUrl }),
       });
       const d = await r.json();
-      if (d.error) throw new Error(tdT(d.error));
+      if (d.error && !d.manualOnly) throw new Error(tdT(d.error));
       gdSuggestedEngine = d.engine || null;
       // pré-remplit le nom à partir du domaine
       try { const host = new URL(baseUrl).hostname.replace(/^www\./, ''); const base = host.split('.')[0]; document.getElementById('gd-name').value = base.charAt(0).toUpperCase() + base.slice(1); } catch {}
-      if (d.engine) {
+      if (d.manualOnly) {
+        gdSelectedEngine = gdPreset = null;
+        gdFlash('gd-engine-result', '');
+        document.getElementById('gd-engine-intro').textContent = tdT(d.error);
+      } else if (d.engine) {
         const lbl = (gdEngines.find(e => e.id === d.engine) || {}).label || d.engine;
         gdFlash('gd-detect-result', `Détecté : ${lbl}`, 'var(--green)');
         document.getElementById('gd-engine-intro').textContent = `On a reconnu « ${lbl} » (mis en avant ci-dessous). Confirme, ou choisis-en un autre si ce n'est pas ça.`;

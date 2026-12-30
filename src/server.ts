@@ -3437,18 +3437,33 @@ export async function start(): Promise<void> {
   // en repli si le HTTP échoue ou ne suffit pas (JS/Cloudflare). Fallback déclaratif
   // côté client si on ne détecte rien. Best-effort, ne persiste rien.
   app.post('/api/tracker-engines/detect', async (req, res) => {
-    let baseUrl = String(req.body?.baseUrl ?? '').trim();
-    if (!/^https?:\/\//i.test(baseUrl)) {
+    const baseUrl = String(req.body?.baseUrl ?? '').trim().replace(/\/+$/, '');
+    const site = (value: string) => {
+      const url = URL.parse(value);
+      return url && url.origin + url.pathname.replace(/\/+$/, '');
+    };
+    const target = site(baseUrl);
+    if (!target || !/^https?:\/\//i.test(baseUrl)) {
       return res.status(400).json({ ok: false, error: 'URL invalide : commence par http:// ou https://' });
     }
-    baseUrl = baseUrl.replace(/\/+$/, '');
 
-    // L'assistant n'a pas encore d'identifiant pour un nouveau tracker.
-    // Pour un site connu, conserver sa route même pendant la détection.
-    const trackerId = normalizeTrackerConfigs().find(t => t.baseUrl.replace(/\/+$/, '') === baseUrl)?.id ?? '__detect__';
+    const matches = loadRawTrackerConfigsFromDb().filter(t => site(t.baseUrl) === target);
+    const trackerId = matches[0]?.id ?? '__detect__';
     const proxy = resolveProxyForTracker(trackerId);
     let route;
     try {
+      // L'assistant ne connaît que l'URL. Ne jamais choisir une sortie WireGuard
+      // selon l'ordre des comptes. Un même profil peut être chiffré plusieurs fois.
+      if (matches.length > 1) {
+        const routes = new Set(matches.map(({ id }) => {
+          const accountProxy = resolveProxyForTracker(id);
+          return usesWireGuard(accountProxy) ? readWireGuard(accountProxy.encryptedWireguard).id : null;
+        }));
+        if (routes.size > 1) return res.json({
+          ok: false, manualOnly: true,
+          error: 'Les comptes de ce site utilisent des connexions différentes. Le site n’a pas été contacté. Choisis le moteur manuellement et vérifie le proxy global avant de tester ce nouveau compte.',
+        });
+      }
       await ensureProxyReady(trackerId);
       route = buildProxyConfig(proxy);
     } catch (error) {
@@ -3630,7 +3645,7 @@ export async function start(): Promise<void> {
       } = req.body as ProxySettings;
       const current = loadProxySettings();
       const updated: ProxySettings = {
-        enabled: enabled === undefined ? current.enabled : Boolean(enabled),
+        enabled: Boolean(enabled),
         type:     type     ?? current.type,
         host:     host     ?? current.host,
         port:     port     ?? current.port,
@@ -3641,6 +3656,7 @@ export async function start(): Promise<void> {
         passphrase: passphrase === '••••••••' ? current.passphrase : (passphrase ?? current.passphrase),
       };
       if (updated.type === 'wireguard') {
+        if (enabled === undefined) updated.enabled = current.enabled;
         updated.encryptedWireguard = importWireGuard(req.body.wireguardConfig, current.encryptedWireguard);
         updated.host = updated.port = updated.username = updated.password = '';
         updated.privateKey = updated.passphrase = '';

@@ -151,6 +151,8 @@ Set `WIREPROXY_BIN` in the service environment or use a trusted PATH with absolu
 3. In **Settings → Proxies**, select **WireGuard (Wireproxy)** globally or in an override and tick the relevant trackers. Import a client `.conf` or paste it. **Test** uses the pending profile, otherwise the saved one, and reads the exit IP over HTTPS from `api.ipify.org` (`api6.ipify.org` for IPv6-only profiles). Compare it with the address your provider assigned. Enable the route and save. An explicit **Direct** override still bypasses the global route.
 4. An empty editor preserves the saved profile. A new import replaces it on save. A failed test leaves the saved settings intact. Identical profiles share one process. To test changed settings with the same private key, first pause the affected visits and disable every route using that key. Do not start a second client.
 
+Guided setup uses the global proxy to detect the engine for a new URL and the existing accounts’ connection for a known URL. If those accounts use different routes and at least one uses WireGuard, the wizard skips the request and lets you choose the engine manually. Check the global proxy before testing the new account.
+
 **Redacted example**
 
 ```ini

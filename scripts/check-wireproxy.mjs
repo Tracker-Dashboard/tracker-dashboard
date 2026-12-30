@@ -87,6 +87,7 @@ try {
   const fixture = (req, res) => {
     forwarded++;
     assert.equal(req.headers['proxy-authorization'], undefined);
+    if (req.method === 'GET' && req.url.endsWith('/login')) return res.end('<form class="auth-form__form"></form>');
     if (req.url === '/login' && req.method === 'POST') logins++;
     if (req.url === '/redirect') {
       res.writeHead(302, { Location: baseUrl + '/done' });
@@ -138,6 +139,7 @@ try {
   const save = payload => api('settings/proxy', payload);
   const overrides = list => api('settings/proxy-overrides', { overrides: list });
   const test = payload => api('proxy/test', { type: 'wireguard', ...payload });
+  const detect = (url = baseUrl) => api('tracker-engines/detect', { baseUrl: url });
   const tracker = {
     id: 'demo', name: 'Demo', enabled: true, baseUrl,
     login: { url: '/login', method: 'POST', cookieOnly: true, body: {}, failurePatterns: [] },
@@ -150,11 +152,19 @@ try {
     assert.ok(proxy.buildProxyConfig({ type, enabled: true, host: 'proxy.invalid', port: '80' }).httpsAgent);
   }
   assert.equal(proxy.toSshConfig({ type: 'ssh', host: 'ssh.invalid', port: '22' }).port, 22);
+  for (const type of ['http', 'https', 'socks4', 'socks5', 'ssh']) {
+    assert.ok((await save({ type, enabled: true, host: 'proxy.invalid', port: '1080' })).ok);
+    assert.equal((await api('settings/proxy')).enabled, true, type);
+    assert.ok((await save({ port: '1081' })).ok);
+    assert.equal((await api('settings/proxy')).enabled, false, type);
+  }
   assert.equal((await save(wg)).ok, true);
   assert.ok((await api('settings/proxy')).hasWireguard);
   const saved = proxy.loadProxySettings().encryptedWireguard;
   assert.ok(saved && !JSON.stringify(proxy.loadProxySettings()).includes(privateKey));
   assert.equal(fs.statSync('config/observe.key').mode & 0o777, 0o600);
+  assert.ok((await save({ type: 'wireguard' })).ok);
+  assert.equal((await api('settings/proxy')).enabled, true);
   assert.ok((await save({ enabled: true })).ok);
   assert.equal((await save({ ...wg, wireguardConfig: config + '\nPostUp = something' })).ok, false);
   assert.equal(proxy.loadProxySettings().encryptedWireguard, saved);
@@ -167,7 +177,7 @@ try {
   assert.equal(preview.ok, false);
   assert.match(preview.error, /WIREPROXY_BIN/);
   assert.equal((await api('beta/trackers/demo/proxy-check')).ok, false);
-  assert.equal((await api('tracker-engines/detect', { baseUrl })).ok, false);
+  assert.equal((await detect()).ok, false);
   await assert.rejects(backend.fetchWithBrowser(tracker, {}), WireGuardError);
   await assert.rejects(backend.fetchRawHtmlWithBrowser(baseUrl, 'demo'), WireGuardError);
   assert.equal(direct, 0);
@@ -221,12 +231,31 @@ try {
   assert.ok((await overrides([{ ...other, wireguardConfig: config }])).ok);
   await until(() => stopped(otherPid));
   assert.ok((await save({ enabled: false })).ok);
+  assert.ok((await save({})).ok);
+  assert.equal((await api('settings/proxy')).enabled, false);
   assert.equal(proxy.getProxyConfig('demo').httpAgent, options.httpAgent);
   assert.deepEqual(proxy.getProxyConfig('global'), {});
+  assert.equal((await detect()).engine, 'unit3d'); // seule la surcharge est active
   assert.ok((await save({ enabled: true })).ok);
-  assert.ok((await overrides([{ id: 'direct', type: 'direct', enabled: true, trackers: ['demo'] }])).ok);
+  const bypass = { id: 'direct', type: 'direct', enabled: true, trackers: ['demo'] };
+  assert.ok((await overrides([bypass])).ok);
   assert.equal(proxy.resolveProxyForTracker('demo').type, 'direct');
   assert.deepEqual(proxy.getProxyConfig('demo'), {});
+  assert.equal((await detect(baseUrl + '/new')).engine, 'unit3d'); // site inconnu, proxy global
+
+  // Même URL, routes différentes : aucun contact, quel que soit l'ordre des comptes.
+  const duplicate = { ...tracker, id: 'duplicate', name: 'Z', baseUrl: baseUrl + '/' };
+  db.saveTrackerConfig(duplicate);
+  const beforeDetection = [direct, forwarded, starts().length];
+  assert.ok((await detect()).manualOnly);
+  db.saveTrackerConfig({ ...duplicate, name: 'A' });
+  assert.ok((await detect(baseUrl.toUpperCase())).manualOnly);
+  assert.ok((await overrides([other])).ok);
+  assert.ok((await detect()).manualOnly); // deux profils WireGuard distincts
+  assert.deepEqual([direct, forwarded, starts().length], beforeDetection);
+  assert.ok((await overrides([{ ...other, wireguardConfig: config }])).ok);
+  assert.equal((await detect()).engine, 'unit3d'); // même profil chiffré deux fois
+  db.deleteTrackerConfig(duplicate.id);
   assert.ok((await overrides([])).ok);
 
   const v6 = change().wireguardConfig.replace('10.1.1.2/32, ', '').replace('10.1.1.1, ', '').replace('0.0.0.0/0, ', '');
@@ -363,6 +392,17 @@ try {
     assert.ok((await api('settings/proxy-overrides')).overrides[0].hasWireguard);
     await page.setViewportSize({ width: 390, height: 840 });
     assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    db.saveTrackerConfig(duplicate);
+    assert.ok((await overrides([bypass])).ok);
+    const beforeWizard = [direct, forwarded];
+    await page.evaluate(() => openGuidedTrackerForm());
+    await page.locator('#gd-baseurl').fill(baseUrl);
+    await page.locator('[onclick="gdDetect(this)"]').click();
+    await page.locator('#gd-engine-intro').filter({ hasText: 'manuellement' }).waitFor();
+    await page.locator('#gd-engine-list [data-engine=unit3d]').click();
+    await page.locator('[onclick="gdPickEngineContinue()"]').click();
+    await page.locator('#gd-name').waitFor();
+    assert.deepEqual([direct, forwarded], beforeWizard);
     await browser.close();
     browser = undefined;
   }

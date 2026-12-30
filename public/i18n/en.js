@@ -454,6 +454,7 @@
     "Analyse…": "Analysing…",
     "Lecture du site en cours (cela peut prendre quelques secondes)…": "Reading the site (this can take a few seconds)…",
     "Site lu, mais moteur non reconnu — choisis-le manuellement.": "Site read, but engine not recognised — pick it manually.",
+    "Les comptes de ce site utilisent des connexions différentes. Le site n’a pas été contacté. Choisis le moteur manuellement et vérifie le proxy global avant de tester ce nouveau compte.": "Accounts on this site use different connections. The site was not contacted. Choose the engine manually and check the global proxy before testing this new account.",
     "On n'a pas pu reconnaître le moteur automatiquement. Choisis-le dans la liste (les indices t'aident).": "We could not recognise the engine automatically. Pick it from the list (the hints help).",
     "Site injoignable (Cloudflare/proxy ?) — choix manuel.": "Site unreachable (Cloudflare/proxy?) — manual choice.",
     "Le site n'a pas pu être lu (protection anti-bot ou proxy requis). Choisis ton moteur manuellement.": "The site could not be read (anti-bot protection or proxy required). Pick your engine manually.",
