@@ -43,6 +43,7 @@ A check mark means Tracker Dashboard offers API key support for statistics, incl
 | [KuFirc](https://kufirc.com) | Gazelle |  |
 | [Les Rescapés de Ygg](https://lesrescapesdeygg.org) | Dédié / Custom |  |
 | [LeSaloon v2](https://lesaloonv2-0.net) | Dédié / Custom |  |
+| [LeSaloon v3](https://lsv3.net) | Dédié / Custom |  |
 | [LST](https://lst.gg) | UNIT3D | ✓ |
 | [MAM](https://www.myanonamouse.net) | Dédié / Custom |  |
 | [Memphis](https://memphis.fit) | Dédié / Custom |  |

@@ -1,0 +1,55 @@
+{
+  "id": "lesaloon-v3",
+  "name": "LeSaloon v3",
+  "baseUrl": "https://lsv3.net",
+  "enabled": false,
+  "login": {
+    "url": "login",
+    "body": {},
+    "cookieOnly": true,
+    "failurePatterns": [
+      "name=\"password\"",
+      "name='password'",
+      "id=\"sl-toggle-password\""
+    ],
+    "cookieInstructions": "Connectez-vous à lsv3.net dans votre navigateur, puis collez le cookie de session dans ce champ et enregistrez-le. Gardez-le privé et renouvelez-le à l’expiration de la session."
+  },
+  "fetch": {
+    "url": "/",
+    "mode": "browser",
+    "responseType": "html",
+    "fields": {
+      "uploadedBytes": {
+        "regex": "<span\\b[^>]*\\sclass=[\"'](?:[^\"']*\\s)?sl-stat__k(?:\\s[^\"']*)?[\"'][^>]*>\\s*Upload\\s*</span>\\s*<span\\b[^>]*\\sclass=[\"'](?:[^\"']*\\s)?sl-stat__v\\b[^\"']*[\"'][^>]*>\\s*(?<value>\\d(?:[\\d.,\\s]|&nbsp;|&#160;|&#x[aA]0;)*(?:[KMGTPE]i?B|B))\\s*</span>",
+        "transform": "bytes"
+      },
+      "downloadedBytes": {
+        "regex": "<span\\b[^>]*\\sclass=[\"'](?:[^\"']*\\s)?sl-stat__k(?:\\s[^\"']*)?[\"'][^>]*>\\s*Download\\s*</span>\\s*<span\\b[^>]*\\sclass=[\"'](?:[^\"']*\\s)?sl-stat__v\\b[^\"']*[\"'][^>]*>\\s*(?<value>\\d(?:[\\d.,\\s]|&nbsp;|&#160;|&#x[aA]0;)*(?:[KMGTPE]i?B|B))\\s*</span>",
+        "transform": "bytes"
+      },
+      "ratio": {
+        "regex": "<span\\b[^>]*\\sclass=[\"'](?:[^\"']*\\s)?sl-stat__k(?:\\s[^\"']*)?[\"'][^>]*>\\s*Ratio\\s*</span>\\s*<span\\b[^>]*\\sclass=[\"'](?:[^\"']*\\s)?sl-stat__v\\b[^\"']*[\"'][^>]*>\\s*(?<value>\\d+(?:[.,]\\d+)*|∞)\\s*</span>",
+        "transform": "number"
+      },
+      "bufferBytes": {
+        "regex": "<span\\b[^>]*\\sclass=[\"'](?:[^\"']*\\s)?sl-stat__k(?:\\s[^\"']*)?[\"'][^>]*>\\s*Buffer\\s*</span>\\s*<span\\b[^>]*\\sclass=[\"'](?:[^\"']*\\s)?sl-stat__v\\b[^\"']*[\"'][^>]*>\\s*(?<value>\\d(?:[\\d.,\\s]|&nbsp;|&#160;|&#x[aA]0;)*(?:[KMGTPE]i?B|B))\\s*</span>",
+        "transform": "bytes"
+      },
+      "seeding": {
+        "regex": "<span\\b[^>]*\\sclass=[\"'](?:[^\"']*\\s)?sl-stat__k(?:\\s[^\"']*)?[\"'][^>]*>\\s*Seed\\s*</span>\\s*<span\\b[^>]*\\sclass=[\"'](?:[^\"']*\\s)?sl-stat__v\\b[^\"']*[\"'][^>]*>\\s*(?<value>\\d+(?:(?:\\s|&nbsp;|&#160;|&#x[aA]0;)\\d{3})*)\\s*</span>",
+        "transform": "integer"
+      },
+      "leeching": {
+        "regex": "<span\\b[^>]*\\sclass=[\"'](?:[^\"']*\\s)?sl-stat__k(?:\\s[^\"']*)?[\"'][^>]*>\\s*Leech\\s*</span>\\s*<span\\b[^>]*\\sclass=[\"'](?:[^\"']*\\s)?sl-stat__v\\b[^\"']*[\"'][^>]*>\\s*(?<value>\\d+(?:(?:\\s|&nbsp;|&#160;|&#x[aA]0;)\\d{3})*)\\s*</span>",
+        "transform": "integer"
+      },
+      "seedBonus": {
+        "regex": "\\bOr(?:\\s|&nbsp;|&#160;|&#x[aA]0;)+<b\\b[^>]*\\sclass=[\"']sl-gold[\"'][^>]*>\\s*(?<value>\\d(?:[\\d\\s]|&nbsp;|&#160;|&#x[aA]0;)*?)\\s*</b>",
+        "transform": "string"
+      }
+    }
+  },
+  "dashboard": {
+    "byteUnit": "binary"
+  }
+}

@@ -12,6 +12,7 @@ Track your ratio, buffer, bonus points and seeding torrents across BitTorrent tr
 
 ## Recent updates
 
+- **30 December 2026 · [LeSaloon v3](docs/trackers.md)** Under **Add a tracker > Built-in tracker**, select **LeSaloon v3**, save your session cookie from lsv3.net and click **Add**. The browser reads statistics and gold points from the home page without an API key. The v2 entry remains available. If your custom v3 entry already works, keep using it to avoid duplicate requests.
 - **December 30, 2026 · [autobrr](docs/observability.md#autobrr)** Track IRC channels, last announces, status changes, feeds and pushes in Observability. If you use Prowlarr, review the requests it attributes to autobrr by indexer.
 - **29 December 2026 · [Per-tracker collection engine](docs/configuration.en.md#web-collection-engine)** Automatic remains the default. Choose an engine under advanced options and compare success rates, durations and failure causes. The Proxies page also checks service compatibility. In automatic mode, if the browser cannot extract statistics from the page, that error does not trigger a request to FlareSolverr or TRAWL.
 - **27 December 2026 · [Usenet login](#usenet)** Test web credentials without re-entering the API key. The card changes only when you click **Save**.
@@ -55,7 +56,7 @@ Back up `./config`. It holds your credentials, settings and history. [Unraid ins
 
 ## Built-in trackers
 
-Of the [79 built-in trackers](docs/trackers.md), 27 offer an API option for statistics. [Add a missing tracker](docs/configuration.en.md#add-a-tracker)
+Of the [80 built-in trackers](docs/trackers.md), 27 offer an API option for statistics. [Add a missing tracker](docs/configuration.en.md#add-a-tracker)
 
 ## Screenshots
 

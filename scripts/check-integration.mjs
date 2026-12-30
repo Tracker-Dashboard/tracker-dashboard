@@ -402,6 +402,36 @@ if (!supportsNewCaptchaTrackers) {
   errors.push('LeSaloon v2 and DigitalCore must use cookie-authenticated browser reads and parse their supplied stats layouts');
 }
 
+// Structure rapportée dans #326, valeurs fictives. Le thème remplace la barre UNIT3D.
+// L'identifiant avec tiret reste distinct de "lesaloonv3" généré par l'assistant.
+const saloonV3 = applyEnginePreset(JSON.parse(fs.readFileSync(path.join(root, 'config', 'trackers', 'lesaloon-v3.json'), 'utf8')));
+const saloonStat = (label, value) =>
+  `<span class="sl-stat__k">${label}</span> <span class="sl-stat__v positive">${value}</span>`;
+const saloonHeader = [
+  saloonStat('Upload', '25.50\u00a0TiB'), saloonStat('Download', '3,25\u202fTiB'),
+  saloonStat('Ratio', '7,85'), saloonStat('Buffer', '22.25&nbsp;TiB'),
+  saloonStat('Seed', '1\u202f234'), saloonStat('Leech', '0'), 'Or <b class="sl-gold">12\u202f345</b>',
+].join('\n');
+const saloonExpected = {
+  uploadedBytes: 25.5 * 1024 ** 4, downloadedBytes: 3.25 * 1024 ** 4, ratio: 7.85,
+  bufferBytes: 22.25 * 1024 ** 4, seeding: 1234, leeching: 0, seedBonus: '12\u202f345',
+};
+const saloonRead = (field, body) =>
+  extractExtraFieldResponse({ field, ...saloonV3.fetch.fields[field] }, body)?.value;
+if (saloonV3.id !== 'lesaloon-v3' || saloonV3.baseUrl !== 'https://lsv3.net' || saloonV3.enabled !== false
+    || !saloonV3.login.cookieOnly || saloonV3.fetch.mode !== 'browser' || saloonV3.fetch.url !== '/'
+    || saloonV3.fetch.responseType !== 'html' || saloonV3.api
+    || !saloonV3.login.failurePatterns.some(pattern => '<input name="password">'.includes(pattern))
+    || Object.keys(saloonV3.fetch.fields).length !== Object.keys(saloonExpected).length
+    || Object.entries(saloonExpected).some(([field, expected]) =>
+      saloonRead(field, saloonHeader) !== expected || saloonRead(field, lesaloonFixture) !== undefined)
+    || saloonRead('uploadedBytes', saloonStat('Upload', '') + saloonStat('Download', '1 GiB')) !== undefined
+    || saloonRead('seeding', saloonStat('Seed', '4').replace('sl-stat__v ', 'sl-stat__variation ')) !== undefined
+    || saloonRead('ratio', saloonStat('Ratio', '1,234.50')) !== 1234.5
+    || saloonRead('ratio', saloonStat('Ratio', '∞')) !== '∞') {
+  errors.push('LeSaloon v3 doit lire les sept statistiques du thème avec un cookie, indépendamment de la V2.');
+}
+
 const v3xStatCard = (label, value) => `
   <div class="rounded-xl border">
     <span class="flex text-[11px]"><svg width="12"><path d="M3 0 7 12"></path></svg> ${label}</span>
