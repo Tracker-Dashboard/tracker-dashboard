@@ -3404,19 +3404,23 @@ export async function start(): Promise<void> {
     const exists = loadTrackerConfigsFromDb().some(t => t.id === trackerId);
     if (!exists) return res.status(404).json({ ok: false, error: 'Tracker introuvable' });
 
-    invalidateSession(trackerId);
-    deleteTrackerConfig(trackerId);
     const overrides = loadProxyOverrides();
     const affected = overrides.filter(o => o.type === 'wireguard' && !o.direct && o.trackers.includes(trackerId));
-    if (affected.length) {
-      for (const override of affected) override.trackers = override.trackers.filter(id => id !== trackerId);
-      saveProxyOverrides(overrides);
+    for (const override of affected) override.trackers = override.trackers.filter(id => id !== trackerId);
+    try {
+      deleteTrackerConfig(trackerId, () => {
+        setTrackerCookie(trackerId, '');
+        setTrackerTotpSecret(trackerId, '');
+        setTrackerApiKey(trackerId, '');
+        setTrackerApiUser(trackerId, '');
+        setTrackerStatSource(trackerId, 'auto');
+        if (affected.length) saveProxyOverrides(overrides);
+      });
+    } catch (error) {
+      if (error instanceof WireGuardError) return res.status(400).json({ ok: false, error: error.message });
+      throw error;
     }
-    setTrackerCookie(trackerId, '');
-    setTrackerTotpSecret(trackerId, '');
-    setTrackerApiKey(trackerId, '');
-    setTrackerApiUser(trackerId, '');
-    setTrackerStatSource(trackerId, 'auto');
+    invalidateSession(trackerId);
     trackers = normalizeTrackerConfigs();
     res.json({ ok: true });
   });
@@ -3664,7 +3668,7 @@ export async function start(): Promise<void> {
       saveProxySettings(updated);
       // Invalider toutes les sessions — elles reprendront avec le nouveau proxy
       invalidateAllSessions();
-      console.log(`[Proxy] Config mise à jour — ${usesWireGuard(updated) ? 'WireGuard' : updated.enabled ? `${updated.type}://${updated.host}:${updated.port}` : 'désactivé'}`);
+      console.log(`[Proxy] Config mise à jour - ${usesWireGuard(updated) ? 'WireGuard' : updated.enabled ? `${updated.type}://${updated.host}:${updated.port}` : 'désactivé'}`);
       res.json({ ok: true });
     } catch (err: unknown) {
       const error = err instanceof Error ? err.message : String(err);

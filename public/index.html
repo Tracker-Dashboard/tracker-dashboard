@@ -8303,6 +8303,8 @@
 
   let wireproxyError = '';
   const wgDrafts = new WeakMap();
+  const proxyTests = new WeakMap();
+  const wgReading = 'Lecture du profil en cours...';
 
   // Le fichier et le presse-papiers restent en mémoire, hors HTML et stockage du navigateur.
   function initWireGuard(editor, settings) {
@@ -8314,26 +8316,33 @@
     warning.textContent = wireproxyError || '';
     const card = editor.closest('.proxy-override-card');
     const result = card?.querySelector('.wg-result') || document.getElementById('proxy-test-result');
-    const update = (value, error = '') => {
-      wgDrafts.set(editor, { value, error });
-      reset.hidden = !value && !error;
+    const update = (value, error = '', pending = null) => {
+      const draft = { value, error, pending };
+      wgDrafts.set(editor, draft);
+      proxyTests.delete(result);
+      result.textContent = '';
+      reset.hidden = !value && !error && !pending;
       status.style.color = error ? 'var(--red)' : '';
-      status.textContent = error || (value ? 'Nouveau profil à tester ou enregistrer'
+      status.textContent = pending ? tdT(wgReading) : error || (value ? 'Nouveau profil à tester ou enregistrer'
         : settings.hasWireguard ? 'Profil enregistré · clés masquées' : 'Aucun profil sélectionné');
+      if (pending) {
+        // Seul le dernier choix de cet éditeur peut remplacer le profil.
+        const current = () => editor.isConnected && wgDrafts.get(editor) === draft;
+        pending.then(text => { if (current()) select(text); }, () => { if (current()) update('', invalid); });
+      }
     };
     const invalid = 'WireGuard · importez un profil client .conf (16 Kio maximum)';
     const select = text => {
-      result.textContent = '';
       if (!text.trim() || new Blob([text]).size > 16384) update('', invalid);
       else update(text);
     };
     const file = editor.querySelector('input[type=file]');
-    file.onchange = async () => {
+    file.onchange = () => {
       const chosen = file.files[0];
       if (!chosen) return;
       file.value = '';
       if (chosen.size > 16384) return update('', invalid);
-      try { select(await chosen.text()); } catch { update('', invalid); }
+      update('', '', chosen.text());
     };
     const paste = editor.querySelector('input[type=password]');
     paste.onpaste = event => {
@@ -8341,12 +8350,15 @@
       select(event.clipboardData.getData('text/plain'));
     };
     paste.oninput = () => { paste.value = ''; update('', invalid); };
-    reset.onclick = () => { update(''); result.textContent = ''; };
-    update(settings.wireguardConfig || '');
+    reset.onclick = () => update('');
+    const savedDraft = settings.wireguardDraft;
+    delete settings.wireguardDraft;
+    update(savedDraft?.value || '', savedDraft?.error, savedDraft?.pending);
   }
 
   function wireGuardInput(editor) {
     const draft = wgDrafts.get(editor);
+    if (draft?.pending) throw new Error(tdT(wgReading));
     if (draft?.error) throw new Error(tdT(draft.error));
     return draft?.value || undefined;
   }
@@ -8357,7 +8369,9 @@
     document.getElementById('wg-global').hidden = !wg;
     for (const id of ['proxy-host', 'proxy-port', 'proxy-username']) document.getElementById(id).parentElement.hidden = wg;
     document.getElementById('proxy-password').closest('.proxy-form').style.display = wg ? 'none' : '';
-    document.getElementById('proxy-test-result').textContent = '';
+    const result = document.getElementById('proxy-test-result');
+    proxyTests.delete(result);
+    result.textContent = '';
     document.getElementById('proxy-ssh-row').style.display = isSsh ? '' : 'none';
   }
 
@@ -8646,6 +8660,7 @@
 
   async function saveSettings() {
     const result = document.getElementById('proxy-test-result');
+    proxyTests.delete(result);
     result.textContent = 'Enregistrement...';
     try {
       const r = await fetch('/api/settings/proxy', {
@@ -8812,6 +8827,7 @@
     return Array.from(cards).map(card => {
       const id = card.getAttribute('data-oid');
       const field = (name) => card.querySelector(`[data-field="${name}"]`);
+      const editor = field('type').value === 'wireguard' ? card.querySelector('.wg-editor') : null;
       const trackers = Array.from(card.querySelectorAll('[data-trackers] input[type="checkbox"]:checked')).map(el => el.getAttribute('data-tid'));
       return {
         id,
@@ -8819,9 +8835,8 @@
         enabled:  field('enabled').checked,
         direct:   field('type').value === 'direct',
         hasWireguard: proxyOverridesState.find(o => o.id === id)?.hasWireguard,
-        wireguardConfig: field('type').value === 'wireguard'
-          ? (validate ? wireGuardInput(card.querySelector('.wg-editor')) : wgDrafts.get(card.querySelector('.wg-editor'))?.value)
-          : undefined,
+        wireguardConfig: editor && validate ? wireGuardInput(editor) : undefined,
+        wireguardDraft: editor && !validate ? wgDrafts.get(editor) : undefined,
         type:     field('type').value,
         host:     field('type').value === 'direct' ? '' : field('host').value.trim(),
         port:     field('type').value === 'direct' ? '' : field('port').value.trim(),
@@ -8882,6 +8897,8 @@
   async function testProxy(card) {
     const result = card?.querySelector('.wg-result') || document.getElementById('proxy-test-result');
     const editor = card?.querySelector('.wg-editor') || document.getElementById('wg-global');
+    const test = Symbol();
+    proxyTests.set(result, test);
     result.style.color = 'var(--muted)';
     result.textContent = 'Test en cours...';
     try {
@@ -8899,6 +8916,7 @@
         }),
       });
       const d = await r.json();
+      if (proxyTests.get(result) !== test) return;
       if (d.ok) {
         result.style.color = 'var(--green)';
         result.textContent = `✅ Connecté — IP sortante : ${d.ip}`;
@@ -8907,6 +8925,7 @@
         result.textContent = `❌ ${tdT(d.error)}`;
       }
     } catch(e) {
+      if (proxyTests.get(result) !== test) return;
       result.style.color = 'var(--red)';
       result.textContent = '❌ ' + tdT(e.message);
     }

@@ -72,7 +72,20 @@ function activeProfiles(global: ProxySettings, overrides: ProxyOverride[]) {
   const peers = new Map<string, string>();
   for (const proxy of [global, ...overrides.filter(o => !o.direct && o.trackers?.length)]) {
     if (!usesWireGuard(proxy)) continue;
-    const { id, peer } = readWireGuard(proxy.encryptedWireguard);
+    let profile;
+    try {
+      profile = readWireGuard(proxy.encryptedWireguard);
+    } catch (error) {
+      // Une clé perdue peut rendre plusieurs profils illisibles à la fois.
+      // Laisser réparer les autres sans maintenir le tunnel de celui-ci.
+      // Les accès réseau passent toujours par readWireGuard et restent bloqués.
+      if (!(error instanceof WireGuardError)) throw error;
+      const saved = proxy === global ? loadProxySettings()
+        : loadProxyOverrides().find(o => o.id === (proxy as ProxyOverride).id);
+      if (saved && usesWireGuard(saved) && saved.encryptedWireguard === proxy.encryptedWireguard) continue;
+      throw error;
+    }
+    const { id, peer } = profile;
     if (peers.has(peer) && peers.get(peer) !== id) {
       throw new WireGuardError('WireGuard · cette clé est déjà utilisée par un autre profil actif');
     }

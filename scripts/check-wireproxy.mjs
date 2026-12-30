@@ -114,6 +114,7 @@ try {
   db = await import('../dist/db.js');
   const proxy = await import('../dist/proxy.js');
   const { fetchTracker, pingTracker, fetchApiStats } = await import('../dist/fetcher.js');
+  const { fetchTrackerLogo } = await import('../dist/logos.js');
   const backend = await import('../dist/browserBackend.js');
   const { start } = await import('../dist/server.js');
   let app;
@@ -170,6 +171,10 @@ try {
   assert.equal(proxy.loadProxySettings().encryptedWireguard, saved);
   assert.throws(() => proxy.getProxyConfig('demo'), WireGuardError);
   await assert.rejects(proxy.ensureProxyReady('demo'), /WIREPROXY_BIN/);
+  fs.mkdirSync('public/logos', { recursive: true });
+  fs.writeFileSync('public/logos/demo.svg', '<svg/>');
+  assert.ok(await fetchTrackerLogo(tracker, true));
+  assert.equal(await fetchTrackerLogo({ ...tracker, id: 'without-logo' }, true), false);
   const manual = await api('refresh/demo', {});
   assert.equal(manual.stat.status, 'error');
   assert.match(manual.stat.error, /WIREPROXY_BIN/);
@@ -290,6 +295,30 @@ try {
   await assert.rejects(new CurlSession('demo').request(baseUrl), /WireGuard/);
 
   const executablePath = [chromium.executablePath(), '/usr/bin/google-chrome', '/usr/bin/chromium'].find(p => fs.existsSync(p));
+  // Le contexte est réservé pendant le lancement, y compris si Chromium échoue.
+  const { fetchWithBrowser } = await import('../dist/browserFetcher.js');
+  const launch = chromium.launchPersistentContext;
+  const blocked = Promise.withResolvers();
+  let launches = 0;
+  chromium.launchPersistentContext = async () => {
+    if (++launches === 1) await blocked.promise;
+    throw Error('fixture launch failure');
+  };
+  try {
+    const visit = () => fetchWithBrowser({ ...tracker, baseUrl: 'https://tracker.invalid' }, {}, {
+      engine: 'chromium', proxy: { server: baseUrl, wireproxy: true, password: 'fixture' },
+    });
+    const opening = assert.rejects(visit(), /fixture launch failure/);
+    await assert.rejects(visit(), /occupé/);
+    assert.equal(launches, 1);
+    blocked.resolve();
+    await opening;
+    await assert.rejects(visit(), /fixture launch failure/);
+    assert.equal(launches, 2);
+  } finally {
+    blocked.resolve();
+    chromium.launchPersistentContext = launch;
+  }
   if (executablePath) {
     runtime = spawn(process.execPath, ['--experimental-sqlite', path.join(cwd, 'dist/browserRuntime.js')], {
       env: { ...process.env, BROWSER_RUNTIME_PORT: String(runtimePort), BROWSER_RUNTIME_HOST: '127.0.0.1',
@@ -353,6 +382,47 @@ try {
   await until(() => stopped(sharedPid));
   assert.ok((await overrides([])).ok);
 
+  // La perte de la clé ne doit ni autoriser un accès direct, ni empêcher
+  // la réparation des profils un par un ou le nettoyage d'un compte.
+  const lost = 'wg-lost';
+  db.saveTrackerConfig({ ...tracker, id: lost });
+  db.setTrackerCookie(lost, 'sid=fixture');
+  db.setTrackerTotpSecret(lost, 'fixture');
+  db.setTrackerApiKey(lost, 'fixture');
+  db.setTrackerApiUser(lost, 'fixture');
+  assert.ok((await save(wg)).ok);
+  const assigned = { ...other, trackers: [lost, tracker.id] };
+  assert.ok((await overrides([assigned])).ok);
+  // En cas d'échec d'écriture, l'ensemble de la suppression est annulé.
+  assert.throws(() => db.deleteTrackerConfig(lost, () => {
+    db.setTrackerCookie(lost, '');
+    throw Error('rollback');
+  }), /rollback/);
+  assert.ok(db.loadRawTrackerConfigsFromDb().some(t => t.id === lost));
+  assert.equal(db.getTrackerCookie(lost), 'sid=fixture');
+  const rotateKey = () => fs.writeFileSync('config/observe.key', randomBytes(32));
+  rotateKey();
+  assert.ok((await save(wg)).ok);
+  await assert.rejects(proxy.ensureProxyReady(tracker.id), /illisible/);
+  assert.throws(() => proxy.getProxyConfig(tracker.id), /illisible/);
+  assert.equal((await overrides([{ ...assigned, wireguardConfig: config.replace('1370', '1400') }])).ok, false);
+  assert.ok((await overrides([assigned])).ok);
+  rotateKey();
+  assert.ok((await overrides([assigned])).ok);
+  await assert.rejects(proxy.ensureProxyReady(), /illisible/);
+  assert.ok((await save(wg)).ok);
+  rotateKey();
+  const deleted = await fetch(origin + '/api/trackers/' + lost, { method: 'DELETE', headers: { cookie } });
+  assert.equal(deleted.status, 200);
+  for (const get of [db.getTrackerCookie, db.getTrackerTotpSecret, db.getTrackerApiKey, db.getTrackerApiUser]) {
+    assert.equal(get(lost), '');
+  }
+  assert.deepEqual(proxy.loadProxyOverrides()[0].trackers, [tracker.id]);
+  await assert.rejects(proxy.ensureProxyReady(tracker.id), /illisible/);
+  assert.ok((await overrides([])).ok);
+  assert.ok((await save({ ...wg, enabled: false })).ok);
+  assert.equal(direct, 0);
+
   if (executablePath) {
     browser = await chromium.launch({ executablePath });
     const page = await browser.newPage({ locale: 'fr-FR', viewport: { width: 1360, height: 900 } });
@@ -363,6 +433,31 @@ try {
     const panel = page.locator('#wg-global');
     await panel.waitFor();
     assert.match(await panel.locator('.wg-status').textContent(), /enregistré/);
+    const delayed = await panel.evaluate(async editor => {
+      const file = editor.querySelector('input[type=file]');
+      const reset = editor.querySelector('.wg-reset');
+      const result = document.getElementById('proxy-test-result');
+      const response = Promise.withResolvers();
+      const reading = Promise.withResolvers();
+      const original = window.fetch;
+      try {
+        window.fetch = () => response.promise;
+        const request = testProxy();
+        Object.defineProperty(file, 'files', {
+          value: [{ size: 12, text: () => reading.promise }], configurable: true,
+        });
+        file.onchange();
+        reset.click();
+        reading.resolve('cancelled');
+        response.resolve(Response.json({ ok: true, ip: '192.0.2.42' }));
+        await request;
+        return { cancelled: !wireGuardInput(editor), result: result.textContent };
+      } finally {
+        delete file.files;
+        window.fetch = original;
+      }
+    });
+    assert.deepEqual(delayed, { cancelled: true, result: '' });
     await panel.locator('input[type=file]').setInputFiles({
       name: 'client.conf', mimeType: 'text/plain', buffer: Buffer.from(config),
     });
@@ -390,6 +485,17 @@ try {
     await page.locator('[onclick="saveProxyOverrides()"]').click();
     await card.locator('.wg-status').filter({ hasText: 'enregistré' }).waitFor();
     assert.ok((await api('settings/proxy-overrides')).overrides[0].hasWireguard);
+    assert.ok(await card.evaluate(el => {
+      const input = el.querySelector('.wg-editor input[type=password]');
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text/plain', 'x'.repeat(16385));
+      input.dispatchEvent(new ClipboardEvent('paste', { clipboardData, cancelable: true }));
+      addProxyOverride();
+      try { collectOverridesFromDom(true); }
+      catch (error) { return error.message.includes('16 Kio'); }
+      return false;
+    }));
+    await page.evaluate(() => loadProxyOverrides());
     await page.setViewportSize({ width: 390, height: 840 });
     assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
     db.saveTrackerConfig(duplicate);

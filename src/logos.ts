@@ -114,7 +114,10 @@ export async function fetchTrackerLogo(tracker: LogoTarget, force = false): Prom
 }
 
 async function downloadTrackerLogo(tracker: LogoTarget) {
-  if (usesWireGuard(resolveProxyForTracker(tracker.id))) await ensureProxyReady(tracker.id);
+  if (usesWireGuard(resolveProxyForTracker(tracker.id))) {
+    try { await ensureProxyReady(tracker.id); }
+    catch { return resolveLogoPath(tracker.id) !== null; }
+  }
   const base = tracker.baseUrl.replace(/\/+$/, '');
 
   // 1) Tentatives directes sur les chemins favicon courants (souvent servis sans auth).
