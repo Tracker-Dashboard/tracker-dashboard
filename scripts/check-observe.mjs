@@ -309,6 +309,34 @@ try {
     if (req.path === '/sync/maindata') return res.json({ full_update: true, torrents: { [hash]: torrent } });
     return res.sendStatus(404);
   });
+  // autobrr v1.94.0. Exercise the same private HTTP transport as the other collectors.
+  const irc = {
+    id: 2, name: 'Lab <IRC>', enabled: true, connected: true, healthy: true,
+    nick: secret, invite_command: secret, server: secret, auth: { password: secret },
+    connected_since: new Date(now - hour).toISOString(),
+    channels: [
+      { name: '#news', enabled: true, monitoring: true, password: secret,
+        monitoring_since: new Date(now - hour).toISOString(), last_announce: '0001-01-01T00:00:00Z' },
+      { name: '#paused', enabled: false, monitoring: false, connection_errors: [secret] },
+    ],
+  };
+  const totals = { total_count: 21, filtered_count: 19, filter_rejected_count: 2,
+    push_approved_count: 7, push_rejected_count: 4, push_error_count: 1 };
+  let restricted = false, authError = false;
+  const reads = [];
+  app.use('/announces/api', (req, res) => {
+    reads.push(req.path);
+    if (req.method !== 'GET' || req.headers['x-api-token'] !== secret || req.headers['x-api-key'] ||
+        req.headers.cookie || req.originalUrl.includes('?') || authError) return res.status(401).send(secret);
+    if (req.path === '/irc') return res.json([irc]);
+    if (restricted) return res.status(403).send(secret);
+    if (req.path === '/release/stats') return res.json(totals);
+    if (req.path === '/feeds') return res.json([{
+      name: 'Lab RSS', enabled: true, type: 'RSS', api_key: secret, cookie: secret, url: ann,
+      last_run: new Date(now).toISOString(), next_run: new Date(now + hour).toISOString(),
+    }]);
+    return res.sendStatus(404);
+  });
   let searches = 0;
   app.use((req, res) => {
     if (req.method === 'GET') {
@@ -507,6 +535,97 @@ try {
   assert.deepEqual(await upload({ ...profile, host: 'extra.invalid' }), { error: 'limit' });
   for (const name of fs.readdirSync(dir)) fs.unlinkSync(path.join(dir, name));
   const url = 'http://10.100.100.100';
+  {
+    const source = { name: 'Lab autobrr', url: url + '/announces/api/', type: 'autobrr', minutes: 5 };
+    assert.equal((await api('source', source)).ok, false);
+    assert.equal((await api('source', { ...source, secret: ' ' })).ok, false);
+    const { id } = await api('source', { ...source, secret });
+    assert.ok(id);
+    const snap = () => result().clients.find((c) => c.id === id);
+    const poll = () => api('poll', { id });
+    assert.equal(snap().url, url + '/announces');
+    assert.equal((await api('test', { id })).count, 1);
+    assert.deepEqual(reads, ['/irc', '/release/stats', '/feeds']);
+    assert.equal(snap().autobrr, undefined);
+    assert.equal((await poll()).ok, false);
+    await api('source', { ...source, id, enabled: true });
+    assert.equal((await poll()).partial, false);
+    const snapshot = snap().autobrr;
+    assert.equal(snapshot.stats.approved, 7);
+    assert.equal(snapshot.feeds[0].next, now + hour);
+    assert.equal(snapshot.networks[0].channels[0].last, undefined);
+    assert.equal(snapshot.networks[0].channels[0].since, now - hour);
+    assert.ok(!JSON.stringify(snap()).includes(secret));
+    assert.ok(!sql('SELECT value FROM settings WHERE key=?').get('observe.sources').value.includes(secret));
+    assert.equal(alerts().some((x) => x.endsWith(' · irc')), false);
+    assert.equal(result().irc.length, 0);
+    irc.channels[0].monitoring = false;
+    irc.channels[0].connection_errors = [secret];
+    for (let i = 0; i < 2; i++) assert.ok((await poll()).ok);
+    assert.equal(result().irc.length, 1);
+    assert.equal(result().irc[0].channel, '#news');
+    assert.equal(result().irc[0].state, 'error');
+    assert.ok(!JSON.stringify(snap()).includes(secret));
+    assert.ok(alerts().includes('Lab autobrr · irc'));
+    authError = true;
+    assert.deepEqual(await poll(), { ok: false, error: 'HTTP 401' });
+    authError = false;
+    totals.total_count = -1;
+    assert.deepEqual(await poll(), { ok: false, error: 'API' });
+    assert.equal(snap().autobrr.stats.total, 21);
+    totals.total_count = 21;
+    irc.connected = false;
+    irc.channels[0].connection_errors = [];
+    assert.ok((await poll()).ok);
+    assert.equal(result().irc.length, 2);
+    assert.equal(result().irc[0].channel, '');
+    assert.equal(result().irc[0].state, 'offline');
+    restricted = true;
+    irc.connected = true;
+    irc.channels[0].monitoring = true;
+    assert.equal((await poll()).partial, true);
+    assert.equal(snap().autobrr.stats, undefined);
+    assert.equal(snap().autobrr.feeds, undefined);
+    assert.equal(result().irc.length, 3);
+    assert.equal(alerts().includes('Lab autobrr · irc'), false);
+    irc.enabled = false;
+    irc.connected = false;
+    irc.channels[0].monitoring = false;
+    assert.ok((await poll()).ok);
+    assert.equal(result().irc.length, 3);
+    assert.equal(alerts().includes('Lab autobrr · irc'), false);
+    irc.enabled = irc.connected = irc.channels[0].monitoring = true;
+    assert.ok((await poll()).ok);
+    assert.equal(result().irc.length, 3);
+    assert.equal(sql('SELECT count(*) n FROM obs_hours WHERE source=?').get(id).n, 0);
+    const ui = fs.readFileSync(path.join(cwd, 'public/observe.js'), 'utf8');
+    const fixture = result();
+    const app = history({ ...record, data: { userAgent: 'autobrr/v1.94.0 (linux/amd64)' } }).app;
+    fixture.rows = [{ at: now, app, calls: 8, searches: 3, rss: 4, grabs: 1, errors: 0 },
+      { at: now, app: 'Other', calls: 999 }, { at: now - 7 * day, app, calls: 998 }];
+    for (const locale of ['en', 'fr']) {
+      const html = vm.runInNewContext(
+        ui.slice(0, ui.indexOf('  root.addEventListener(')) + 'data = fixture; return autobrrPanel(); })()',
+        { document: { querySelector: () => null }, localStorage: { getItem: () => null }, tdLocale: () => locale, fixture },
+      );
+      assert.ok(html.includes('Lab &lt;IRC&gt;'));
+      assert.ok(html.includes(locale === 'fr' ? 'Surveillé' : 'Monitored'));
+      assert.ok(html.includes('<td>8</td><td>3</td><td>4</td><td>1</td><td>0</td>'));
+      assert.doesNotMatch(html, /<td>99[89]<|<IRC>/);
+    }
+    assert.ok((await api('remove', { id, confirm: true, erase: true })).ok);
+    assert.equal(result().irc.length, 0);
+    const archived = await api('source', { ...source, enabled: true, secret });
+    assert.ok((await api('poll', { id: archived.id })).ok);
+    irc.channels[0].monitoring = false;
+    assert.ok((await api('poll', { id: archived.id })).ok);
+    assert.ok((await api('remove', { id: archived.id, confirm: true, erase: false })).ok);
+    assert.equal(result().irc[0].source, archived.id);
+    assert.ok(!JSON.stringify(result().irc).includes(secret));
+    sql('UPDATE obs_irc SET at=? WHERE source=?').run(now - 3 * day, archived.id);
+    purge(now);
+    assert.equal(sql('SELECT count(*) n FROM obs_irc').get().n, 0);
+  }
   const service = {
     type: 'qui',
     name: 'Lab',

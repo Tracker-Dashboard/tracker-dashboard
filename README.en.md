@@ -12,6 +12,7 @@ Track your ratio, buffer, bonus points and seeding torrents across BitTorrent tr
 
 ## Recent updates
 
+- **December 30, 2026 · [autobrr](docs/observability.md#autobrr)** Track IRC channels, last announces, status changes, feeds and pushes in Observability. If you use Prowlarr, review the requests it attributes to autobrr by indexer.
 - **29 December 2026 · [Per-tracker collection engine](docs/configuration.en.md#web-collection-engine)** Automatic remains the default. Choose an engine under advanced options and compare success rates, durations and failure causes. The Proxies page also checks service compatibility. In automatic mode, if the browser cannot extract statistics from the page, that error does not trigger a request to FlareSolverr or TRAWL.
 - **27 December 2026 · [Usenet login](#usenet)** Test web credentials without re-entering the API key. The card changes only when you click **Save**.
 - **27 December 2026 · [Usenet profile import](#local-json-profiles)** In "My indexers", select one or more JSON files from your device.

@@ -12,6 +12,7 @@ Suivez le ratio, le buffer, les points bonus et les torrents en seed de vos trac
 
 ## Dernières nouveautés
 
+- **30 décembre 2026 · [autobrr](docs/observabilite.md#autobrr)** Dans Observabilité, suivez les canaux IRC, les dernières annonces, les changements d’état, les flux et les envois. Si vous utilisez Prowlarr, retrouvez aussi les requêtes attribuées à autobrr par indexeur.
 - **29 décembre 2026 · [Moteur de collecte par tracker](docs/configuration.md#moteur-de-collecte-web)** Le mode automatique reste actif par défaut. Choisissez un moteur dans les options avancées du tracker et comparez les taux de réussite, les durées et les causes d’échec. La page Proxies vérifie aussi la compatibilité des services. En mode automatique, si le navigateur ne parvient pas à extraire les statistiques de la page, cette erreur ne déclenche pas d’appel à FlareSolverr ou TRAWL.
 - **27 décembre 2026 · [Connexion Usenet](#usenet)** Testez les identifiants web sans ressaisir la clé API. La fiche change uniquement quand vous cliquez sur **Enregistrer**.
 - **27 décembre 2026 · [Import de profils Usenet](#profils-json-locaux)** Dans "Mes indexeurs", sélectionnez un ou plusieurs fichiers JSON depuis votre appareil.

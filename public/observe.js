@@ -83,6 +83,7 @@
     tr('Événements', 'Events'),
     tr('Collecteurs', 'Collectors'),
     'Cross-seeding',
+    ...(data.clients.some((c) => c.type === 'autobrr') || data.archived?.some((c) => c.type === 'autobrr') || data.irc?.length ? ['autobrr'] : []),
   ];
   const unknown = () => tr('Inconnu', 'Unknown'),
     empty = () =>
@@ -197,6 +198,7 @@
     }
   }
   function draw() {
+    if (tab >= tabs().length) tab = 6;
     const n = data.clients.filter((c) => c.enabled).length;
     root.innerHTML = `<div class="between"><div><h2>${tr('Observabilité', 'Observability')}</h2><small>${date(data.from, days === 1)} — ${date(Math.min(Date.now(), data.to), days === 1)} · UTC · ${num(n)} ${tr('collecteurs actifs', 'active collectors')}</small></div>
  <div class="row">${[1, 7, 30, 90, 365].map((d) => btn('period', d, d === 1 ? '24 h' : d + tr(' j', ' d'), days === d && !range ? 'on' : '')).join('')}${btn('custom', '', '◷ ' + tr('Dates', 'Dates'), range ? 'on' : '')}${btn('refresh', '', '↻')}</div></div>
@@ -205,10 +207,10 @@
    .map((t, i) => btn('tab', i, t, i === tab ? 'on' : ''))
    .join('')}</div>
  <p role="status" id="feedback" class="notice"></p>
- <div class="stack">${data.alerts.length ? `<div class="notice">${data.alerts.map((x) => esc(x.replace(/^(Other|)(?= · burst$)/i, appLabel).replace(/ · (\w+)$/, (_, k) => ' · ' + { delayed: tr('Torrent marqué hors seed après 24 h', 'Tagged torrent not seeding after 24 h'), partial: tr('Statistiques incomplètes', 'Incomplete statistics'), failures: tr('Échecs répétés du cross-seeding', 'Repeated cross-seeding failures'), downloaded: tr('Données reçues sur des torrents marqués', 'Tagged torrents received data'), emptysearch: tr('Recherches sans résultat', 'Searches without results'), rare: tr('Usage rare', 'Rare use'), stale: tr('Collecte en retard', 'Collector overdue'), offline: tr('Suspension', 'Blocked'), errors: labels().errors, latency: labels().latency, burst: tr('Pic de requêtes', 'Request spike'), redundant: tr('Redondance', 'Redundancy'), quota: tr('Budget de comparaison', 'Comparison budget') }[k]))).join(' · ')}</div>` : ''}
+ <div class="stack">${data.alerts.length ? `<div class="notice">${data.alerts.map((x) => esc(x.replace(/^(Other|)(?= · burst$)/i, appLabel).replace(/ · (\w+)$/, (_, k) => ' · ' + { irc: tr('Réseau ou canal IRC à vérifier', 'Check IRC network or channel'), delayed: tr('Torrent marqué hors seed après 24 h', 'Tagged torrent not seeding after 24 h'), partial: tr('Statistiques incomplètes', 'Incomplete statistics'), failures: tr('Échecs répétés du cross-seeding', 'Repeated cross-seeding failures'), downloaded: tr('Données reçues sur des torrents marqués', 'Tagged torrents received data'), emptysearch: tr('Recherches sans résultat', 'Searches without results'), rare: tr('Usage rare', 'Rare use'), stale: tr('Collecte en retard', 'Collector overdue'), offline: tr('Suspension', 'Blocked'), errors: labels().errors, latency: labels().latency, burst: tr('Pic de requêtes', 'Request spike'), redundant: tr('Redondance', 'Redundancy'), quota: tr('Budget de comparaison', 'Comparison budget') }[k]))).join(' · ')}</div>` : ''}
  ${!data.clients.length && tab !== 6 ? panel(tr('Connecter une source', 'Connect a source'), btn('tab', 6, tabs()[6], 'cta')) : ''}
  ${data.clients.some((c) => c.enabled && (c.error || c.page)) && tab !== 6 ? `<small>${tr('Couverture partielle · historique en cours de reprise ou source indisponible', 'Partial coverage · backfill or unavailable source')} · ${btn('tab', 6, tabs()[6], 'link')}</small>` : ''}
- ${[overview, indexers, applications, transfers, compare, journal, settings, crossPanel][tab]()}</div>`;
+ ${[overview, indexers, applications, transfers, compare, journal, settings, crossPanel, autobrrPanel][tab]()}</div>`;
     if (tab === 6) sourceFields($('#source-form').elements.type.value);
   }
   function kpis(rows, keys, previous = [], snapshot = false) {
@@ -849,6 +851,86 @@
   const check = (k, text, v) =>
     `<label><input type="checkbox" name="${k}" ${v ? 'checked' : ''}>${esc(text)}</label>`;
   const submit = () => `<button class="cta">${tr('Enregistrer', 'Save')}</button>`;
+  function ircState(state) {
+    const label = {
+      disabled: tr('Désactivé', 'Disabled'),
+      online: tr('Connecté', 'Connected'),
+      degraded: tr('Dégradé', 'Degraded'),
+      offline: tr('Déconnecté', 'Disconnected'),
+      monitoring: tr('Surveillé', 'Monitored'),
+      idle: tr('Non surveillé', 'Not monitored'),
+      error: tr('En erreur', 'Error'),
+    }[state];
+    const tone = ['online', 'monitoring'].includes(state) ? 'good' : state === 'disabled' ? '' : 'warn';
+    return `<span class="${tone}">${label || unknown()}</span>`;
+  }
+
+  function autobrrSnapshot(c) {
+    const a = c.autobrr, title = 'autobrr · ' + c.name;
+    const warning = !c.enabled ? tr('Collecteur inactif', 'Disabled collector') : c.error;
+    const header = `<div class="between"><small>${tr('Dernier relevé', 'Last snapshot')} · ${date(c.last)} UTC</small>
+      ${warning ? `<b class="warn">${esc(warning)}</b>` : ''}${btn('tab', 6, tabs()[6], 'link')}</div>`;
+    if (!a) return panel(title, header + `<p>${tr('Aucun relevé disponible. Activez le collecteur puis cliquez sur "Collecter".', 'No snapshot available. Enable the collector and click "Collect".')}</p>`);
+    const networks = a.networks.filter((n) => n.state !== 'disabled');
+    const channels = networks.flatMap((n) => n.channels.filter((ch) => ch.state !== 'disabled'));
+    const connected = networks.filter((n) => n.state !== 'offline');
+    const monitored = connected.flatMap((n) => n.channels.filter((ch) => ch.state === 'monitoring'));
+    const missing = (scope) => `<p class="warn">${tr('Données indisponibles. Vérifiez la route et le droit', 'Data unavailable. Check the endpoint and permission')} <code>${scope}</code>.</p>`;
+    const rows = a.networks.flatMap((n) => (n.channels.length ? n.channels : [null]).map((ch) => {
+      const state = n.state === 'disabled' || ch?.state === 'disabled' ? 'disabled'
+        : n.state === 'offline' ? 'offline' : ch?.state;
+      return [
+        `<b>${esc(n.name)}</b><br>${ircState(n.state)}`,
+        ch ? `<b>${esc(ch.name)}</b><br>${ircState(state)}` : '',
+        date(ch?.last), date(state === 'monitoring' && ch.since), date(n.since),
+        num(n.errors + (ch?.errors || 0)),
+      ];
+    }));
+    const s = a.stats;
+    const irc = rows.length ? `<div class="irc-channels"><h4>IRC · ${tr('Réseaux connectés', 'Connected networks')} ${num(connected.length)}/${num(networks.length)}
+        · ${tr('Canaux surveillés', 'Monitored channels')} ${num(monitored.length)}/${num(channels.length)}</h4>${table(
+      [tr('Réseau', 'Network'), tr('Canal', 'Channel'), tr('Dernière annonce', 'Last announce'),
+        tr('Surveillé depuis', 'Monitored since'), tr('Connecté depuis', 'Connected since'), labels().errors], rows,
+    )}</div>` : `<p>${tr('Aucun réseau IRC configuré.', 'No IRC networks configured.')}</p>`;
+    const releases = s ? `<h4>${tr('Historique conservé par autobrr', 'History retained by autobrr')}</h4>
+      <div class="metrics">${[
+        ['Releases', s.total], [tr('Retenues', 'Matched'), s.matched], [tr('Écartées', 'Filtered out'), s.filteredOut],
+        [tr('Envois acceptés', 'Approved pushes'), s.approved], [tr('Envois refusés', 'Rejected pushes'), s.rejected],
+        [tr('Erreurs d’envoi', 'Push errors'), s.errors],
+      ].map(([label, value]) => `<div class="kpi"><small>${label}</small><strong>${num(value)}</strong></div>`).join('')}</div>` : missing('releases:read');
+    const feeds = !a.feeds ? missing('feeds:read') : !a.feeds.length ? '' :
+      `<h4>${tr('Flux interrogés par autobrr', 'Feeds polled by autobrr')}</h4>` + table(
+        [tr('Flux', 'Feed'), 'Type', tr('État', 'Status'), tr('Dernier passage', 'Last run'), tr('Prochain passage', 'Next run')],
+        a.feeds.map((f) => [esc(f.name), esc(f.type), f.enabled ? tr('Activé', 'Enabled') : ircState('disabled'),
+          date(f.last), date(f.enabled && f.next)]),
+      );
+    return panel(title, header + irc + releases + feeds);
+  }
+
+  function autobrrPanel() {
+    // Prowlarr identifies the application but cannot reliably distinguish its instances.
+    const calls = data.rows.filter((r) => r.at >= data.from && r.at < data.to && r.calls && /^autobrr$/i.test(app(r)));
+    const columns = ['calls', 'searches', 'rss', 'grabs', 'errors', 'latency'];
+    const requests = panel(tr('Requêtes autobrr via Prowlarr · période sélectionnée', 'autobrr requests via Prowlarr · selected period'),
+      (calls.length ? table(
+        [tr('Collecteur', 'Collector'), tr('Indexeur', 'Indexer'), ...columns.map((k) => labels()[k])],
+        group(calls, (r) => r.source + ':' + r.idx)
+          .sort((a, b) => sum(b[1], 'calls') - sum(a[1], 'calls'))
+          .map(([, list]) => [esc(client(list[0].source)?.name), link(list[0].link), ...columns.map((k) => fmt(k, metric(list, k)))]),
+      ) : `<p>${tr('Aucun appel identifié. Vérifiez la période et le collecteur Prowlarr.', 'No identified calls. Check the period and the Prowlarr collector.')}</p>`) +
+      `<small>${tr('Toutes instances confondues. Les accès directs et les annonces IRC sont exclus.', 'All instances combined. Direct access and IRC announces are excluded.')}</small>`);
+    const changes = data.irc || [];
+    const history = panel(tr('Changements IRC · période sélectionnée', 'IRC changes · selected period'),
+      (changes.length ? table(
+        ['UTC', tr('Collecteur', 'Collector'), tr('Réseau', 'Network'), tr('Canal', 'Channel'), tr('Avant', 'Before'), tr('Après', 'After')],
+        changes.slice(0, 100).map((x) => [date(x.at), esc(client(x.source)?.name), esc(x.name), esc(x.channel),
+          ircState(x.previous), ircState(x.state)]),
+      ) : `<p>${tr('Aucun changement observé.', 'No changes observed.')}</p>`) +
+      `<small>${changes.length > 100 ? tr('100 derniers changements. ', 'Latest 100 changes. ') : ''}${tr('L’heure correspond au relevé qui a détecté le changement.', 'Time of the snapshot that detected the change.')}</small>`);
+    const snapshots = data.clients.filter((c) => c.type === 'autobrr').map(autobrrSnapshot).join('');
+    return `<div class="stack autobrr">${snapshots}${requests}${history}</div>`;
+  }
+
   function crossPanel() {
     const trLabel = (code, dict) => (Object.hasOwn(dict, code) ? dict[code] : esc(code) || '—');
     const tracker = tr('Tracker ou indexeur', 'Tracker or indexer'),
@@ -1332,6 +1414,7 @@
     const fields = $('#source-form').elements;
     const engine = type === 'hydranos';
     const hints = {
+      autobrr: tr('URL de base et clé API avec irc:read. Ajoutez releases:read et feeds:read pour les envois et les flux. Prowlarr fournit les requêtes.', 'Base URL and API key with irc:read. Add releases:read and feeds:read for pushes and feeds. Prowlarr supplies requests.'),
       prowlarr: tr('Recherches, RSS et grabs par application. Inutile d’ajouter Sonarr, Radarr ou Lidarr séparément.', 'Searches, RSS and grabs by application. No need to add Sonarr, Radarr or Lidarr separately.'),
       jackett: tr('Liste des indexeurs configurés. Jackett ne fournit pas l’historique des applications.', 'Configured indexers. Jackett does not provide application history.'),
       hydranos: tr('Une fiche par moteur. Ajoutez /api/engines/ puis l’identifiant exact du moteur à l’URL du serveur. Utilisez vos identifiants Hydranos.', 'Add one collector per engine. Append /api/engines/ and the exact engine ID to the server URL. Use your Hydranos credentials.'),
@@ -1342,7 +1425,7 @@
     const hint = $('#service-hint');
     hint.textContent = hints[type] || '';
     hint.hidden = !hint.textContent;
-    fields.url.placeholder = engine ? 'http://hydranos:8199/api/engines/hoard' : '';
+    fields.url.placeholder = engine ? 'http://hydranos:8199/api/engines/hoard' : type === 'autobrr' ? 'http://autobrr:7474' : '';
     if (engine) fields.url.pattern = '.+' + enginePath;
     else fields.url.removeAttribute('pattern');
     fields.user.parentElement.firstChild.textContent = engine
@@ -1356,9 +1439,10 @@
     const retained = current?.secured && (current.authMode || 'webui') === mode.value;
     const title = apiKey ? tr('Clé API qBittorrent', 'qBittorrent API key')
       : type === 'qbit' || engine ? tr('Mot de passe WebUI', 'WebUI password')
+      : type === 'autobrr' ? tr('Clé API autobrr', 'autobrr API key')
       : tr('Clé API ou session', 'API key or session');
     fields.secret.parentElement.firstChild.textContent = title + (retained ? ' · ••••••••' : '');
-    fields.secret.required = apiKey && !retained;
+    fields.secret.required = (apiKey || type === 'autobrr') && !retained;
     fields.secret.placeholder = apiKey ? tr('Clé seule, sans Bearer', 'Key only, without Bearer') : '';
     if (engine) type = 'qbit';
     $('#qui-ids').hidden = type !== 'qui';
@@ -1402,6 +1486,7 @@
       o = data.options;
     const types = {
       prowlarr: 'Prowlarr',
+      autobrr: 'autobrr',
       jackett: 'Jackett',
       qbit: 'qBittorrent',
       hydranos: 'Hydranos',
@@ -1643,6 +1728,9 @@
         b.disabled = true;
         feedback(tr('En cours…', 'Working…'));
         const r = await api(a, { id: v });
+        if (client(v)?.type === 'autobrr')
+          return load(tr('Réseaux IRC', 'IRC networks') + ' · ' + num(r.count) +
+            (r.partial ? tr(' · Relevé partiel. Vérifiez les droits releases:read et feeds:read.', ' · Partial snapshot. Check releases:read and feeds:read.') : ' · OK'));
         return load(
           r.partial
             ? tr(
@@ -1699,6 +1787,7 @@
       $('#source-form').elements.minutes.value = {
         jackett: 60,
         prowlarr: 5,
+        autobrr: 5,
         qbit: 10,
         hydranos: 10,
         sab: 5,

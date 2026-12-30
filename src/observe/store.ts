@@ -1,5 +1,6 @@
 import { revoke } from './newznabStore.js';
 import { trackerHost } from './announce.js';
+import { ircChanges, ircProblem } from './autobrr.js';
 import { getDb, getJsonSetting, setJsonSetting, loadRawTrackerConfigsFromDb } from '../db.js';
 import { day, hour, type Sample, type State } from './sources.js';
 import { type Source } from './transport.js';
@@ -34,6 +35,7 @@ export const defaults: Options = {
 export const options = () => ({ ...defaults, ...getJsonSetting<Partial<Options>>('observe.options', {}) });
 export const sources = () => getJsonSetting<Source[]>('observe.sources', []);
 export type Status = {
+  autobrr?: Sample['autobrr'];
   last?: number;
   next?: number;
   error?: string;
@@ -67,6 +69,7 @@ export function removeSource(s: Source, erase: boolean) {
   db.exec('BEGIN IMMEDIATE');
   try {
     if (erase) {
+      sql('DELETE FROM obs_irc WHERE source=?').run(s.id);
       sql('DELETE FROM obs_events WHERE source=?').run(s.id);
       sql('DELETE FROM obs_search WHERE source=?').run(s.id);
       sql('DELETE FROM obs_hours WHERE source=?').run(s.id);
@@ -118,6 +121,8 @@ export function removeSource(s: Source, erase: boolean) {
 
 export function migrate() {
   getDb().exec(`
+ CREATE TABLE IF NOT EXISTS obs_irc(source TEXT,at INTEGER,name TEXT,channel TEXT,previous TEXT,state TEXT);
+ CREATE INDEX IF NOT EXISTS obs_irc_time ON obs_irc(at);
  CREATE TABLE IF NOT EXISTS obs_cross(source TEXT,uid TEXT,at INTEGER,tracker TEXT,result TEXT,paused INTEGER,decision TEXT, PRIMARY KEY(source,uid)) WITHOUT ROWID;
  CREATE INDEX IF NOT EXISTS obs_cross_time ON obs_cross(at);
  CREATE TABLE IF NOT EXISTS obs_cross_bytes(bucket INTEGER,source TEXT,idx TEXT,origin TEXT,down INTEGER,up INTEGER,PRIMARY KEY(bucket,source,idx,origin)) WITHOUT ROWID;
@@ -188,6 +193,11 @@ export function save(s: Source, r: Sample, now = Date.now()) {
   const rawCut = now - options().raw * day;
   db.exec('BEGIN IMMEDIATE');
   try {
+    if (r.autobrr) {
+      const record = sql('INSERT INTO obs_irc VALUES(?,?,?,?,?,?)');
+      for (const change of ircChanges(status(s.id).autobrr, r.autobrr))
+        record.run(s.id, now, change.name, change.channel, change.previous, change.state);
+    }
     for (const e of r.events) {
       const { key, at, idx = '', kind, ref, title, ...detail } = e;
       const change = insert.run(
@@ -266,6 +276,7 @@ export function purge(now = Date.now()) {
   sql('DELETE FROM obs_search WHERE bucket<?').run(Math.floor(cut / hour) * hour);
   sql('DELETE FROM obs_hours WHERE bucket<?').run(Math.floor(cut / hour) * hour);
   sql('DELETE FROM obs_runs WHERE at<?').run(now - o.raw * day);
+  sql('DELETE FROM obs_irc WHERE at<?').run(now - o.raw * day);
   sql('DELETE FROM obs_blocks WHERE until<?').run(cut);
 }
 export function inventory() {
@@ -403,6 +414,7 @@ export function report(from: number, to: number, offset: number, filter: string)
   return {
     from,
     to,
+    irc: sql('SELECT source,at,name,channel,previous,state FROM obs_irc WHERE at>=? AND at<? ORDER BY at DESC,rowid DESC LIMIT 101').all(from, to),
     cross: sql(
       'SELECT source,tracker,result,paused,decision,max(at) at,count(*) n FROM obs_cross WHERE at>=? AND at<? GROUP BY source,tracker,result,paused,decision ORDER BY at DESC',
     ).all(from, to),
@@ -441,6 +453,7 @@ export function alerts() {
     );
   for (const s of sources().filter((s) => s.enabled)) {
     const st = status(s.id);
+    if (!st.error && st.autobrr && ircProblem(st.autobrr)) out.push(s.name + ' · irc');
     if ((st.failures || 0) >= 3 || (st.last && now - st.last > Math.max(hour, s.minutes * 180000)))
       out.push(s.name + ' · stale');
     if (st.live?.some((x) => x.origin && !x.seed && x.added && x.added < now - day))

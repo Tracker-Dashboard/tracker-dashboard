@@ -1,4 +1,5 @@
 import { bridgeHost } from './newznabCatalog.js';
+import { autobrr } from './autobrr.js';
 import { classifier, crossSeed, dedup, enhanced, details } from './cross.js';
 import { engineHashes } from '../hydranos.js';
 import { announceAccountKey } from './announce.js';
@@ -47,6 +48,7 @@ export type State = {
   statsAt?: number;
 };
 export type Sample = {
+  autobrr?: Awaited<ReturnType<typeof autobrr>>;
   crossReady?: boolean;
   xs?: Awaited<ReturnType<typeof crossSeed>>;
   enhanced?: Awaited<ReturnType<typeof enhanced>>;
@@ -393,6 +395,8 @@ async function sabnzbd(c: Client, old: State, cut: number, test: boolean): Promi
 }
 export async function collect(s: Source, c: Client, old: State, cut: number, test = false): Promise<Sample> {
   switch (s.type) {
+    case 'autobrr':
+      return { events: [], catalog: [], state: {}, autobrr: await autobrr(c) };
     case 'cross-seed':
       return { events: [], catalog: [], state: {}, xs: await crossSeed(c, !!s.secret) };
     case 'enhanced':

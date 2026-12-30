@@ -45,8 +45,9 @@ async function poll(s: Source, test = false) {
     if (!test) save(s, sample);
     return {
       ok: true,
-      partial: sample.xs?.partial || sample.dedup?.unavailable || false,
-      count: sample.qui?.runs.length || sample.catalog.length || sample.live?.length || 0,
+      partial: sample.autobrr ? !sample.autobrr.stats || !sample.autobrr.feeds
+        : sample.xs?.partial || sample.dedup?.unavailable || false,
+      count: sample.autobrr?.networks.length || sample.qui?.runs.length || sample.catalog.length || sample.live?.length || 0,
       version: sample.version,
     };
   } catch (e) {
@@ -73,10 +74,11 @@ function configure(b: any) {
     (!b.id || old) &&
       !busy.has(b.id) &&
       !active &&
-      ['qbit', 'prowlarr', 'jackett', 'sab', 'qui', 'cross-seed', 'enhanced'].includes(b.type),
+      ['qbit', 'prowlarr', 'jackett', 'sab', 'qui', 'cross-seed', 'enhanced', 'autobrr'].includes(b.type),
   );
   const root = endpoint(b.url);
   const url = b.type === 'qui' ? cleanCrossSeedBaseUrl(root, true)
+    : b.type === 'autobrr' && new URL(root).pathname.endsWith('/api') ? root.slice(0, -4)
     : b.type === 'qbit' && !old ? root.replace(/\/api\/v2$/i, '') : root,
     name = safe(b.name).trim();
   requireValid(
@@ -85,6 +87,7 @@ function configure(b: any) {
       !list.some((s) => s.id !== b.id && s.url === url && s.type === b.type),
   );
   requireValid(!b.secret || (typeof b.secret === 'string' && b.secret.length <= 1024));
+  if (b.type === 'autobrr' && b.secret) requireValid(/^[\x21-\x7e]+$/.test(b.secret));
   const authMode = b.type === 'qbit' ? b.authMode ?? old?.authMode ?? 'webui' : undefined;
   requireValid(authMode === undefined || ['webui', 'apiKey'].includes(authMode));
   const bearer = authMode === 'apiKey';
