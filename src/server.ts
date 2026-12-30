@@ -3407,8 +3407,10 @@ export async function start(): Promise<void> {
     invalidateSession(trackerId);
     deleteTrackerConfig(trackerId);
     const overrides = loadProxyOverrides();
-    if (overrides.some(o => o.trackers.includes(trackerId))) {
-      saveProxyOverrides(overrides.map(o => ({ ...o, trackers: o.trackers.filter(id => id !== trackerId) })));
+    const affected = overrides.filter(o => o.type === 'wireguard' && !o.direct && o.trackers.includes(trackerId));
+    if (affected.length) {
+      for (const override of affected) override.trackers = override.trackers.filter(id => id !== trackerId);
+      saveProxyOverrides(overrides);
     }
     setTrackerCookie(trackerId, '');
     setTrackerTotpSecret(trackerId, '');

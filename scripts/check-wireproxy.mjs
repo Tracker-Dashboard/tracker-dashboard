@@ -303,6 +303,27 @@ try {
   const standalone = starts().at(-1)[0];
   assert.ok((await overrides([])).ok);
   await until(() => stopped(standalone));
+
+  // Supprimer un tracker ne modifie que ses affectations WireGuard.
+  const pair = ['wg-one', 'wg-two'];
+  for (const id of pair) db.saveTrackerConfig({ ...tracker, id });
+  const legacy = ['http', 'https', 'socks4', 'socks5', 'ssh', 'direct'].map(type =>
+    ({ id: type, type, enabled: false, trackers: pair }));
+  assert.ok((await overrides([{ ...other, trackers: pair }, ...legacy])).ok);
+  const previous = proxy.loadProxyOverrides().slice(1);
+  await proxy.ensureProxyReady(pair[0]);
+  const sharedPid = starts().at(-1)[0];
+  for (const [index, id] of pair.entries()) {
+    const response = await fetch(origin + '/api/trackers/' + id, { method: 'DELETE', headers: { cookie } });
+    assert.ok((await response.json()).ok);
+    const [shared, ...unchanged] = proxy.loadProxyOverrides();
+    assert.deepEqual(shared.trackers, pair.slice(index + 1));
+    assert.deepEqual(unchanged, previous);
+    if (shared.trackers.length) assert.ok(proxy.getProxyConfig(pair[1]).httpsAgent);
+  }
+  await until(() => stopped(sharedPid));
+  assert.ok((await overrides([])).ok);
+
   if (executablePath) {
     browser = await chromium.launch({ executablePath });
     const page = await browser.newPage({ locale: 'fr-FR', viewport: { width: 1360, height: 900 } });
