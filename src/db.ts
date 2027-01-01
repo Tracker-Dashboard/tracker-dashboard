@@ -267,6 +267,16 @@ export function effectiveStatSource(tracker: TrackerConfig): 'api' | 'scrape' {
   return isApiPreferred() ? 'api' : 'scrape';
 }
 
+export function supportsApiWithoutCookie(tracker?: TrackerConfig | null): boolean {
+  return Boolean(tracker?.login?.cookieOnly && tracker.api?.allowWithoutCookie);
+}
+
+/** Les autres définitions nécessitent toujours leur connexion web habituelle. */
+export function hasPasswordlessAccess(tracker: TrackerConfig): boolean {
+  return hasTrackerCookie(tracker.id)
+    || (supportsApiWithoutCookie(tracker) && effectiveStatSource(tracker) === 'api');
+}
+
 // ─── Secrets TOTP (2FA) par tracker ───────────────────────────────────────────
 // On stocke le secret base32 (type Google Authenticator) fourni par l'utilisateur.
 type TrackerTotpMap = Record<string, string>;
@@ -460,15 +470,15 @@ export function disableUncredentialedDefaultTrackersOnce(): void {
       .filter(credential => credential.hasPassword)
       .map(credential => credential.trackerId),
   );
-  const hasAnyCredential = (trackerId: string): boolean =>
-    withPassword.has(trackerId)
-    || hasTrackerCookie(trackerId)
-    || hasTrackerTotpSecret(trackerId);
+  const hasAnyCredential = (tracker: TrackerConfig): boolean =>
+    withPassword.has(tracker.id)
+    || hasPasswordlessAccess(tracker)
+    || hasTrackerTotpSecret(tracker.id);
 
   for (const config of loadTrackerConfigsFromDb()) {
     if (config.enabled === false) continue;        // déjà disponible
     if (!isDefaultTracker(config.id)) continue;    // tracker perso : on n'y touche pas
-    if (hasAnyCredential(config.id)) continue;     // réellement configuré : reste actif
+    if (hasAnyCredential(config)) continue;        // réellement configuré : reste actif
     saveTrackerConfig({ ...config, enabled: false });
   }
 

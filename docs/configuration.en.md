@@ -37,7 +37,15 @@ When a tracker definition supports it, Tracker Dashboard can supplement scraped 
 
 See the [tracker list](trackers.md) for API support. Available fields depend on the tracker. Keys remain on the server and are not returned to the interface in plaintext.
 
-**An API key does not replace a site visit.** Normal login and fetching are still attempted on each refresh. If login fails but the API responds, statistics remain visible with a **Login failed** warning, because the site may no longer consider the account active. The warning survives restarts. **API** and **API KO** badges show the result of the supplementary API fetch.
+**API reads and website visits are separate.** With web credentials configured, Tracker Dashboard still visits the website. If the login fails while the API responds, stats remain visible with a **Login KO** warning, even after a restart. **API** and **API KO** badges indicate the result of the supplementary API fetch.
+
+### FYQ Tracker
+
+Under **Add a tracker > Built-in tracker**, select **FYQ Tracker**. Copy your key from [Automatisation > Torznab](https://fyq-tracker.net/rss?tab=torznab), click **Save the key** and then **Add**. If APIs are disabled globally, select **API** as the source in **Advanced options**.
+
+The dashboard uses `GET /api/user` with a Bearer header for transfer totals, ratio, bonus points, member class, seeding, leeching and hit-and-runs. The `https://fyq-tracker.net/api/torznab` endpoint serves indexers such as Prowlarr. Collecting statistics runs no torrent searches.
+
+The key alone does not trigger a website visit. To visit the site and read the unread message count, also save a session cookie in **Advanced options**. A cookie alone provides transfer totals, ratio, points, member class and unread message count.
 
 ## Two-factor authentication (2FA / TOTP)
 

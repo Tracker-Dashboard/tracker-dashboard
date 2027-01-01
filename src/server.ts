@@ -73,6 +73,8 @@ import {
   saveTrackerConfig,
   setJsonSetting,
   hasTrackerCookie,
+  hasPasswordlessAccess,
+  supportsApiWithoutCookie,
   getTrackerCookie,
   setTrackerCookie,
   hasTrackerTotpSecret,
@@ -1025,17 +1027,11 @@ function hydrateFromSnapshots(trackers: TrackerConfig[]): TrackerConfig[] {
   return stale;
 }
 
-// Un cookie de session valide peut authentifier un tracker même lorsque le tracker
-// accepte aussi username/password. Cela permet un vrai mode dual : credentials OU
-// cookie manuel, sans forcer `cookieOnly: true` dans la définition.
-function storedCookieReady(tracker: TrackerConfig): boolean {
-  return hasTrackerCookie(tracker.id);
-}
-
 const EMPTY_CREDENTIALS = { username: '', password: '' };
 
 export function needsBrowser(tracker?: TrackerConfig | null): boolean {
   if (!tracker) return false;
+  if (supportsApiWithoutCookie(tracker) && !hasTrackerCookie(tracker.id)) return false;
   const engine = getCollectionEngine(tracker.id);
   if (engine !== 'auto') return engine === 'browser';
   if ((tracker.baseId ?? tracker.id) !== 'seedpool') return tracker.fetch.mode === 'browser';
@@ -1059,7 +1055,7 @@ async function refresh(trackers: TrackerConfig[]): Promise<TrackerStats[]> {
     const enabledTrackers = trackers.filter(t => t.enabled !== false);
     const results = await mapWithConcurrency(enabledTrackers, REFRESH_CONCURRENCY, async tracker => {
       const creds = credentials[tracker.id];
-      if (!creds && !storedCookieReady(tracker)) {
+      if (!creds && !hasPasswordlessAccess(tracker)) {
         const stat: TrackerStats = {
           id:          tracker.id,
           name:        tracker.name,
@@ -1115,7 +1111,7 @@ async function refreshOneTracker(
   }
 
   const creds = loadCredentialsFromDb()[tracker.id];
-  if (!creds && !storedCookieReady(tracker)) {
+  if (!creds && !hasPasswordlessAccess(tracker)) {
     const stat: TrackerStats = {
       id:          tracker.id,
       name:        tracker.name,
@@ -1162,7 +1158,7 @@ async function refreshScheduledTracker(
 ): Promise<void> {
   if (isRefreshing) return;
   const creds = loadCredentialsFromDb()[tracker.id];
-  if (!creds && !storedCookieReady(tracker)) {
+  if (!creds && !hasPasswordlessAccess(tracker)) {
     console.warn(`  [${tracker.name}] Refresh planifie ignore : credentials manquants`);
     return;
   }
@@ -1539,7 +1535,7 @@ async function runBetaScheduledCycle(): Promise<void> {
   const overridden = new Set(settings.scheduleOverrides.map(override => override.trackerId));
   const trackers = loadTrackerConfigsFromDb().filter(tracker => (
     tracker.enabled !== false
-    && (credentials[tracker.id] || storedCookieReady(tracker))
+    && (credentials[tracker.id] || hasPasswordlessAccess(tracker))
     && !overridden.has(tracker.id)
   ));
   const startedNextRunAt = settings.schedule.nextRunAt;
@@ -1570,7 +1566,7 @@ async function runBetaTrackerSchedule(override: BetaTrackerScheduleOverride): Pr
   if (isRefreshing || pendingScheduledRuns.has(override.trackerId)) return;
   const settings = loadBetaSettings();
   const tracker = loadTrackerConfigsFromDb().find(item => item.id === override.trackerId && item.enabled !== false);
-  if (!tracker || (!loadCredentialsFromDb()[tracker.id] && !storedCookieReady(tracker))) return;
+  if (!tracker || (!loadCredentialsFromDb()[tracker.id] && !hasPasswordlessAccess(tracker))) return;
   const previousFailures = new Set(cachedStats.filter(isFailedStat).map(stat => stat.id));
   pendingScheduledRuns.add(tracker.id);
   try {
@@ -2917,7 +2913,7 @@ export async function start(): Promise<void> {
         qbitSeedingTypes: entry ? [...entry.types] : [],
         qbitLastAddedAt: entry ? entry.lastAddedAt : null,
         // Prérequis du tracker (badges UI) : cookie de session collé / runtime navigateur.
-        requiresCookie: Boolean(config?.login?.cookieOnly),
+        requiresCookie: Boolean(config?.login?.cookieOnly) && !supportsApiWithoutCookie(config),
         requiresBrowser: needsBrowser(config),
       };
     });
@@ -3193,7 +3189,9 @@ export async function start(): Promise<void> {
           isDefault: isDefaultTracker(definition.id),
           isCustom: !isDefaultTracker(definition.id),
           baseId: configuredTracker?.baseId ?? definition.baseId,
-          requiresCookie: Boolean(effective?.login?.cookieOnly),
+          requiresCookie: Boolean(effective?.login?.cookieOnly) && !supportsApiWithoutCookie(effective),
+          ...(effective && supportsApiWithoutCookie(effective)
+            ? { apiWithoutCookie: true, accessConfigured: hasPasswordlessAccess(effective) } : {}),
           requiresBrowser: needsBrowser(effective),
           cookieInstructions: effective?.login?.cookieInstructions,
         };

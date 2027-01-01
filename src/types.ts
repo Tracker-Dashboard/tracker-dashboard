@@ -123,21 +123,13 @@ export interface FieldExtractor {
   transform?: 'bytes' | 'bytesBinary' | 'number' | 'integer' | 'string';
 }
 
-/**
- * Lecture complémentaire des stats via l'API officielle du tracker, avec une clé
- * API propre à l'utilisateur. Ne remplace JAMAIS le login + scrap (seul garant de
- * l'activité sur le site) : les valeurs de l'API écrasent celles du scrap pour les
- * champs qu'elle fournit, le scrap complète le reste. Si le scrap échoue mais que
- * l'API répond, les stats sont affichées avec un avertissement « login en échec ».
- */
-/**
- * Source des stats choisie pour un tracker : 'auto' suit le réglage global
- * (« préférer l'API quand elle est disponible »), 'api' / 'scrape' forcent.
- * Le login est fait dans tous les cas.
- */
+/** 'auto' suit le réglage global. 'api' et 'scrape' choisissent la source des statistiques. */
 export type StatSource = 'auto' | 'api' | 'scrape';
 
+/** L'API complète la visite du site et reste lisible en cas d'échec de cette visite. */
 export interface ApiFetchConfig {
+  /** Pour un site à cookie manuel, autoriser la clé seule tant qu'aucun cookie n'est fourni. */
+  allowWithoutCookie?: boolean;
   /** URL relative à baseUrl, ou absolue. */
   url: string;
   /** Nom de l'en-tête d'authentification (ex: "Authorization", "X-Api-Key"). */
@@ -204,7 +196,8 @@ export interface FetchStep {
   mode?: 'http' | 'browser';
   /** Repli anti-bot optionnel via le sidecar FlareSolverr avant le navigateur standard. */
   antiBotFallback?: 'flaresolverr';
-  responseType: 'json' | 'html';
+  /** Inertia fournit l'état initial JSON dans un script de la page HTML. */
+  responseType: 'json' | 'html' | 'inertia';
   fields: Record<string, FieldExtractor>;
   /**
    * Requête secondaire optionnelle pour le compteur de MP non lus, lorsqu'il

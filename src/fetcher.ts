@@ -21,7 +21,11 @@ import { WireGuardError } from './wireguard.js';
 import { closeAllSshTunnels } from './sshTunnel.js';
 import { curlImpersonateGet, CurlSession, fastFetchEnabled } from './curlImpersonate.js';
 import { buildCookieHeader } from './cookies.js';
-import { effectiveStatSource, hasTrackerCookie, getTrackerApiKey, getTrackerApiUser, getTrackerTotpSecret, loadTrackerConfigsFromDb, saveTrackerConfig, trackerInstanceGuard } from './db.js';
+import {
+  effectiveStatSource, hasPasswordlessAccess, supportsApiWithoutCookie, hasTrackerCookie,
+  getTrackerApiKey, getTrackerApiUser, getTrackerTotpSecret, loadTrackerConfigsFromDb,
+  saveTrackerConfig, trackerInstanceGuard,
+} from './db.js';
 import { generateTotp } from './totp.js';
 import { selectUserAgent } from './userAgent.js';
 import { closeBrowserSession, closeBrowserSessions, fetchWithBrowser } from './browserBackend.js';
@@ -524,7 +528,8 @@ function writeDebugDump(
   extractedFields: Record<string, string | number>,
   reason = 'extract',
 ): string | null {
-  if ((tracker.baseId ?? tracker.id) === 'pepetorrent') return null;
+  // L'état Inertia contient aussi les données privées du compte.
+  if (tracker.fetch.responseType === 'inertia' || (tracker.baseId ?? tracker.id) === 'pepetorrent') return null;
   try {
     const dir = path.join(process.cwd(), 'config', 'debug');
     fs.mkdirSync(dir, { recursive: true });
@@ -1227,9 +1232,7 @@ export async function pingTracker(tracker: TrackerConfig): Promise<SiteReachabil
 // ─── Fetch principal ──────────────────────────────────────────────────────────
 
 // ─── Lecture complémentaire via API (clé utilisateur) ─────────────────────────
-// Ne remplace jamais le login : le scrap (login + page) est toujours exécuté, car
-// c'est lui qui maintient l'activité du compte sur le site. L'API sert à fiabiliser
-// les stats.
+// Conserver la visite web quand elle est configurée. Une clé seule ne vaut pas une visite.
 
 type ApiReadResult =
   | { ok: true; fields: Record<string, string | number>; byteUnit: 'decimal' | 'binary' | null }
@@ -1416,12 +1419,20 @@ async function collectTracker(
   // Tunnel SSH établi une seule fois avant les deux requêtes : ensureSshSocks n'est pas
   // sûr en appels concurrents (le second démonterait le tunnel en cours d'ouverture).
   await ensureProxyReady(tracker.id);
-  // Scrap (login = activité) et API en parallèle : le temps total reste celui du scrap.
-  const [scraped, api] = await Promise.all([
-    fetchTrackerScrape(tracker, creds, options),
-    fetchApiStats(tracker, apiKey, apiUser)
-      .catch((err): ApiReadResult => ({ ok: false, error: friendlyError(err) })),
-  ]);
+  const readApi = () => fetchApiStats(tracker, apiKey, apiUser)
+    .catch((err): ApiReadResult => ({ ok: false, error: friendlyError(err) }));
+  if (supportsApiWithoutCookie(tracker) && !hasTrackerCookie(tracker.id)) {
+    const api = await readApi();
+    options.signal?.throwIfAborted();
+    const base = {
+      id: tracker.id, name: tracker.name, trackerUrl: tracker.baseUrl,
+      lastUpdated: new Date().toISOString(), byteUnit: tracker.dashboard?.byteUnit ?? 'binary',
+    };
+    return api.ok
+      ? { ...base, status: 'ok', apiStatus: 'ok', fields: api.fields, byteUnit: api.byteUnit ?? base.byteUnit }
+      : { ...base, status: 'error', apiStatus: 'error', fields: {}, error: api.error, apiError: api.error };
+  }
+  const [scraped, api] = await Promise.all([fetchTrackerScrape(tracker, creds, options), readApi()]);
   options.signal?.throwIfAborted();
   return mergeApiStats(tracker, scraped, api, options);
 }
@@ -1461,7 +1472,15 @@ async function fetchTrackerScrape(
 
     let fields: Record<string, string | number>;
     let detectedByteUnit: 'decimal' | 'binary' | null = null;
-    if (tracker.fetch.responseType === 'json') {
+    if (tracker.fetch.responseType === 'inertia') {
+      // Ne pas confondre les compteurs publics de la page avec une session valide.
+      const state = cheerio.load(html)('script[data-page][type="application/json"]').first().text();
+      const page = parseJsonRecord(state);
+      if (!getPath(page, 'props.auth.user.id')) {
+        throw new Error('Session non authentifiée. Vérifiez le cookie du tracker.');
+      }
+      ({ values: fields, byteUnit: detectedByteUnit } = extractJson(page, tracker.fetch.fields));
+    } else if (tracker.fetch.responseType === 'json') {
       let json: unknown;
       try {
         json = JSON.parse(html);
@@ -1487,7 +1506,8 @@ async function fetchTrackerScrape(
       throw new Error(`Aucune donnée extraite depuis ${url} - sélecteurs/regex à ajuster${suffix}`);
     }
 
-    const missingFields = missingExtractedFields(tracker.fetch.fields, fields);
+    const missingFields = missingExtractedFields(tracker.fetch.fields, fields)
+      .filter(field => !(tracker.fetch.responseType === 'inertia' && field === 'ratio' && fields.downloadedBytes === 0));
     if (missingFields.length > 0) {
       const dumpPath = writeDebugDump(tracker, url, html, fields, 'partial');
       console.log(`  [${tracker.name}] Champs manquants: ${missingFields.join(', ')}${dumpPath ? ` - dump: ${dumpPath}` : ''}`);
@@ -1984,7 +2004,7 @@ export async function fetchAll(
   return Promise.all(
     enabled.map(tracker => {
       const creds = credentials[tracker.id];
-      if (!creds) {
+      if (!creds && !hasPasswordlessAccess(tracker)) {
         return Promise.resolve<TrackerStats>({
           id:          tracker.id,
           name:        tracker.name,
@@ -1996,7 +2016,7 @@ export async function fetchAll(
           fields:      {},
         });
       }
-      return fetchTracker(tracker, creds);
+      return fetchTracker(tracker, creds ?? { username: '', password: '' });
     }),
   );
 }

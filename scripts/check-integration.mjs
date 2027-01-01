@@ -105,7 +105,7 @@ const supportsAffectedTrackerLogins = (
   && browserFetcher.includes("(tracker.baseId ?? tracker.id) !== 'tr4ker'")
   && browserFetcher.includes('patterns: string[] = []')
   && fetcher.includes('patterns: string[] = []')
-  && server.includes('if (!creds && !storedCookieReady(tracker))')
+  && server.includes('if (!creds && !hasPasswordlessAccess(tracker))')
   && server.includes('fetchTrackerBounded(tracker, creds ?? EMPTY_CREDENTIALS)')
 );
 if (!supportsAffectedTrackerLogins) {

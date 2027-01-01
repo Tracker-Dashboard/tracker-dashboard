@@ -2539,7 +2539,7 @@
       </label>
     </div>
     <p style="font-size:12px; color:var(--muted); margin:8px 0 0; max-width:760px">
-      Concerne les trackers dont l'API est gérée (UNIT3D, HD-Forever, Redacted, Orpheus) et pour lesquels une clé API est enregistrée (BitTorrent → Configurer les actifs → Options avancées). Chaque tracker peut forcer l'API ou le scraping. Le login sur le site est fait dans tous les cas : il est indispensable pour que le compte reste actif. Si le login échoue alors que l'API répond, les stats restent affichées avec un avertissement Login KO et une notification d'échec.
+      La préférence s’applique aux trackers avec une clé enregistrée. Chaque fiche peut imposer sa propre source. Les visites web restent actives avec les accès configurés. Sur FYQ, la clé seule permet de lire les statistiques sans visiter le site.
     </p>
 
     <!-- ── Overrides par tracker ────────────────────────────────────────── -->
@@ -7624,13 +7624,22 @@
   function trackerDefinitionCardHtml(definition, credential = {}, isNew = false) {
     const isEnabled = Boolean(definition.enabled);
     const safeId = escapeHtml(definition.id);
-    const cookieOnly = Boolean(credential.cookieOnly || definition.requiresCookie);
+    const apiWithoutCookie = Boolean(definition.apiWithoutCookie);
+    const cookieOnly = !apiWithoutCookie && Boolean(credential.cookieOnly || definition.requiresCookie);
+    const keyFieldHtml = `<div class="advanced-cookie-row">
+        <input class="tracker-input" id="credential-apikey-${safeId}" type="password" autocomplete="off" spellcheck="false" style="flex:1; font-family:monospace; font-size:12px"
+          placeholder="${credential.hasApiKey ? '•••••••• (enregistrée - saisis pour remplacer, vide pour effacer)' : 'Clé API personnelle du site'}">
+        <button class="btn-save" style="padding:6px 10px" onclick="saveTrackerApiKey('${safeId}', this)">Enregistrer la clé</button>
+      </div>`;
     const cookieInstructions = definition.cookieInstructions
       ? `<p class="beta-note" style="margin:0 0 7px"><b>Pour ce tracker :</b> ${escapeHtml(definition.cookieInstructions)}</p>`
       : '';
     const seedpoolCookie = (definition.baseId || definition.id) === 'seedpool'
       && credential.hasCookie && (!credential.username || !credential.hasPassword);
-    const statusBadge = cookieOnly || seedpoolCookie
+    const ready = definition.accessConfigured;
+    const statusBadge = apiWithoutCookie
+      ? `<span class="credential-badge ${ready ? 'credential-ok' : 'credential-missing'}">${ready ? 'Configuré' : 'Clé API ou cookie'}</span>`
+      : cookieOnly || seedpoolCookie
       ? `<span class="credential-badge ${credential.hasCookie ? 'credential-ok' : 'credential-missing'}">${credential.hasCookie ? 'Cookie OK' : 'Cookie requis'}</span>`
       : `<span class="credential-badge ${credential.hasPassword ? 'credential-ok' : 'credential-missing'}">${credential.hasPassword ? 'Configuré' : 'Manquant'}</span>`;
     // Bloc cookie de session : champ principal pour un tracker cookie-only (les
@@ -7653,13 +7662,19 @@
                 <span class="definition-badge ${isEnabled ? '' : 'definition-badge-muted'}">${isEnabled ? 'Actif' : 'Disponible'}</span>
                 ${statusBadge}
                 <div class="definition-actions definition-actions-reset">
-                  <button class="btn-test" style="padding:6px 10px" onclick="resetCredential('${safeId}')">Réinitialiser</button>
+                  ${apiWithoutCookie ? '' : `<button class="btn-test" style="padding:6px 10px" onclick="resetCredential('${safeId}')">Réinitialiser</button>`}
                 </div>
                 <div class="definition-actions">
                   <button class="btn-test" style="padding:6px 10px" onclick="setTrackerEnabled('${safeId}', ${isEnabled ? 'false' : 'true'})">${isEnabled ? 'Retirer' : 'Ajouter'}</button>
                 </div>
                 <div class="definition-credentials">
-                ${cookieOnly ? `
+                ${apiWithoutCookie ? `
+                  <div class="tracker-field tracker-cookie-field">
+                    <label for="credential-apikey-${safeId}">Clé API</label>
+                    ${keyFieldHtml}
+                    <p class="beta-note">${escapeHtml(credential.apiKeyInstructions || '')}</p>
+                    <p class="beta-note">Si l’API est désactivée dans les réglages globaux, sélectionnez API dans les options avancées ou enregistrez un cookie.</p>
+                  </div>` : cookieOnly ? `
                   <div class="tracker-field tracker-cookie-field">
                     <label>Cookie de session <span style="color:var(--muted)">— seul mode de connexion de ce site${credential.hasCookie ? ' · <b style="color:var(--green)">défini</b>' : ''}</span></label>
                     ${cookieFieldHtml}
@@ -7676,7 +7691,7 @@
                     <button class="btn-save" style="padding:6px 8px" onclick="saveTrackerCredential('${safeId}')">Enregistrer</button>
                   </div>`}
                 </div>
-                ${!cookieOnly && cookieInstructions ? `
+                ${!cookieOnly && !apiWithoutCookie && cookieInstructions ? `
                 <div class="tracker-field tracker-cookie-field" style="grid-column:1/-1">
                   <label>Cookie de session <span style="color:var(--muted)">— recommandé pour ${escapeHtml(definition.name)}${credential.hasCookie ? ' · <b style="color:var(--green)">défini</b>' : ''}</span></label>
                   ${cookieFieldHtml}
@@ -7713,17 +7728,14 @@
                     </div>
                     ${credential.apiSupported ? `
                     <div class="advanced-field advanced-cookie-field">
-                      <label>Clé API <span style="color:var(--muted)">— optionnelle, fiabilise les stats${credential.hasApiKey ? ' · <b style="color:var(--green)">définie</b>' : ''}</span></label>
+                      ${apiWithoutCookie ? '' : `
+                      <label>Clé API <span style="color:var(--muted)">- optionnelle, fiabilise les stats${credential.hasApiKey ? ' · <b style="color:var(--green)">définie</b>' : ''}</span></label>
                       ${credential.apiNeedsUser ? `
                       <div class="advanced-cookie-row" style="margin-bottom:6px">
                         <input class="tracker-input" id="credential-apiuser-${safeId}" type="password" autocomplete="off" spellcheck="false" style="flex:1; font-family:monospace; font-size:12px"
                           placeholder="${credential.hasApiUser ? '•••••••• identifiant API enregistré (saisis pour remplacer)' : 'Identifiant API (ApiUser)'}">
                       </div>` : ''}
-                      <div class="advanced-cookie-row">
-                        <input class="tracker-input" id="credential-apikey-${safeId}" type="password" autocomplete="off" spellcheck="false" style="flex:1; font-family:monospace; font-size:12px"
-                          placeholder="${credential.hasApiKey ? '•••••••• (enregistrée — saisis pour remplacer, vide pour effacer)' : 'Clé API personnelle du site'}">
-                        <button class="btn-save" style="padding:6px 10px" onclick="saveTrackerApiKey('${safeId}', this)">Enregistrer la clé</button>
-                      </div>
+                      ${keyFieldHtml}`}
                       <div class="advanced-cookie-row" style="margin-top:8px; align-items:center">
                         <label for="credential-statsource-${safeId}" style="margin:0; white-space:nowrap">Source des stats</label>
                         <select class="tracker-input" id="credential-statsource-${safeId}" style="flex:1" onchange="saveTrackerStatSource('${safeId}', this)">
@@ -7732,9 +7744,13 @@
                           <option value="scrape"${credential.statSource === 'scrape' ? ' selected' : ''}>Scraping uniquement</option>
                         </select>
                       </div>
-                      <p class="beta-note" style="margin-top:6px">${escapeHtml(credential.apiKeyInstructions || '')} La clé ne remplace pas le login : il reste indispensable pour que le compte soit visité. Si le login échoue mais que l'API répond, les stats restent affichées avec un avertissement « Login KO ».</p>
+                      ${apiWithoutCookie ? '' : `<p class="beta-note" style="margin-top:6px">${escapeHtml(credential.apiKeyInstructions || '')} La visite du site reste nécessaire. Si la connexion échoue, les statistiques reçues par API restent visibles avec un avertissement Login KO.</p>`}
                     </div>` : ''}
-                    ${cookieOnly || cookieInstructions ? `
+                    ${apiWithoutCookie ? `
+                    <div class="advanced-field advanced-cookie-field">
+                      <label for="credential-cookie-${safeId}">Cookie de session facultatif</label>
+                      ${cookieFieldHtml}
+                    </div>` : cookieOnly || cookieInstructions ? `
                     <div class="advanced-field advanced-cookie-field">
                       <p class="beta-note" style="margin-top:0"><b>Important :</b> exporte tous les cookies avec la même IP de sortie que celle utilisée par ce tracker dans Tracker Dashboard (même proxy, ou même connexion directe). Vérifie notamment que <code>cf_clearance</code> est présent pour les sites protégés par Cloudflare ; les sessions liées à l’IP et les cookies anti-bot seront sinon refusés.</p>
                     </div>` : `
@@ -7743,6 +7759,7 @@
                       ${cookieFieldHtml}
                       <p class="beta-note" style="margin-top:6px"><b>Important :</b> exporte tous les cookies avec la même IP de sortie que celle utilisée par ce tracker dans Tracker Dashboard (même proxy, ou même connexion directe). Vérifie notamment que <code>cf_clearance</code> est présent pour les sites protégés par Cloudflare ; les sessions liées à l’IP et les cookies anti-bot seront sinon refusés.</p>
                     </div>`}
+                    ${apiWithoutCookie ? '' : `
                     <div class="advanced-field advanced-cookie-field">
                       <label>Secret 2FA (TOTP) <span style="color:var(--muted)">— authentification à deux facteurs${credential.hasTotp ? ' · <b style="color:var(--green)">défini</b>' : ''}</span></label>
                       <div class="advanced-cookie-row">
@@ -7751,7 +7768,7 @@
                           title="Colle ici le secret 2FA (la clé base32 affichée lors de l'activation du 2FA, à côté du QR code). Le dashboard génère lui-même le code à 6 chiffres à chaque login. Pour l'injection automatique dans le formulaire, le champ du code doit être configuré (otpField) dans la définition du tracker.">
                         <button class="btn-save" style="padding:6px 10px" onclick="saveTrackerTotp('${safeId}', this)">Enregistrer 2FA</button>
                       </div>
-                    </div>
+                    </div>`}
                     <div class="advanced-field advanced-profile-field">
                       <label>Profil navigateur</label>
                       <button class="btn-test" style="padding:6px 10px" title="Efface le profil navigateur (cookies/session) de ce tracker. Utile si le login reste bloqué sur 'non authentifié' après un changement de mot de passe, une session expirée ou un challenge Cloudflare. Le prochain rafraîchissement repartira d'une session vierge." onclick="resetTrackerProfile('${safeId}', this)">Reset profil</button>
@@ -7915,6 +7932,7 @@
       select.dataset.previous = d.statSource;
       const cred = cachedTrackerCredentials.get(trackerId);
       if (cred) cred.statSource = d.statSource;
+      if (cachedTrackerDefinitions.find(def => def.id === trackerId)?.apiWithoutCookie) await loadTrackerDefinitionsPanel();
     } catch (e) {
       select.value = previous;
       console.warn('saveTrackerStatSource:', e.message);
