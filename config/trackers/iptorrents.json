@@ -25,19 +25,19 @@
     "responseType": "html",
     "fields": {
       "uploadedBytes": {
-        "regex": ">Uploaded</div>\\s*<i[^>]*></i>\\s*(?<value>[\\d.,]+\\s*(?:[KMGTPE]i?B|B))",
+        "regex": ">Uploaded</div>\\s*<i[^>]*></i>\\s*(?:<b>)?\\s*(?<value>[\\d.,]+\\s*(?:[KMGTPE]i?B|B))",
         "transform": "bytes"
       },
       "downloadedBytes": {
-        "regex": ">Downloaded</div>\\s*<i[^>]*></i>\\s*(?<value>[\\d.,]+\\s*(?:[KMGTPE]i?B|B))",
+        "regex": ">Downloaded</div>\\s*<i[^>]*></i>\\s*(?:<b>)?\\s*(?<value>[\\d.,]+\\s*(?:[KMGTPE]i?B|B))",
         "transform": "bytes"
       },
       "ratio": {
-        "regex": "c_ratio[\\s\\S]{0,120}?</i>\\s*(?<value>[\\d.,]+)",
+        "regex": "c_ratio(?:[\\s\\S]{0,120}?</i>\\s*|(?:(?!</span>)[\\s\\S]){0,120}?<b>\\s*)(?<value>[\\d.,]+)",
         "transform": "number"
       },
       "seedBonus": {
-        "regex": ">Bonus Points</div>\\s*<i[^>]*></i>\\s*(?<value>[\\d.,]+)",
+        "regex": ">Bonus Points(?::\\s*|</div>\\s*<i[^>]*></i>\\s*)(?<value>[\\d.,]+)",
         "transform": "string"
       }
     },

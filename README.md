@@ -12,6 +12,7 @@ Suivez le ratio, le buffer, les points bonus et les torrents en seed de vos trac
 
 ## Dernières nouveautés
 
+- **1er janvier 2027 · IPTorrents** Les volumes, le ratio et les points bonus sont lus dans la nouvelle barre de compte. L’ancienne présentation reste prise en charge.
 - **30 décembre 2026 · [WireGuard](docs/configuration.md#wireguard-wireproxy-sous-linux)** Dans **Paramètres > Proxies**, importez un profil `.conf` pour tous les trackers ou pour une sélection et testez l’IP de sortie. Si le tunnel est indisponible, les requêtes concernées sont bloquées. Installez Wireproxy séparément sous Linux. L’image Docker ne contient pas ce binaire.
 - **30 décembre 2026 · [LeSaloon v3](docs/trackers.md)** Dans **Ajouter un tracker > Tracker intégré**, choisissez **LeSaloon v3**, enregistrez votre cookie de session de lsv3.net puis cliquez sur **Ajouter**. Le navigateur lit les statistiques et les points d’or sur la page d’accueil, sans clé API. La V2 reste disponible. Si votre fiche personnelle V3 fonctionne déjà, conservez-la pour éviter les doubles collectes.
 - **30 décembre 2026 · [autobrr](docs/observabilite.md#autobrr)** Dans Observabilité, suivez les canaux IRC, les dernières annonces, les changements d’état, les flux et les envois. Si vous utilisez Prowlarr, retrouvez aussi les requêtes attribuées à autobrr par indexeur.
