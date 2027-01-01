@@ -7,6 +7,7 @@ const readTracker = id => JSON.parse(fs.readFileSync(new URL(`../config/trackers
 const bwtorrents = readTracker('bwtorrents');
 const uniotaku = readTracker('uniotaku');
 const hdspace = readTracker('hdspace');
+const iptorrents = readTracker('iptorrents');
 const yusceneRaw = readTracker('yuscene');
 const torrenterosRaw = readTracker('torrenteros');
 const originalCwd = process.cwd();
@@ -97,6 +98,22 @@ try {
   assert.equal(uniotaku.login.url, '/');
   assert.equal(uniotaku.login.postUrl, 'account-login.php');
   assert.deepEqual(uniotaku.login.body, { username: '{{username}}', password: '{{password}}', manter: '1' });
+  // IPTorrents account bar before and after the December 2026 redesign. Every value is synthetic.
+  const iptOld = `<span class="c_ratio"><div class="tTip">Ratio</div><i class="fa fa-pie-chart"></i> 5.000</span>
+    <span><div class="tTip">Uploaded</div><i class="fa fa-upload grn"></i> 12.50 GB</span>
+    <span><div class="tTip">Downloaded</div><i class="fa fa-download red"></i> 2.50 GB</span>
+    <a href="/mybonus.php"><div class="tTip">Bonus Points</div><i class="fa fa-star"></i> 1,234</a>`;
+  const iptNew = ({ uploaded = '12.50 GB', downloaded = '2.50 GB', ratio = '5.000', bonus = '1,234' } = {}) => `<div class="stats">
+    <span class="c_ratio tTipWrap"><div class="tTip ttop">Ratio</div>Ratio <b>${ratio}</b></span><span class="tTipWrap"><div class="tTip ttop">Uploaded</div><i class="fa fa-upload grn"></i> <b>${uploaded}</b></span><span class="tTipWrap"><div class="tTip ttop">Downloaded</div><i class="fa fa-download red"></i> <b>${downloaded}</b></span>
+    <a class="tTipWrap"><div class="tTip ttop">Active Torrents: 7 seeding, 3 leeching</div><b>7</b> <b>3</b></a>
+    <a class="tTipWrap"><div class="tTip ttop">Bonus Points: ${bonus}</div><b>1.2K</b><span class="n-w"> points</span></a></div>`;
+  const iptExpected = { uploadedBytes: 12.5e9, downloadedBytes: 2.5e9, ratio: 5, seedBonus: '1,234' };
+  assert.deepEqual(extract(iptorrents, iptOld), iptExpected);
+  assert.deepEqual(extract(iptorrents, iptNew()), iptExpected, 'The exact bonus comes from the tooltip, not the rounded label');
+  assert.deepEqual(extract(iptorrents, iptNew({ uploaded: '', downloaded: '', ratio: '', bonus: '' })), empty(iptorrents),
+    'A missing value must not capture a neighbouring counter');
+  assert.equal(extract(iptorrents, iptNew({ uploaded: '1.25 TB' })).uploadedBytes, 1.25e12);
+
   // HD-Space's verified xbtit account cells. Values and account ID are synthetic.
   // xbtit makesize divides by 1024 while printing KB/GB, so bytesBinary is required.
   const hdHeader = ({ uploaded = '12.50 GB', downloaded = '2.50 GB', ratio = '5.00',
@@ -240,7 +257,7 @@ try {
     assert.equal(extract(yuscene, html).unreadMessages, undefined,
       'No mailbox animation means no unread signal; unrelated alerts must not be counted');
   }
-  console.log('Additional tracker extraction OK: BwTorrents, UniOtaku, HD-Space, YUSCENE and Torrenteros; account boundaries, units, optional values and localized UNIT3D unread signals.');
+  console.log('Additional tracker extraction OK: BwTorrents, UniOtaku, IPTorrents, HD-Space, YUSCENE and Torrenteros; account boundaries, units, optional values and localized UNIT3D unread signals.');
 } finally {
   process.chdir(originalCwd);
   assert.equal(path.dirname(path.resolve(temp)), tempParent);
