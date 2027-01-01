@@ -7919,7 +7919,7 @@
   }
 
   async function saveTrackerStatSource(trackerId, select) {
-    const previous = select.dataset.previous || select.value;
+    const previous = cachedTrackerCredentials.get(trackerId)?.statSource || 'auto';
     select.disabled = true;
     try {
       const r = await fetch(`/api/trackers/${encodeURIComponent(trackerId)}/stat-source`, {
@@ -7929,10 +7929,19 @@
       });
       const d = await r.json();
       if (!d.ok) throw new Error(d.error || 'Erreur');
-      select.dataset.previous = d.statSource;
       const cred = cachedTrackerCredentials.get(trackerId);
       if (cred) cred.statSource = d.statSource;
-      if (cachedTrackerDefinitions.find(def => def.id === trackerId)?.apiWithoutCookie) await loadTrackerDefinitionsPanel();
+      const definition = cachedTrackerDefinitions.find(def => def.id === trackerId);
+      if (definition?.apiWithoutCookie && typeof d.accessConfigured === 'boolean') {
+        // La clé et le cookie peuvent encore être en cours de saisie.
+        definition.accessConfigured = d.accessConfigured;
+        const badge = select.closest('.definition-row')?.querySelector('.credential-badge');
+        if (badge) {
+          badge.classList.toggle('credential-ok', d.accessConfigured);
+          badge.classList.toggle('credential-missing', !d.accessConfigured);
+          badge.textContent = tdT(d.accessConfigured ? 'Configuré' : 'Clé API ou cookie');
+        }
+      }
     } catch (e) {
       select.value = previous;
       console.warn('saveTrackerStatSource:', e.message);

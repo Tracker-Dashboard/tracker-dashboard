@@ -3883,7 +3883,11 @@ export async function start(): Promise<void> {
     const source = raw === 'api' || raw === 'scrape' ? raw : 'auto';
     setTrackerStatSource(id, source);
     console.log(`[API] ${id} : source des stats = ${source}`);
-    res.json({ ok: true, statSource: source });
+    const tracker = loadTrackerConfigsFromDb().find(t => t.id === id) ?? loadEffectiveTrackerDefinition(id);
+    res.json({
+      ok: true, statSource: source,
+      ...(tracker && supportsApiWithoutCookie(tracker) ? { accessConfigured: hasPasswordlessAccess(tracker) } : {}),
+    });
   });
 
   // Langue des journaux et notifications : suit le choix fait dans l'interface.

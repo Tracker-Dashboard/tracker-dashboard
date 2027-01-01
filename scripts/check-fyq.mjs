@@ -87,14 +87,36 @@ try {
     assert.equal(await key.getAttribute('type'), 'password');
     assert.equal(await card.locator('#credential-user-fyq, #credential-pass-fyq').count(), 0);
     assert.doesNotMatch(await card.innerText(), /Cookie requis|Cookie uniquement/);
+    const advanced = card.locator('.definition-advanced');
+    await advanced.locator(':scope > summary').click();
+    const source = card.locator('#credential-statsource-fyq');
+    const session = card.locator('#credential-cookie-fyq');
     await key.fill('fixture-only');
+    await session.fill('session=unsaved');
+    await source.selectOption('api');
+    await page.waitForFunction(() => {
+      const field = document.getElementById('credential-statsource-fyq');
+      return field?.value === 'api' && !field.disabled;
+    }, null, { timeout: 5000 });
+    assert.equal(await key.inputValue(), 'fixture-only');
+    assert.equal(await session.inputValue(), 'session=unsaved');
+    assert.equal(await session.isVisible(), true);
+    assert.equal(db.getTrackerApiKey('fyq'), '');
+    assert.equal(db.getTrackerCookie('fyq'), '');
     await card.locator('button[onclick^="saveTrackerApiKey"]').click();
     await card.locator('.credential-ok').waitFor({ timeout: 6000 });
     assert.equal(await key.inputValue(), '');
+    await card.locator('.definition-advanced > summary').click();
+    await source.selectOption('scrape');
+    await card.locator('.credential-missing').waitFor({ timeout: 5000 });
+    await source.selectOption('auto');
+    await card.locator('.credential-ok').waitFor({ timeout: 5000 });
     await browser.close();
   } else {
     await api('trackers/fyq/apikey', { key: 'fixture-only' });
   }
+  assert.equal((await api('trackers/fyq/stat-source', { source: 'scrape' })).accessConfigured, false);
+  assert.equal((await api('trackers/fyq/stat-source', { source: 'auto' })).accessConfigured, true);
   await api('trackers/fyq/enabled', { enabled: true });
   const refresh = async () => (await api('refresh/fyq', {})).stat;
   const first = await refresh();
