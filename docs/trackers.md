@@ -27,6 +27,7 @@ A check mark means Tracker Dashboard offers API key support for statistics, incl
 | [Draupnirr](https://draupnirr.xyz) | Dédié / Custom |  |
 | [Empornium](https://www.empornium.sx) | Gazelle |  |
 | [ExoticaZ](https://exoticaz.to) | AvistaZ Network |  |
+| [FYQ Tracker](https://fyq-tracker.net) | Dédié / Custom | ✓ |
 | [G3MINI](https://gemini-tracker.org) | UNIT3D | ✓ |
 | [Generation-Free](https://generation-free.org) | UNIT3D | ✓ |
 | [HappyFappy](https://www.happyfappy.net) | Gazelle |  |

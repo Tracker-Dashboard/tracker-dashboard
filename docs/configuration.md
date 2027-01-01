@@ -36,7 +36,15 @@ Lorsqu’une définition le permet, Tracker Dashboard peut compléter les donné
 
 Consultez la [liste des trackers compatibles](trackers.md). Les champs disponibles dépendent du tracker. Les clés restent côté serveur et ne sont pas renvoyées en clair à l’interface.
 
-**La clé API ne remplace pas la visite du site.** La connexion et la lecture habituelles restent tentées à chaque rafraîchissement. Si la connexion échoue mais que l’API répond, les statistiques restent visibles avec un avertissement **Login en échec**, car le compte peut ne plus être considéré comme actif par le site. Cet avertissement reste affiché après un redémarrage. Les badges **API** et **API KO** indiquent le résultat de la lecture complémentaire.
+**La visite du site reste distincte de la lecture API.** Avec des accès web configurés, Tracker Dashboard tente toujours de visiter le site. Si la connexion échoue et que l’API répond, les statistiques restent visibles avec un avertissement **Login KO**, y compris après un redémarrage. Les badges **API** et **API KO** indiquent le résultat de la lecture complémentaire.
+
+### FYQ Tracker
+
+Dans **Ajouter un tracker > Tracker intégré**, choisissez **FYQ Tracker**. Copiez votre clé depuis [Automatisation > Torznab](https://fyq-tracker.net/rss?tab=torznab), cliquez sur **Enregistrer la clé** puis sur **Ajouter**. Si vous avez désactivé l’API globalement, choisissez **API** comme source dans **Options avancées**.
+
+La fiche utilise `GET /api/user` avec un en-tête Bearer pour les volumes, le ratio, les points, le rang, les torrents en partage ou en téléchargement et les hit-and-runs. L’adresse `https://fyq-tracker.net/api/torznab` reste destinée aux indexeurs comme Prowlarr. La collecte des statistiques ne lance aucune recherche de torrents.
+
+La clé seule ne déclenche aucune visite web. Pour visiter le site et lire le nombre de messages non lus, enregistrez aussi un cookie de session dans **Options avancées**. Le cookie seul permet de lire les volumes, le ratio, les points, le rang et les messages non lus.
 
 ## Double authentification (2FA / TOTP)
 

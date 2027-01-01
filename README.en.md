@@ -12,6 +12,7 @@ Track your ratio, buffer, bonus points and seeding torrents across BitTorrent tr
 
 ## Recent updates
 
+- **1 January 2027 · [FYQ Tracker](docs/configuration.en.md#fyq-tracker)** Select **FYQ Tracker** from the built-in trackers, save your key from **Automatisation > Torznab** and click **Add**. The session cookie is optional.
 - **1 January 2027 · IPTorrents** Transfer totals, ratio and bonus points are read from the new account bar. The previous layout remains supported.
 - **30 December 2026 · [WireGuard](docs/configuration.en.md#wireguard-wireproxy-on-linux)** Under **Settings > Proxies**, import a `.conf` profile for all or selected trackers and test the exit IP. If the tunnel is unavailable, the dashboard blocks those requests. Install Wireproxy separately on Linux. The Docker image does not include the binary.
 - **30 December 2026 · [LeSaloon v3](docs/trackers.md)** Under **Add a tracker > Built-in tracker**, select **LeSaloon v3**, save your session cookie from lsv3.net and click **Add**. The browser reads statistics and gold points from the home page without an API key. The v2 entry remains available. If your custom v3 entry already works, keep using it to avoid duplicate requests.
@@ -58,7 +59,7 @@ Back up `./config`. It holds your credentials, settings and history. [Unraid ins
 
 ## Built-in trackers
 
-Of the [80 built-in trackers](docs/trackers.md), 27 offer an API option for statistics. [Add a missing tracker](docs/configuration.en.md#add-a-tracker)
+Of the [81 built-in trackers](docs/trackers.md), 28 offer an API option for statistics. [Add a missing tracker](docs/configuration.en.md#add-a-tracker)
 
 ## Screenshots
 

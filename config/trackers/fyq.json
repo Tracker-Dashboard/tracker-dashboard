@@ -1,0 +1,44 @@
+{
+  "id": "fyq",
+  "name": "FYQ Tracker",
+  "baseUrl": "https://fyq-tracker.net",
+  "enabled": false,
+  "login": {
+    "url": "login",
+    "body": {},
+    "cookieOnly": true,
+    "failurePatterns": ["\"user\":null", "name=\"password\""],
+    "cookieInstructions": "Le cookie de session FYQ permet de visiter le tableau de bord et de lire le nombre de messages non lus. Renouvelez-le à son expiration."
+  },
+  "fetch": {
+    "url": "dashboard",
+    "mode": "http",
+    "responseType": "inertia",
+    "fields": {
+      "uploadedBytes": { "path": "props.auth.user.uploaded_bytes", "transform": "bytes" },
+      "downloadedBytes": { "path": "props.auth.user.downloaded_bytes", "transform": "bytes" },
+      "ratio": { "path": "props.auth.user.ratio", "transform": "number" },
+      "seedBonus": { "path": "props.auth.user.points_balance", "transform": "number" },
+      "memberClass": { "path": "props.auth.user.role.name", "transform": "string" },
+      "unreadMessages": { "path": "props.unreadMessages", "transform": "integer" }
+    }
+  },
+  "api": {
+    "url": "api/user",
+    "authHeader": "Authorization",
+    "authFormat": "Bearer {{apiKey}}",
+    "allowWithoutCookie": true,
+    "keyInstructions": "Dans FYQ, ouvrez Automatisation > Torznab et copiez la clé API personnelle. La clé suffit pour les statistiques. Sans cookie, aucune visite du site n’est effectuée.",
+    "fields": {
+      "uploadedBytes": { "path": "uploaded", "transform": "bytes" },
+      "downloadedBytes": { "path": "downloaded", "transform": "bytes" },
+      "ratio": { "path": "ratio", "transform": "number" },
+      "seedBonus": { "path": "seedbonus", "transform": "number" },
+      "memberClass": { "path": "group", "transform": "string" },
+      "seeding": { "path": "seeding", "transform": "integer" },
+      "leeching": { "path": "leeching", "transform": "integer" },
+      "hitAndRuns": { "path": "hit_and_runs", "transform": "integer" }
+    }
+  },
+  "dashboard": { "byteUnit": "binary" }
+}
