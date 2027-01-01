@@ -7566,6 +7566,7 @@
   // et alimenter les accordéons Ajouter / Configurer les actifs).
   let cachedTrackerDefinitions = [];
   let cachedTrackerCredentials = new Map();
+  const pendingStatSources = new Map();
   let cachedNewDefinitions = [];
   let configSelectedTrackerId = null;
 
@@ -7624,6 +7625,8 @@
   function trackerDefinitionCardHtml(definition, credential = {}, isNew = false) {
     const isEnabled = Boolean(definition.enabled);
     const safeId = escapeHtml(definition.id);
+    const pendingSource = pendingStatSources.get(definition.id);
+    const statSource = pendingSource || credential.statSource || 'auto';
     const apiWithoutCookie = Boolean(definition.apiWithoutCookie);
     const cookieOnly = !apiWithoutCookie && Boolean(credential.cookieOnly || definition.requiresCookie);
     const keyFieldHtml = `<div class="advanced-cookie-row">
@@ -7738,10 +7741,10 @@
                       ${keyFieldHtml}`}
                       <div class="advanced-cookie-row" style="margin-top:8px; align-items:center">
                         <label for="credential-statsource-${safeId}" style="margin:0; white-space:nowrap">Source des stats</label>
-                        <select class="tracker-input" id="credential-statsource-${safeId}" style="flex:1" onchange="saveTrackerStatSource('${safeId}', this)">
-                          <option value="auto"${(credential.statSource || 'auto') === 'auto' ? ' selected' : ''}>Par défaut (réglage global)</option>
-                          <option value="api"${credential.statSource === 'api' ? ' selected' : ''}>API (si clé enregistrée)</option>
-                          <option value="scrape"${credential.statSource === 'scrape' ? ' selected' : ''}>Scraping uniquement</option>
+                        <select class="tracker-input" id="credential-statsource-${safeId}" style="flex:1" onchange="saveTrackerStatSource('${safeId}', this)"${pendingSource ? ' disabled' : ''}>
+                          <option value="auto"${statSource === 'auto' ? ' selected' : ''}>Par défaut (réglage global)</option>
+                          <option value="api"${statSource === 'api' ? ' selected' : ''}>API (si clé enregistrée)</option>
+                          <option value="scrape"${statSource === 'scrape' ? ' selected' : ''}>Scraping uniquement</option>
                         </select>
                       </div>
                       ${apiWithoutCookie ? '' : `<p class="beta-note" style="margin-top:6px">${escapeHtml(credential.apiKeyInstructions || '')} La visite du site reste nécessaire. Si la connexion échoue, les statistiques reçues par API restent visibles avec un avertissement Login KO.</p>`}
@@ -7919,7 +7922,9 @@
   }
 
   async function saveTrackerStatSource(trackerId, select) {
-    const previous = cachedTrackerCredentials.get(trackerId)?.statSource || 'auto';
+    if (pendingStatSources.has(trackerId)) return;
+    let confirmed = cachedTrackerCredentials.get(trackerId)?.statSource || 'auto';
+    pendingStatSources.set(trackerId, select.value);
     select.disabled = true;
     try {
       const r = await fetch(`/api/trackers/${encodeURIComponent(trackerId)}/stat-source`, {
@@ -7929,13 +7934,14 @@
       });
       const d = await r.json();
       if (!d.ok) throw new Error(d.error || 'Erreur');
+      confirmed = d.statSource;
       const cred = cachedTrackerCredentials.get(trackerId);
       if (cred) cred.statSource = d.statSource;
       const definition = cachedTrackerDefinitions.find(def => def.id === trackerId);
       if (definition?.apiWithoutCookie && typeof d.accessConfigured === 'boolean') {
         // La clé et le cookie peuvent encore être en cours de saisie.
         definition.accessConfigured = d.accessConfigured;
-        const badge = select.closest('.definition-row')?.querySelector('.credential-badge');
+        const badge = document.getElementById(`tracker-def-${trackerId}`)?.querySelector('.credential-badge');
         if (badge) {
           badge.classList.toggle('credential-ok', d.accessConfigured);
           badge.classList.toggle('credential-missing', !d.accessConfigured);
@@ -7943,10 +7949,14 @@
         }
       }
     } catch (e) {
-      select.value = previous;
       console.warn('saveTrackerStatSource:', e.message);
     } finally {
-      select.disabled = false;
+      pendingStatSources.delete(trackerId);
+      const current = document.getElementById(select.id);
+      if (current) {
+        current.value = confirmed;
+        current.disabled = false;
+      }
     }
   }
 

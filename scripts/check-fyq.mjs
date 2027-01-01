@@ -107,8 +107,28 @@ try {
     await card.locator('.credential-ok').waitFor({ timeout: 6000 });
     assert.equal(await key.inputValue(), '');
     await card.locator('.definition-advanced > summary').click();
-    await source.selectOption('scrape');
-    await card.locator('.credential-missing').waitFor({ timeout: 5000 });
+    // Rouvrir la fiche avant le retour du serveur remplace son sélecteur.
+    const saveAndReopen = value => page.evaluate(async value => {
+      const field = document.getElementById('credential-statsource-fyq');
+      field.value = value;
+      const saving = saveTrackerStatSource('fyq', field);
+      openTrackerConfig('fyq');
+      const replacement = document.getElementById(field.id);
+      const locked = replacement.disabled;
+      await saving;
+      return locked;
+    }, value);
+    assert.equal(await saveAndReopen('scrape'), true);
+    assert.equal(await source.inputValue(), 'scrape');
+    assert.equal(await source.isEnabled(), true);
+    assert.equal(await card.locator('.credential-missing').count(), 1);
+    await page.route('**/api/trackers/fyq/stat-source', route =>
+      route.fulfill({ status: 500, json: { ok: false } }), { times: 1 });
+    assert.equal(await saveAndReopen('api'), true);
+    assert.equal(await source.inputValue(), 'scrape');
+    assert.equal(await source.isEnabled(), true);
+    assert.equal(await card.locator('.credential-missing').count(), 1);
+    await card.locator('.definition-advanced > summary').click();
     await source.selectOption('auto');
     await card.locator('.credential-ok').waitFor({ timeout: 5000 });
     await browser.close();
