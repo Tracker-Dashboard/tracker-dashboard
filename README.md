@@ -12,7 +12,7 @@ Suivez le ratio, le buffer, les points bonus et les torrents en seed de vos trac
 
 ## Dernières nouveautés
 
-- **1er janvier 2027 · [FYQ Tracker](docs/configuration.md#fyq-tracker)** Choisissez **FYQ Tracker** dans les trackers intégrés, enregistrez votre clé depuis **Automatisation > Torznab** puis cliquez sur **Ajouter**. Le cookie de session est facultatif.
+- **1er janvier 2027 · [FYQ Tracker](docs/configuration.md#fyq-tracker)** Choisissez **FYQ Tracker** dans les trackers intégrés, enregistrez votre clé depuis **Automatisation > Torznab** puis cliquez sur **Ajouter**. Le cookie de session est facultatif. Le changement de source conserve la clé et le cookie en cours de saisie.
 - **1er janvier 2027 · IPTorrents** Les volumes, le ratio et les points bonus sont lus dans la nouvelle barre de compte. L’ancienne présentation reste prise en charge.
 - **30 décembre 2026 · [WireGuard](docs/configuration.md#wireguard-wireproxy-sous-linux)** Dans **Paramètres > Proxies**, importez un profil `.conf` pour tous les trackers ou pour une sélection et testez l’IP de sortie. Si le tunnel est indisponible, les requêtes concernées sont bloquées. Installez Wireproxy séparément sous Linux. L’image Docker ne contient pas ce binaire.
 - **30 décembre 2026 · [LeSaloon v3](docs/trackers.md)** Dans **Ajouter un tracker > Tracker intégré**, choisissez **LeSaloon v3**, enregistrez votre cookie de session de lsv3.net puis cliquez sur **Ajouter**. Le navigateur lit les statistiques et les points d’or sur la page d’accueil, sans clé API. La V2 reste disponible. Si votre fiche personnelle V3 fonctionne déjà, conservez-la pour éviter les doubles collectes.
