@@ -15,7 +15,7 @@ Open **Observability → Collectors** as administrator. Enter a label, service t
 | qBittorrent | `http://qbittorrent:8080` | WebUI credentials or API key | 10 minutes |
 | Hydranos | `http://hydranos:8199/api/engines/hoard` | Hydranos credentials | 10 minutes |
 | cross-seed | `http://cross-seed:2468` | optional v7 session | 15 min |
-| Cross-Seed-Enhanced | `http://enhanced:2469` | optional private service | 15 min |
+| Cross-Seed-Enhanced | `http://enhanced:2469` | optional service | 15 min |
 | qui | `http://qui:7476` | `crossSeed` · `read` | 15 min |
 | [autobrr](#autobrr) | `http://autobrr:7474` | read-only API key | 5 min |
 | SABnzbd | `http://sabnzbd:8080` | full API key | 5 minutes |
@@ -26,7 +26,13 @@ If your version of qBittorrent supports API keys, select **API key** and paste t
 
 If a read returns HTTP 401 or 403 after a successful read, both modules coordinate a single login and retry the read once. Continuing failures trigger a cooldown from 30 seconds to 15 minutes. A 403 at login may indicate a WebUI restriction or IP ban. Check the qBittorrent logs before retrying.
 
-The dashboard must already reach the service over a trusted private IPv4 network. Names must resolve to RFC 1918 addresses. HTTP and HTTPS are supported. Prefer HTTPS. The collector pins the resolved address for each connection, retains the TLS hostname and rejects redirects, loopback, public and link-local destinations, embedded credentials and query parameters. LAN requests are direct. External searches use the selected service's own networking. No routing changes are made.
+**Which URL should I use?** Enter the HTTP or HTTPS address reachable from Tracker Dashboard, including the service port and any path prefix. All collectors accept Docker names, domains, public and private IPv4 and IPv6 addresses. Examples include `http://prowlarr:9696`, `https://media.example.org/prowlarr` and `http://[::1]:9696`. Existing collectors retain their history. Click **Collect** to retry immediately.
+
+`localhost`, `127.0.0.1` and `[::1]` refer to the loopback interface of Tracker Dashboard. For a service in a separate container with its own network namespace, use its name on a shared Docker network or an address reachable from Tracker Dashboard.
+
+Use a trusted service and prefer HTTPS for remote connections. The collector reuses DNS answers for the duration of a sample, retains the TLS hostname and does not follow redirects. Enter the final URL without credentials, query parameters or fragments. Collectors connect directly, independently of the tracker scraping proxy. External searches use the selected service's own networking.
+
+**If a request fails**, the card shows the known cause (DNS, connection refused, timeout, TLS, HTTP status or unexpected response). **Test** checks access without changing the last sample. Enable collection and click **Collect** to update the card.
 
 **Import** creates an independent, disabled copy of a configured qBittorrent client. Leave credential fields empty to retain values. Disable the old source and create a new one when changing servers. Avoid multiple aliases for a single instance. Use the mapping controls to associate indexers and announce domains with accounts or a reference indexer.
 
@@ -85,7 +91,7 @@ Alerts are optional. Latency and errors require 20 calls over the past day. Othe
 HTTP sends the `X-API-Token` key in cleartext even on a private address. Use HTTP only on a trusted Docker network or LAN. If traffic leaves that network, use HTTPS or an encrypted tunnel. This precaution also applies to other collectors that send credentials.
 
 1. In [autobrr](https://github.com/autobrr/autobrr/releases/tag/v1.94.0), open **Settings > API keys** and create a dedicated key. Grant `irc:read` for networks and channels. Add `releases:read` for statistics and `feeds:read` for feeds. Leave write and invoke permissions disabled.
-2. In **Observability > Collectors**, select **autobrr**. Enter the internal UI URL with any path prefix, without `/api`, and paste the key alone. Save, test, then enable collection. An IRC-only key can produce a partial snapshot.
+2. In **Observability > Collectors**, select **autobrr**. Enter the UI URL with any path prefix, without `/api`, and paste the key alone. Save, test, then enable collection. An IRC-only key can produce a partial snapshot.
 3. Open **Observability > autobrr**. To track calls through Prowlarr, also configure its collector. Opening this tab never queries your indexers.
 
 **At the last snapshot**, `GET /api/irc` reports network connectivity and monitoring for each channel separately. The counts exclude disabled networks and channels. An old or missing last announce never triggers an alert. When enabled, local alerts flag disconnected or degraded networks, enabled channels without monitoring, and IRC errors. Each row includes both network and channel errors, so network errors appear on every channel.
@@ -108,13 +114,13 @@ For qBittorrent and Hydranos, tags or categories named `cross-seed`, `cross-seed
 2. Create and immediately copy the instance token in Collectors. Send cross-seed JSON notifications to the displayed path `/api/observe/cross-seed/<id>` on the private Tracker Dashboard address with the header `Authorization: Bearer <token>`. Use the webhook headers field on v7. For v6 and other versions without header support, use a private relay to add this header. Never put the token in a URL. Rotation and revocation take effect immediately.
 3. Send a test notification from cross-seed. `TEST` returns 204 without recording data. Only `RESULTS` notifications count, at receipt. `INJECTED`, `SAVED` and `FAILURE` remain distinct. Identical results per hash, tracker and source count once during aggregate retention. Titles, paths and raw hashes from webhooks are discarded. No backfill.
 
-Optionally connect Cross-Seed-Enhanced to monitor the queue, ETA and paused indexers using `/api/queue`, `/api/scan` and `/api/indexers` on the private network. No queue commands or searches are sent.
+Optionally connect Cross-Seed-Enhanced to monitor the queue, ETA and paused indexers using `/api/queue`, `/api/scan` and `/api/indexers` from Tracker Dashboard. No queue commands or searches are sent.
 
 Local alerts also cover inbound traffic on marked torrents, torrents not seeding more than 24 hours after addition, at least three failures in 24 hours and 100 searches without measured results in 24 hours. Check intentional pauses and data coverage before interpreting alerts.
 
 ## qui
 
-In **Observability → Collectors**, select **qui** and enter its internal URL including any base path. Create a dedicated API key with **Cross-seed → Read** and no instance restriction. The history endpoints require access across instances. Leave run and write permissions disabled. Test before enabling collection.
+In **Observability → Collectors**, select **qui** and enter its URL including any base path. Create a dedicated API key with **Cross-seed → Read** and no instance restriction. The history endpoints require access across instances. Leave run and write permissions disabled. Test before enabling collection.
 
 Leave instance IDs blank for RSS automation only. To include library searches, enter up to eight numeric qBittorrent instance IDs from qui, e.g. `1, 2`. The collector test checks credentials and history endpoints. The WebUI test only checks `/health`.
 

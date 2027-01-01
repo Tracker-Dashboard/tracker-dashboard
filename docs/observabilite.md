@@ -26,7 +26,13 @@ Si votre version de qBittorrent propose les clés API, sélectionnez **Clé API*
 
 Si une lecture renvoie HTTP 401 ou 403 après une première lecture réussie, les deux modules coordonnent une seule reconnexion et réessaient la lecture une fois. En cas de refus persistant, les tentatives sont espacées de 30 secondes à 15 minutes. Un 403 à la connexion peut indiquer une restriction WebUI ou un bannissement IP. Vérifiez le journal de qBittorrent avant de réessayer.
 
-Les noms doivent résoudre vers une IPv4 privée RFC 1918. Les réseaux Docker doivent déjà communiquer. Les URL publiques, la boucle locale, le lien local, les redirections, les identifiants en URL et les paramètres de requête sont refusés à la connexion. Le client utilise l’adresse résolue pour la connexion et conserve le nom TLS. Utiliser uniquement des services internes de confiance et préférer HTTPS. Aucun changement de routage, de VPN ou de proxy. Les appels LAN ne passent pas par le proxy de scraping des trackers. Les recherches externes restent déléguées au service sélectionné.
+**Quelle URL utiliser ?** Indiquez l’adresse HTTP ou HTTPS que Tracker Dashboard peut joindre, avec le port et le préfixe éventuel du service. Tous les collecteurs acceptent les noms Docker, les domaines, les IPv4 et les IPv6 publiques ou privées. Par exemple, `http://prowlarr:9696`, `https://media.example.org/prowlarr` et `http://[::1]:9696` sont des URL valides. Une fiche existante conserve son historique. Cliquez sur **Collecter** pour réessayer immédiatement.
+
+`localhost`, `127.0.0.1` et `[::1]` désignent la boucle locale de Tracker Dashboard. Si le service tourne dans un conteneur distinct avec son propre réseau, utilisez son nom sur un réseau Docker commun ou une adresse accessible depuis Tracker Dashboard.
+
+Utilisez un service de confiance et privilégiez HTTPS à distance. Le collecteur utilise les adresses résolues au début du relevé, conserve le nom TLS et ne suit pas les redirections. Saisissez l’URL finale sans identifiants, paramètres ni fragment. Les requêtes des collecteurs sont directes, indépendantes du proxy de collecte des trackers. Les recherches externes restent déléguées au service sélectionné.
+
+**En cas d’échec**, la fiche indique la cause connue (DNS, connexion refusée, délai, TLS, statut HTTP ou réponse inattendue). **Tester** vérifie l’accès sans modifier le dernier relevé. Activez la collecte puis cliquez sur **Collecter** pour actualiser la fiche.
 
 **Importer** reprend un client qBittorrent existant dans une fiche inactive indépendante. Une modification ultérieure du client initial ne modifie pas cette copie. Laisser les champs d’authentification vides pour conserver les valeurs. L’adresse et le type identifient la source. Pour changer de serveur, désactiver la fiche et en créer une autre. Ne pas enregistrer deux alias du même serveur.
 
@@ -89,7 +95,7 @@ Le [comparateur de TrackerTools](https://github.com/MrDDream/TrackerTools/blob/m
 En HTTP, la clé `X-API-Token` circule en clair, même sur une adresse privée. Réservez HTTP à un réseau Docker ou local de confiance. Si le trafic en sort, utilisez HTTPS ou un tunnel chiffré. Cette précaution vaut aussi pour les autres collecteurs qui transmettent des identifiants.
 
 1. Dans **Settings > API keys** d’[autobrr](https://github.com/autobrr/autobrr/releases/tag/v1.94.0), créez une clé dédiée. Accordez `irc:read` pour les réseaux et canaux. Ajoutez `releases:read` pour les statistiques et `feeds:read` pour les flux. Laissez les droits d’écriture et d’exécution désactivés.
-2. Dans **Observabilité > Collecteurs**, choisissez **autobrr**. Saisissez l’URL interne de l’interface avec son éventuel préfixe, sans `/api`, puis collez la clé seule. Enregistrez, testez, puis activez la collecte. Un relevé partiel peut indiquer que la clé autorise uniquement l’IRC.
+2. Dans **Observabilité > Collecteurs**, choisissez **autobrr**. Saisissez l’URL de l’interface avec son éventuel préfixe, sans `/api`, puis collez la clé seule. Enregistrez, testez, puis activez la collecte. Un relevé partiel peut indiquer que la clé autorise uniquement l’IRC.
 3. Ouvrez **Observabilité > autobrr**. Pour suivre les appels qui passent par Prowlarr, configurez aussi son collecteur. L’ouverture de l’onglet ne déclenche aucune requête auprès des indexeurs.
 
 **Au dernier relevé**, `GET /api/irc` distingue la connexion au réseau et la surveillance de chaque canal. Les compteurs excluent les éléments désactivés. Une dernière annonce absente ou ancienne ne déclenche aucune alerte. Si les alertes locales sont activées, un réseau déconnecté ou dégradé, un canal actif sans surveillance ou une erreur IRC sont signalés. Le nombre d’erreurs d’une ligne inclut celles du réseau et du canal. Les erreurs du réseau figurent donc sur chaque canal.
@@ -112,13 +118,13 @@ Pour qBittorrent et Hydranos, les tags ou catégories `cross-seed`, `cross-seed-
 2. Dans Collecteurs, créez un jeton pour cette instance. Copiez-le immédiatement. Configurez les notifications JSON de cross-seed vers le chemin affiché `/api/observe/cross-seed/<id>` sur l’adresse privée de Tracker Dashboard. Utilisez l’en-tête `Authorization: Bearer <jeton>`. En v7, utilisez le champ des en-têtes du webhook. En v6 ou si votre version ne permet pas les en-têtes, passez par un relais privé qui ajoute cet en-tête. Ne mettez jamais le jeton dans l’URL. Rotation et révocation sont immédiates.
 3. Envoyez une notification de test depuis cross-seed. `TEST` répond 204 sans enregistrer de résultat. Seules les notifications `RESULTS` comptent, à réception. `INJECTED`, `SAVED` et `FAILURE` sont distincts. Un même résultat par empreinte, tracker et source est compté une seule fois pendant la conservation des agrégats. Les titres, chemins et empreintes brutes du webhook sont écartés. Aucun historique antérieur au raccordement.
 
-En option, ajoutez Cross-Seed-Enhanced pour suivre la file, le délai estimé et les pauses d’indexeurs via `/api/queue`, `/api/scan` et `/api/indexers`. L’interface doit être joignable sur le réseau privé. Aucune commande de file ou de recherche.
+En option, ajoutez Cross-Seed-Enhanced pour suivre la file, le délai estimé et les pauses d’indexeurs via `/api/queue`, `/api/scan` et `/api/indexers`. L’interface doit être joignable depuis Tracker Dashboard. Aucune commande de file ou de recherche.
 
 Les alertes locales couvrent aussi les transferts entrants sur un torrent marqué, les torrents hors seed plus de 24 h après ajout, au moins trois échecs en 24 h et 100 recherches sans résultat mesuré en 24 h. Vérifiez les pauses volontaires et la couverture des sources avant de conclure à une anomalie.
 
 ## qui
 
-Dans **Observabilité → Collecteurs**, choisissez **qui** et indiquez son URL interne, préfixe éventuel compris. Créez dans qui une clé API dédiée avec la permission **Cross-seed → Read**, sans restriction à une instance. Les historiques exigent cet accès global. Laissez les droits d’écriture et d’exécution désactivés. Testez avant d’activer la collecte.
+Dans **Observabilité → Collecteurs**, choisissez **qui** et indiquez son URL, préfixe éventuel compris. Créez dans qui une clé API dédiée avec la permission **Cross-seed → Read**, sans restriction à une instance. Les historiques exigent cet accès global. Laissez les droits d’écriture et d’exécution désactivés. Testez avant d’activer la collecte.
 
 Sans identifiant, le collecteur lit les automatisations RSS. Pour les recherches en bibliothèque, renseignez aussi les identifiants numériques des instances qBittorrent dans qui, par exemple `1, 2` (8 maximum). Le bouton de test du collecteur vérifie la clé et les routes, celui de la WebUI vérifie seulement `/health`.
 

@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import http from 'node:http';
 import express from 'express';
+import { once } from 'node:events';
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'td-observe-'));
 const cwd = process.cwd();
 process.chdir(tmp);
 const { install } = await import('../dist/observe/api.js');
 const { history, torrentSample, collect, day, hour } = await import('../dist/observe/sources.js');
 const { group, match, parseFeed } = await import('../dist/observe/compare.js');
-const { endpoint, lan, seal, connect } = await import('../dist/observe/transport.js');
+const { collectorError, endpoint, seal, connect } = await import('../dist/observe/transport.js');
 const { migrate, sql, save, purge, report, alerts } = await import('../dist/observe/store.js');
 const { getDb, setJsonSetting } = await import('../dist/db.js');
 const { announceAccountKey } = await import('../dist/observe/announce.js');
@@ -74,22 +74,33 @@ const feed =
   '<rss xmlns:torznab="urn:test"><channel><item><title>Open Film 1080p</title><guid>https://example.invalid/abc</guid><torznab:attr name="infohash" value="' +
   hash +
   '"/><size>4000000</size></item></channel></rss>';
-const original = http.request;
 let server;
 try {
   migrate();
   migrate();
-  assert.equal(lan('169.254.169.254'), false);
-  assert.equal(lan('127.0.0.1'), false);
-  assert.equal(lan('10.2.3.4'), true);
+  for (const url of [
+    'http://192.168.1.25:9696', 'http://10.0.0.15:9696', 'http://prowlarr:9696',
+    'http://localhost:9696', 'http://127.0.0.1:9696', 'https://prowlarr.example.org/prefix',
+    'http://203.0.113.5:2375', 'http://[::1]:7474', 'https://[2001:db8::1]:6443',
+  ]) assert.equal(endpoint(url + '/'), url);
   for (const u of [
     'file:///tmp',
     'http://name:password@local',
     'http://example.org?token=1',
-    'http://host:2375',
+    'https://host/path#fragment',
+    'invalid',
   ])
     assert.throws(() => endpoint(u));
-  await assert.rejects(connect({ ...q, url: 'http://127.0.0.1' }));
+  for (const [code, expected] of [
+    ['ENOTFOUND', 'dns'], ['ECONNREFUSED', 'refused'], ['ETIMEDOUT', 'timeout'],
+    ['ENETUNREACH', 'unreachable'], ['CERT_HAS_EXPIRED', 'tls'], ['ECONNRESET', 'disconnected'],
+    ['UNEXPECTED', 'collect_failed'],
+  ]) {
+    const err = Object.assign(new Error(secret), { code });
+    assert.equal(collectorError(err), expected);
+    assert.equal(collectorError(new AggregateError([err], secret)), expected);
+  }
+  assert.equal(collectorError(new SyntaxError(secret)), 'bad_response');
   const a = parseFeed(feed, 'a')[0],
     b = parseFeed(feed, 'b')[0];
   assert.equal(match(a, b, 0.8, 0.01), 1);
@@ -269,7 +280,7 @@ try {
   assert.ok(Array.isArray(alerts()));
   purge(now + 10 * day);
   assert.equal(sql('SELECT count(*) n FROM obs_hours').get().n, 0);
-  // Simulate each remote API on loopback. Keep the production LAN checks enabled.
+  // Run every collector through the real HTTP transport on loopback.
   const app = express();
   app.use(express.json());
   const { receiveResults } = await import('../dist/observe/hook.js');
@@ -456,9 +467,19 @@ try {
     const s = app.listen(0, '127.0.0.1', () => r(s));
   });
   const base = 'http://127.0.0.1:' + server.address().port;
-  http.request = (url, opts, cb) => url instanceof URL
-    ? original(new URL(url.pathname + url.search, base), opts, cb)
-    : original({ ...url, hostname: '127.0.0.1', port: server.address().port }, opts);
+  const local = await connect({ ...p, url: base.replace('127.0.0.1', 'localhost') });
+  assert.equal((await local.read('/api/queue')).pending, 4);
+  await assert.rejects(local.read('/redirect'), /HTTP 302/);
+  const ipv6 = app.listen(0, '::1');
+  try {
+    await once(ipv6, 'listening');
+    const client = await connect({ ...p, url: 'http://[::1]:' + ipv6.address().port });
+    assert.equal((await client.read('/api/queue')).pending, 4);
+  } catch (error) {
+    if (!['EAFNOSUPPORT', 'EADDRNOTAVAIL'].includes(error.code)) throw error;
+  } finally {
+    ipv6.close();
+  }
   const api = async (action, b = {}) =>
     (
       await fetch(base + '/api/observe', {
@@ -546,7 +567,7 @@ try {
   for (let i = 1; i < 100; i++) fs.writeFileSync(dir + '/' + i + '.json', '{}');
   assert.deepEqual(await upload({ ...profile, host: 'extra.invalid' }), { error: 'limit' });
   for (const name of fs.readdirSync(dir)) fs.unlinkSync(path.join(dir, name));
-  const url = 'http://10.100.100.100';
+  const url = base;
   {
     const source = { name: 'Lab autobrr', url: url + '/announces/api/', type: 'autobrr', minutes: 5 };
     assert.equal((await api('source', source)).ok, false);
@@ -583,7 +604,8 @@ try {
     assert.deepEqual(await poll(), { ok: false, error: 'HTTP 401' });
     authError = false;
     totals.total_count = -1;
-    assert.deepEqual(await poll(), { ok: false, error: 'API' });
+    assert.deepEqual(await poll(), { ok: false, error: 'bad_response' });
+    assert.equal(snap().error, 'bad_response');
     assert.equal(snap().autobrr.stats.total, 21);
     totals.total_count = 21;
     irc.connected = false;
@@ -628,6 +650,13 @@ try {
     for (const name of ['autobrr', 'Other']) fs.unlinkSync(dir + '/' + name + '.json');
     sql("DELETE FROM obs_hours WHERE source='p' AND idx='3'").run();
     for (const locale of ['en', 'fr']) {
+      const describe = vm.runInNewContext(
+        ui.slice(0, ui.indexOf('  root.addEventListener(')) + 'return collectorError; })()',
+        { document: { querySelector: () => null }, localStorage: { getItem: () => null }, tdLocale: () => locale },
+      );
+      assert.match(describe('refused'), locale === 'fr' ? /Connexion refusée/ : /Connection refused/);
+      assert.match(describe('HTTP 302'), locale === 'fr' ? /URL finale/ : /final service URL/);
+      assert.match(describe('API'), locale === 'fr' ? /Collecter/ : /Collect/);
       const html = vm.runInNewContext(
         ui.slice(0, ui.indexOf('  root.addEventListener(')) + 'data = fixture; return autobrrPanel(); })()',
         { document: { querySelector: () => null }, localStorage: { getItem: () => null }, tdLocale: () => locale, fixture },
@@ -991,7 +1020,6 @@ try {
     'Observability OK · 25k events, retention, migrations, multi-client APIs, correlation, auth, cache, limits, metadata',
   );
 } finally {
-  http.request = original;
   server?.close();
   getDb().exec('PRAGMA wal_checkpoint(TRUNCATE)');
   process.chdir(cwd);

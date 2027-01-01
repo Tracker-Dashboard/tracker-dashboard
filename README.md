@@ -12,6 +12,7 @@ Suivez le ratio, le buffer, les points bonus et les torrents en seed de vos trac
 
 ## Dernières nouveautés
 
+- **1er janvier 2027 · [Collecteurs](docs/observabilite.md#mise-en-route)** Connectez vos services locaux ou distants par nom Docker, domaine, IPv4, IPv6 ou `localhost`. Les fiches précisent les erreurs de connexion. Sur une fiche existante, cliquez sur **Collecter** pour relancer le relevé.
 - **1er janvier 2027 · [FYQ Tracker](docs/configuration.md#fyq-tracker)** Choisissez **FYQ Tracker** dans les trackers intégrés, enregistrez votre clé depuis **Automatisation > Torznab** puis cliquez sur **Ajouter**. Le cookie de session est facultatif. Changer la source conserve la saisie. Si vous rouvrez la fiche pendant l’enregistrement, elle affiche la source confirmée par le serveur dès sa réponse.
 - **1er janvier 2027 · IPTorrents** Les volumes, le ratio et les points bonus sont lus dans la nouvelle barre de compte. L’ancienne présentation reste prise en charge.
 - **30 décembre 2026 · [WireGuard](docs/configuration.md#wireguard-wireproxy-sous-linux)** Dans **Paramètres > Proxies**, importez un profil `.conf` pour tous les trackers ou pour une sélection et testez l’IP de sortie. Si le tunnel est indisponible, les requêtes concernées sont bloquées. Installez Wireproxy séparément sous Linux. L’image Docker ne contient pas ce binaire.

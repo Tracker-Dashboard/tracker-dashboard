@@ -63,7 +63,8 @@ export async function qbitSession(base: string, user: string, password: string, 
       if (!path.startsWith('/api/v2/') || path.startsWith('/api/v2/auth/'))
         throw new QbitAuthError('qBittorrent · accès par clé API indisponible');
       const label = 'qBittorrent · ' + path;
-      const response = await send('', 'Bearer ' + token).catch(() => {
+      const response = await send('', 'Bearer ' + token).catch((err) => {
+        if (err instanceof QbitError) throw err;
         throw new QbitError(label + ' · requête interrompue, délai ou limite de taille dépassé');
       });
       const message = label + ' HTTP ' + response.status;
@@ -119,7 +120,8 @@ export async function qbitSession(base: string, user: string, password: string, 
       : 'qBittorrent · ' + (step[path] ? step[path] + ' · ' + path : 'lecture WebUI');
     for (let attempt = 0; ; attempt++) {
       const session = await acquire();
-      const response = await send(session.cookie).catch(() => {
+      const response = await send(session.cookie).catch((err) => {
+        if (err instanceof QbitError) throw err;
         throw new QbitError(label + ' · requête interrompue, délai ou limite de taille dépassé');
       });
       const { status } = response;
