@@ -148,6 +148,32 @@
     oldIndexes.get(r.source + ':' + r.idx)?.protocol ||
     { sab: 'usenet', qbit: 'torrent' }[client(r.source)?.type] ||
     '—';
+  function collectorError(code) {
+    if (!code) return '';
+    const retry = /^(\w+) · réessayer dans (\d+) s$/.exec(code);
+    if (retry) return collectorError(retry[1]) + tr(' · réessayer dans ', ' · retry in ') + retry[2] + ' s';
+    if (/^HTTP 3\d\d$/.test(code))
+      return code + tr(' · Redirection refusée. Utilisez l’URL finale du service.', ' · Redirect refused. Use the final service URL.');
+    if (/^HTTP 40[13]$/.test(code))
+      return code + tr(' · Vérifiez les identifiants et les droits API.', ' · Check credentials and API permissions.');
+    if (code === 'HTTP 404')
+      return code + tr(' · Vérifiez l’URL de base et son préfixe.', ' · Check the base URL and its path prefix.');
+    const messages = {
+      dns: tr('Nom introuvable. Vérifiez le DNS depuis Tracker Dashboard.', 'Host not found. Check DNS from Tracker Dashboard.'),
+      refused: tr('Connexion refusée. Vérifiez le port et le service.', 'Connection refused. Check the port and service.'),
+      unreachable: tr('Serveur inaccessible depuis Tracker Dashboard.', 'Server unreachable from Tracker Dashboard.'),
+      disconnected: tr('Connexion interrompue par le serveur.', 'Connection closed by the server.'),
+      timeout: tr('Délai de réponse dépassé.', 'Response timed out.'),
+      tls: tr('Échec TLS. Vérifiez le certificat et l’URL HTTPS.', 'TLS failed. Check the certificate and HTTPS URL.'),
+      bad_url: tr('Utilisez une URL HTTP ou HTTPS sans identifiants, paramètres ni fragment.', 'Use an HTTP or HTTPS URL without credentials, query parameters or a fragment.'),
+      bad_response: tr('Réponse API inattendue. Vérifiez l’URL de base et le proxy.', 'Unexpected API response. Check the base URL and proxy.'),
+      response_limit: tr('La réponse dépasse 32 Mio.', 'Response exceeds 32 MiB.'),
+      secret_unavailable: tr('Identifiants illisibles. Vérifiez config/observe.key.', 'Cannot read credentials. Check config/observe.key.'),
+      collect_failed: tr('Échec de la collecte. Vérifiez le service et sa configuration.', 'Collection failed. Check the service and its settings.'),
+      API: tr('Dernière collecte en échec. Cliquez sur "Collecter" pour réessayer.', 'Last collection failed. Click "Collect" to retry.'),
+    };
+    return Object.hasOwn(messages, code) ? messages[code] : code;
+  }
   async function api(action, body = {}) {
     const res = await fetch('/api/observe', {
       method: 'POST',
@@ -166,8 +192,7 @@
             'Invalid parameters or operation in progress',
           ),
         }[v.error] ||
-          v.error ||
-          'API',
+          collectorError(v.error || 'collect_failed'),
       );
     return v;
   }
@@ -867,7 +892,7 @@
 
   function autobrrSnapshot(c) {
     const a = c.autobrr, title = 'autobrr · ' + c.name;
-    const warning = !c.enabled ? tr('Collecteur inactif', 'Disabled collector') : c.error;
+    const warning = !c.enabled ? tr('Collecteur inactif', 'Disabled collector') : collectorError(c.error);
     const header = `<div class="between"><small>${tr('Dernier relevé', 'Last snapshot')} · ${date(c.last)} UTC</small>
       ${warning ? `<b class="warn">${esc(warning)}</b>` : ''}${btn('tab', 6, tabs()[6], 'link')}</div>`;
     if (!a) return panel(title, header + `<p>${tr('Aucun relevé disponible. Activez le collecteur puis cliquez sur "Collecter".', 'No snapshot available. Enable the collector and click "Collect".')}</p>`);
@@ -1508,7 +1533,7 @@
     ];
     const associations = [...data.catalog, ...hosts.map((h) => ({ key: 'host:' + h, name: h }))];
     return `<div class="between"><p>${tr('Un collecteur interroge un service configuré ici. Les applications qui passent par Prowlarr apparaissent dans l’onglet Applications.', 'A collector queries a service configured here. Applications using Prowlarr appear in the Applications tab.')}</p>${btn('tab', 2, tabs()[2])}</div>
- <div class="cards">${data.clients.map((c) => panel(c.name, `<div class="between"><span class="tag">${types[service(c)]} ${service(c) === 'hydranos' ? '' : esc(c.version)}</span><b class="${c.error ? 'warn' : 'good'}">${!c.enabled ? tr('Inactif', 'Disabled') : esc(c.error || (c.last ? 'OK' : '…'))}</b></div><p>${date(c.last)} · ${num(c.minutes)} min ${c.page ? ' · ' + tr('page', 'page') + ' ' + c.page : ''}</p><div class="row">${btn('edit', c.id, tr('Modifier', 'Edit'))}${btn('test', c.id, tr('Tester', 'Test'))}${c.enabled ? btn('poll', c.id, tr('Collecter', 'Collect')) : ''}${btn('remove', c.id, tr('Supprimer', 'Delete'), 'warn')}</div>`)).join('')}</div>
+ <div class="cards">${data.clients.map((c) => panel(c.name, `<div class="between"><span class="tag">${types[service(c)]} ${service(c) === 'hydranos' ? '' : esc(c.version)}</span><b class="${c.error ? 'warn' : 'good'}">${!c.enabled ? tr('Inactif', 'Disabled') : esc(collectorError(c.error) || (c.last ? 'OK' : '…'))}</b></div><p>${date(c.last)} · ${num(c.minutes)} min ${c.page ? ' · ' + tr('page', 'page') + ' ' + c.page : ''}</p><div class="row">${btn('edit', c.id, tr('Modifier', 'Edit'))}${btn('test', c.id, tr('Tester', 'Test'))}${c.enabled ? btn('poll', c.id, tr('Collecter', 'Collect')) : ''}${btn('remove', c.id, tr('Supprimer', 'Delete'), 'warn')}</div>`)).join('')}</div>
  ${data.candidates.length ? panel(tr('Importer depuis Clients BitTorrent · désactivé par défaut', 'Import from BitTorrent clients · disabled by default'), data.candidates.map((c) => btn('import', c.id, '+ ' + c.name)).join(' ')) : ''}
  ${panel(
    s.id ? tr('Modifier le collecteur', 'Edit collector') : tr('Nouveau collecteur', 'New collector'),
@@ -1517,7 +1542,7 @@
    )
      .map(([k, v]) => opt(k, v, k === service(s)))
      .join('')}</select></label>
- ${field('name', tr('Nom', 'Name'), s.name, 'text', 'required maxlength="60"') + field('url', 'URL · LAN', s.url, 'url', s.id ? 'readonly' : 'required')}
+ ${field('name', tr('Nom', 'Name'), s.name, 'text', 'required maxlength="60"') + field('url', tr('URL du service', 'Service URL'), s.url, 'url', s.id ? 'readonly' : 'required')}
  <label>${tr('Authentification', 'Authentication')}<select name="authMode">${opt('webui', tr('Compte WebUI', 'WebUI account'), s.authMode !== 'apiKey')}${opt('apiKey', tr('Clé API', 'API key'), s.authMode === 'apiKey')}</select></label>
  ${field('user', tr('Utilisateur qBittorrent', 'qBittorrent username'), '', 'text', 'autocomplete="off"') + field('secret', tr('Clé API, session ou mot de passe', 'API key, session or password') + (s.secured ? ' · ••••••••' : ''), '', 'password', 'autocomplete="new-password"') + field('minutes', tr('Intervalle (min)', 'Interval (min)'), s.minutes || 5, 'number', 'min="2" max="1440" required')}</div>
  <div id="cx-tags" class="cards">${field('crossMarkers', tr('Marqueurs cross-seed (facultatif)', 'cross-seed markers (optional)'), s.crossMarkers, 'text', 'placeholder="cross-seed-link, cross-seed" maxlength="256"')}${field('quiMarkers', tr('Marqueurs qui (facultatif)', 'qui markers (optional)'), s.quiMarkers, 'text', 'placeholder="qui-added" maxlength="256"')}</div>
@@ -1525,7 +1550,8 @@
  <div id="qui-ids" ${s.type === 'qui' ? '' : 'hidden'}>${field('instanceIds', tr('Identifiants des clients dans qui (facultatif)', 'Instance IDs in qui (optional)'), (s.instanceIds || []).join(', '), 'text', 'placeholder="1, 2"')}
  <small>${tr('URL racine de qui et clé API avec lecture du cross-seed sur toutes les instances. RSS seul par défaut. Ajoutez jusqu’à 8 identifiants séparés par des virgules pour les recherches en bibliothèque.', 'Use the qui root URL and an API key with cross-seed read access to all instances. RSS only by default. Add up to 8 comma-separated IDs for library searches.')}</small></div>
  <div class="row">${check('enabled', tr('Activer la collecte', 'Enable collection'), s.enabled)}${submit()}${s.id ? btn('edit', '', tr('Annuler', 'Cancel')) : ''}</div></form>
- <small>${tr('Adresse privée uniquement. Laisser les identifiants vides pour les conserver. Pour changer de serveur, créer une nouvelle source.', 'Private addresses only. Leave credentials blank to keep them. Create a new source to change servers.')}</small>`,
+ <small>${tr('Nom Docker, domaine, IPv4 ou IPv6. Dans Docker, localhost désigne la boucle locale du conteneur Tracker Dashboard. Préférez HTTPS à distance.', 'Docker name, domain, IPv4 or IPv6. In Docker, localhost refers to the loopback interface of the Tracker Dashboard container. Prefer HTTPS for remote services.')}</small>
+ <small>${tr('Laisser les identifiants vides pour les conserver. Pour changer de serveur, créer une nouvelle source.', 'Leave credentials blank to keep them. Create a new source to change servers.')}</small>`,
  )}
  ${data.clients
    .filter((c) => c.type === 'cross-seed')
@@ -1728,22 +1754,24 @@
         b.disabled = true;
         feedback(tr('En cours…', 'Working…'));
         const r = await api(a, { id: v });
+        const prefix = a === 'test' ? tr('Test sans enregistrement · ', 'Test only, no data saved · ') : '';
         if (client(v)?.type === 'autobrr')
-          return load(tr('Réseaux IRC', 'IRC networks') + ' · ' + num(r.count) +
+          return load(prefix + tr('Réseaux IRC', 'IRC networks') + ' · ' + num(r.count) +
             (r.partial ? tr(' · Relevé partiel. Vérifiez les droits releases:read et feeds:read.', ' · Partial snapshot. Check releases:read and feeds:read.') : ' · OK'));
         return load(
-          r.partial
+          prefix + (r.partial
             ? tr(
                 'Relevé partiel, vérifiez la session ou la disponibilité des statistiques.',
                 'Partial snapshot, check session or statistics availability.',
               )
-            : 'OK · ' + (r.version || '') + ' ' + num(r.count),
+            : 'OK · ' + (r.version || '') + ' ' + num(r.count)),
         );
       }
       draw();
       if (a === 'edit') $('#source-form').scrollIntoView({ block: 'center' });
     } catch (err) {
       b.disabled = false;
+      if (a === 'poll') return load(err.message);
       feedback(err.message);
     }
   });

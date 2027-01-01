@@ -21,7 +21,7 @@ import {
   sql,
   status,
 } from './store.js';
-import { connect, open as openSecret, forgetSourceSession, digest, endpoint, requireValid, seal, type Source } from './transport.js';
+import { CollectorError, collectorError, connect, open as openSecret, forgetSourceSession, digest, endpoint, requireValid, seal, type Source } from './transport.js';
 import { group, safe, search, type Release } from './compare.js';
 
 function integer(x: unknown, min: number, max: number) {
@@ -51,7 +51,7 @@ async function poll(s: Source, test = false) {
       version: sample.version,
     };
   } catch (e) {
-    const error = e instanceof QbitError ? e.message : e instanceof Error && /^HTTP \d{3}$/.test(e.message) ? e.message : 'API';
+    const error = collectorError(e);
     if (!test) {
       const old = status(s.id),
         failures = (old.failures || 0) + 1;
@@ -373,7 +373,7 @@ export function install(app: Express, notify: (count: number) => Promise<void>) 
           throw Error();
       }
     } catch (e) {
-      return res.status(400).json({ ok: false, error: e instanceof QbitError ? e.message : 'invalid' });
+      return res.status(400).json({ ok: false, error: e instanceof QbitError || e instanceof CollectorError ? e.message : 'invalid' });
     }
   });
 }
