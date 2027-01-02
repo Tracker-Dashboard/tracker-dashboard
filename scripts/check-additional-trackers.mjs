@@ -113,6 +113,10 @@ try {
   assert.deepEqual(extract(iptorrents, iptNew({ uploaded: '', downloaded: '', ratio: '', bonus: '' })), empty(iptorrents),
     'A missing value must not capture a neighbouring counter');
   assert.equal(extract(iptorrents, iptNew({ uploaded: '1.25 TB' })).uploadedBytes, 1.25e12);
+  // Without a browser, the page script has not moved the exact bonus into the tooltip yet.
+  const iptRaw = bonus => iptNew().replace('Bonus Points: 1,234</div><b>1.2K</b>', `Bonus Points</div><b>${bonus}</b>`);
+  assert.deepEqual(extract(iptorrents, iptRaw('1,234')), iptExpected);
+  assert.equal(extract(iptorrents, iptRaw('')).seedBonus, undefined);
 
   // HD-Space's verified xbtit account cells. Values and account ID are synthetic.
   // xbtit makesize divides by 1024 while printing KB/GB, so bytesBinary is required.

@@ -37,7 +37,7 @@
         "transform": "number"
       },
       "seedBonus": {
-        "regex": ">Bonus Points(?::\\s*|</div>\\s*<i[^>]*></i>\\s*)(?<value>[\\d.,]+)",
+        "regex": ">Bonus Points(?::\\s*|</div>\\s*(?:<i[^>]*></i>\\s*)?(?:<b>\\s*)?)(?<value>[\\d.,]+)",
         "transform": "string"
       }
     },
