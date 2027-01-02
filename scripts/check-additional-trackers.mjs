@@ -103,16 +103,29 @@ try {
     <span><div class="tTip">Uploaded</div><i class="fa fa-upload grn"></i> 12.50 GB</span>
     <span><div class="tTip">Downloaded</div><i class="fa fa-download red"></i> 2.50 GB</span>
     <a href="/mybonus.php"><div class="tTip">Bonus Points</div><i class="fa fa-star"></i> 1,234</a>`;
-  const iptNew = ({ uploaded = '12.50 GB', downloaded = '2.50 GB', ratio = '5.000', bonus = '1,234' } = {}) => `<div class="stats">
+  const iptNew = ({ uploaded = '12.50 GB', downloaded = '2.50 GB', ratio = '5.000', bonus = '1,234', raw = false } = {}) => `<div class="stats">
     <span class="c_ratio tTipWrap"><div class="tTip ttop">Ratio</div>Ratio <b>${ratio}</b></span><span class="tTipWrap"><div class="tTip ttop">Uploaded</div><i class="fa fa-upload grn"></i> <b>${uploaded}</b></span><span class="tTipWrap"><div class="tTip ttop">Downloaded</div><i class="fa fa-download red"></i> <b>${downloaded}</b></span>
     <a class="tTipWrap"><div class="tTip ttop">Active Torrents: 7 seeding, 3 leeching</div><b>7</b> <b>3</b></a>
-    <a class="tTipWrap"><div class="tTip ttop">Bonus Points: ${bonus}</div><b>1.2K</b><span class="n-w"> points</span></a></div>`;
+    <a class="tTipWrap"><div class="tTip ttop">Bonus Points${raw ? '' : ': ' + bonus}</div><b>${raw ? bonus : '1.2K'}</b><span class="n-w"> points</span></a></div>`;
   const iptExpected = { uploadedBytes: 12.5e9, downloadedBytes: 2.5e9, ratio: 5, seedBonus: '1,234' };
   assert.deepEqual(extract(iptorrents, iptOld), iptExpected);
   assert.deepEqual(extract(iptorrents, iptNew()), iptExpected, 'The exact bonus comes from the tooltip, not the rounded label');
   assert.deepEqual(extract(iptorrents, iptNew({ uploaded: '', downloaded: '', ratio: '', bonus: '' })), empty(iptorrents),
     'A missing value must not capture a neighbouring counter');
   assert.equal(extract(iptorrents, iptNew({ uploaded: '1.25 TB' })).uploadedBytes, 1.25e12);
+  // Without a browser, the page script has not moved the exact bonus into the tooltip yet.
+  const iptRaw = bonus => iptNew({ raw: true, bonus });
+  assert.deepEqual(extract(iptorrents, iptRaw('1,234')), iptExpected);
+  assert.equal(extract(iptorrents, '<div>Bonus Points</div><b id="bonus">4,321</b>').seedBonus, '4,321');
+  assert.equal(extract(iptorrents, iptRaw('0')).seedBonus, '0');
+  assert.equal(extract(iptorrents, iptRaw(' 12,345.50 ')).seedBonus, '12,345.50');
+  for (const space of ['&nbsp;', '&#160;', '&#xa0;', '&#xA0;']) {
+    assert.equal(extract(iptorrents, iptNew({ bonus: '1,234' + space })).seedBonus, '1,234');
+    assert.equal(extract(iptorrents, iptRaw('1,234' + space)).seedBonus, '1,234');
+  }
+  for (const bonus of ['', '1.2K', '1.2&nbsp;K', '...', '12,']) {
+    assert.equal(extract(iptorrents, iptRaw(bonus)).seedBonus, undefined, `Invalid or rounded IPTorrents bonus: "${bonus}"`);
+  }
 
   // HD-Space's verified xbtit account cells. Values and account ID are synthetic.
   // xbtit makesize divides by 1024 while printing KB/GB, so bytesBinary is required.
