@@ -116,6 +116,7 @@ try {
   // Without a browser, the page script has not moved the exact bonus into the tooltip yet.
   const iptRaw = bonus => iptNew({ raw: true, bonus });
   assert.deepEqual(extract(iptorrents, iptRaw('1,234')), iptExpected);
+  assert.equal(extract(iptorrents, '<div>Bonus Points</div><b id="bonus">4,321</b>').seedBonus, '4,321');
   assert.equal(extract(iptorrents, iptRaw('0')).seedBonus, '0');
   assert.equal(extract(iptorrents, iptRaw(' 12,345.50 ')).seedBonus, '12,345.50');
   for (const bonus of ['', '1.2K', '...', '12,']) {
