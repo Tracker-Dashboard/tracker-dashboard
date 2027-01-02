@@ -119,7 +119,11 @@ try {
   assert.equal(extract(iptorrents, '<div>Bonus Points</div><b id="bonus">4,321</b>').seedBonus, '4,321');
   assert.equal(extract(iptorrents, iptRaw('0')).seedBonus, '0');
   assert.equal(extract(iptorrents, iptRaw(' 12,345.50 ')).seedBonus, '12,345.50');
-  for (const bonus of ['', '1.2K', '...', '12,']) {
+  for (const space of ['&nbsp;', '&#160;', '&#xa0;', '&#xA0;']) {
+    assert.equal(extract(iptorrents, iptNew({ bonus: '1,234' + space })).seedBonus, '1,234');
+    assert.equal(extract(iptorrents, iptRaw('1,234' + space)).seedBonus, '1,234');
+  }
+  for (const bonus of ['', '1.2K', '1.2&nbsp;K', '...', '12,']) {
     assert.equal(extract(iptorrents, iptRaw(bonus)).seedBonus, undefined, `Invalid or rounded IPTorrents bonus: "${bonus}"`);
   }
 
